@@ -78,6 +78,15 @@
         results.push(assert("spawn health", game.player.health === 100));
         results.push(assert("generated block textures", game.blockTextures && Object.keys(game.blockTextures).length >= 25));
         results.push(assert("texture report exists", game.textureReport().total > 40));
+        results.push(assert("legacy bar helpers removed", typeof game.bar === "undefined" && typeof game.drawHudIcon === "undefined" && typeof game.drawSurvivalHud === "function"));
+        const baseHudLayout = game.hotbarLayout();
+        game.camera.zoom = 2.4;
+        const zoomedHudLayout = game.hotbarLayout();
+        delete game.camera.zoom;
+        results.push(assert("hud layout ignores camera zoom", baseHudLayout.x === zoomedHudLayout.x && baseHudLayout.y === zoomedHudLayout.y && baseHudLayout.size === zoomedHudLayout.size));
+        game.player.maxHealth = 152;
+        results.push(assert("extra hearts use extra row", game.healthHeartRows() === 2));
+        game.player.maxHealth = 100;
 
         game.player.hunger = 100;
         game.updateHunger(30, false, false);
@@ -128,6 +137,16 @@
         const shiftedShield = game.shiftClickEquipArmorOrShield(shieldIndex);
         game.keys.shift = false;
         results.push(assert("shift-click equips shield to offhand", shiftedShield && game.offhand && game.offhand.id === "basicShield" && game.offhand.durability === 90));
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.addItemToInventory("ironHelmet", 1, true);
+        const helmetIndex = game.inventory.findIndex(s => s && s.id === "ironHelmet");
+        results.push(assert("shift-click equips armor", game.shiftClickEquipArmorOrShield(helmetIndex) && game.armor.helmet && game.armor.helmet.id === "ironHelmet" && !game.inventory[helmetIndex]));
+        game.inventoryOpen = true;
+        game.offhand = { id: "basicShield", count: 1, durability: 90, maxDurability: 90 };
+        results.push(assert("shield cannot start blocking in inventory", !game.StartShieldBlock() && !game.shieldBlock.active));
+        game.inventoryOpen = false;
+        game.offhand = { id: "basicShield", count: 1, durability: 0, maxDurability: 90 };
+        results.push(assert("zero durability shield clears safely", game.getOffhandShield() === null && game.offhand === null));
 
         game.inventory = Array.from({ length: 36 }, () => null);
         game.addItemToInventory("stone", 8, true);

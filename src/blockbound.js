@@ -2196,6 +2196,10 @@
         this.offhand.durability = data.durabilityMax;
         this.offhand.maxDurability = data.durabilityMax;
       }
+      if (this.offhand.durability !== undefined && this.offhand.durability <= 0) {
+        this.breakShieldIfDurabilityZero();
+        return null;
+      }
       return this.offhand;
     }
 
@@ -3137,7 +3141,7 @@
       if (!this.offhand || this.offhand.durability === undefined || this.offhand.durability > 0) return true;
       const name = ITEMS[this.offhand.id] ? ITEMS[this.offhand.id].name : "Shield";
       this.addNotification(name + " broke");
-      this.spawnDust(this.player.x + this.player.w / 2, this.player.y + 16, 18, "#dce6f5");
+      if (this.player) this.spawnDust(this.player.x + this.player.w / 2, this.player.y + 16, 18, "#dce6f5");
       this.offhand = null;
       this.shieldBlock = Object.assign(this.shieldBlock || {}, { active: false, cooldown: 0.9, flash: 0 });
       this.playTone(80, 0.12, "sawtooth");
@@ -3165,6 +3169,7 @@
     StartShieldBlock() {
       if (!this.getOffhandShield()) return false;
       this.shieldBlock = this.shieldBlock || { active: false, cooldown: 0, flash: 0, justBlocked: 0 };
+      if (this.state !== "playing" || this.inventoryOpen) return false;
       if (this.shieldBlock.cooldown > 0) return false;
       this.shieldBlock.active = true;
       return true;
@@ -3181,8 +3186,8 @@
 
     damagePlayer(amount, cause, ignoreCooldown, attacker) {
       const p = this.player;
-      if (this.isCreative()) return;
-      if (!ignoreCooldown && p.invuln > 0) return;
+      if (this.isCreative()) return { damage: 0, blocked: false };
+      if (!ignoreCooldown && p.invuln > 0) return { damage: 0, blocked: false };
       let finalAmount = Math.max(0, Number(amount) || 0);
       const shield = !ignoreCooldown ? this.applyShieldBlock(finalAmount, attacker) : { damage: finalAmount, blocked: false };
       finalAmount = this.applyArmorReduction(shield.damage);
@@ -3729,10 +3734,19 @@
     }
 
     hotbarLayout() {
-      const scale = clamp(Number(this.settings.hudScale) || 1, 0.75, 1.35);
+      const scale = this.hudScale();
       const size = Math.round(44 * scale);
       const y = H - Math.round(56 * scale);
       return { x: Math.round(W / 2 - size * 4.5), y, size, scale };
+    }
+
+    hudScale() {
+      return clamp(Number(this.settings && this.settings.hudScale) || 1, 0.75, 1.35);
+    }
+
+    healthHeartRows() {
+      const maxHealth = this.player ? this.player.maxHealth || 100 : 100;
+      return Math.max(1, Math.ceil(Math.max(10, Math.ceil(maxHealth / 10)) / 10));
     }
 
     stackAtPoint(mx, my) {
@@ -5689,7 +5703,7 @@
     }
 
     drawUI(ctx) {
-      this.drawBars(ctx);
+      this.drawSurvivalHud(ctx);
       this.drawHotbar(ctx);
       if (this.settings.showObjectives) this.drawObjective(ctx);
       this.drawInteractionPrompt(ctx);
@@ -5728,7 +5742,7 @@
       ctx.fillText(text, x + 15, y + 18);
     }
 
-    drawBars(ctx) {
+    drawSurvivalHud(ctx) {
       if (!this.player) return;
       const mode = this.settings.hudPosition || "Classic Bottom";
       if (mode === "Top Left") {
@@ -5751,17 +5765,18 @@
       const icon = Math.round(14 * scale);
       const gap = Math.max(2, Math.round(3 * scale));
       const rowY = layout.y - Math.round(62 * scale);
-      const armorY = rowY - Math.round(17 * scale);
+      const rowStep = size => size + gap + Math.max(1, Math.round(1 * scale));
+      const armorY = rowY - this.healthHeartRows() * rowStep(icon);
       const heartX = Math.round(W / 2 - 194 * scale);
       const hungerX = Math.round(W / 2 + 26 * scale);
       if (this.settings.showArmorBar !== false) this.drawArmorIconRow(ctx, heartX, armorY, icon, gap);
-      this.drawHeartIconRows(ctx, heartX, rowY, icon, gap);
+      this.drawHeartIconRows(ctx, heartX, rowY, icon, gap, -1);
       this.drawHungerIconRow(ctx, hungerX, rowY, icon, gap);
       if (this.settings.showXPBar !== false) this.drawXPBar(ctx, layout.x + 2, layout.y - Math.round(25 * scale), layout.size * 9 - 8, Math.max(6, Math.round(7 * scale)));
     }
 
     drawTopLeftSurvivalHud(ctx) {
-      const scale = clamp(Number(this.settings.hudScale) || 1, 0.75, 1.35);
+      const scale = this.hudScale();
       const icon = Math.round(14 * scale);
       const gap = Math.max(2, Math.round(3 * scale));
       const x = 22;
@@ -5770,13 +5785,14 @@
         this.drawArmorIconRow(ctx, x, y, icon, gap);
         y += Math.round(18 * scale);
       }
-      this.drawHeartIconRows(ctx, x, y, icon, gap);
-      this.drawHungerIconRow(ctx, x, y + Math.round(18 * scale), icon, gap);
-      if (this.settings.showXPBar !== false) this.drawXPBar(ctx, x, y + Math.round(39 * scale), Math.round(182 * scale), Math.max(6, Math.round(7 * scale)));
+      this.drawHeartIconRows(ctx, x, y, icon, gap, 1);
+      y += this.healthHeartRows() * (icon + gap + Math.max(1, Math.round(1 * scale)));
+      this.drawHungerIconRow(ctx, x, y, icon, gap);
+      if (this.settings.showXPBar !== false) this.drawXPBar(ctx, x, y + Math.round(22 * scale), Math.round(182 * scale), Math.max(6, Math.round(7 * scale)));
     }
 
     drawCompactSurvivalHud(ctx) {
-      const scale = clamp(Number(this.settings.hudScale) || 1, 0.75, 1.25);
+      const scale = Math.min(this.hudScale(), 1.25);
       const x = 22;
       const y = 46;
       const hp = Math.ceil(this.player.health) + "/" + this.player.maxHealth;
@@ -5794,10 +5810,12 @@
       if (this.settings.showXPBar !== false) this.drawXPBar(ctx, x + 112, y + 36, Math.round(92 * scale), 6);
     }
 
-    drawHeartIconRows(ctx, x, y, size, gap) {
+    drawHeartIconRows(ctx, x, y, size, gap, direction) {
       const p = this.player;
       const total = Math.max(10, Math.ceil((p.maxHealth || 100) / 10));
       const perRow = 10;
+      const step = size + gap + 1;
+      const rowDirection = direction === -1 ? -1 : 1;
       const low = p.health <= Math.max(20, p.maxHealth * 0.2);
       const flash = p.recentDamage > 0 && Math.floor(performance.now() / 90) % 2 === 0;
       const glow = this.hudAnim && this.hudAnim.health > 0 && !flash;
@@ -5807,7 +5825,7 @@
         const filled = clamp(p.health - i * 10, 0, 10);
         const state = filled >= 9.5 ? "full" : filled > 0 ? "half" : "empty";
         const shake = low ? Math.sin(performance.now() / 45 + i) * 1.4 : 0;
-        this.drawHeartIcon(ctx, x + col * (size + gap), y - row * (size + gap + 1) + shake, size, state, { flash, glow, poison: p.poison > 0, regen: !!this.activeBuffs.regen });
+        this.drawHeartIcon(ctx, x + col * (size + gap), y + row * step * rowDirection + shake, size, state, { flash, glow, poison: p.poison > 0, regen: !!this.activeBuffs.regen });
       }
       if (this.settings.showNumericHealth) {
         ctx.fillStyle = "#fff6d6";
@@ -5852,10 +5870,15 @@
       ctx.fillRect(x + 2, y + 2, Math.max(0, (w - 4) * pct), 1);
       ctx.strokeStyle = glow ? "#e8ffad" : "#1a3320";
       ctx.strokeRect(x, y, w, h);
-      ctx.fillStyle = this.hudAnim && this.hudAnim.level > 0 ? "#fff3a8" : "#d8ff6b";
-      ctx.font = "bold 14px monospace";
+      const level = String(Math.floor(p.playerLevel || 0));
+      ctx.font = "bold 15px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(String(Math.floor(p.playerLevel || 0)), x + w / 2, y - 4);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(0,0,0,0.82)";
+      ctx.strokeText(level, x + w / 2, y - 4);
+      ctx.fillStyle = this.hudAnim && this.hudAnim.level > 0 ? "#fff3a8" : "#d8ff6b";
+      ctx.fillText(level, x + w / 2, y - 4);
+      ctx.lineWidth = 1;
       ctx.textAlign = "left";
     }
 
@@ -5964,53 +5987,6 @@
       }
       ctx.strokeStyle = state === "empty" ? "#3c485c" : "#e7f0ff";
       ctx.stroke();
-    }
-
-    bar(ctx, x, y, w, h, pct, color, label, icon) {
-      ctx.fillStyle = "rgba(8,10,16,0.82)";
-      ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-      this.drawHudIcon(ctx, x + 4, y + h / 2, icon);
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 24, y + 2, (w - 30) * clamp(pct, 0, 1), h - 4);
-      ctx.fillStyle = "rgba(255,255,255,0.16)";
-      ctx.fillRect(x + 24, y + 2, (w - 30) * clamp(pct, 0, 1), 2);
-      ctx.strokeStyle = "#d7e0ee";
-      ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
-      ctx.fillStyle = "#fff";
-      ctx.font = "11px monospace";
-      ctx.fillText(label, x + 30, y + h - 4);
-    }
-
-    drawHudIcon(ctx, x, y, icon) {
-      const texture = icon === "heart" ? this.textureFor("ui.heart") : icon === "food" ? this.textureFor("ui.hunger") : null;
-      if (texture) {
-        this.drawTextureFit(ctx, texture, x - 1, y - 9, 18, 18, 0);
-        return;
-      }
-      if (icon === "heart") {
-        ctx.fillStyle = "#ff5f6d";
-        ctx.fillRect(x, y - 4, 5, 5);
-        ctx.fillRect(x + 5, y - 4, 5, 5);
-        ctx.fillRect(x + 2, y + 1, 6, 5);
-      } else if (icon === "food") {
-        ctx.fillStyle = "#f1d062";
-        ctx.beginPath();
-        ctx.arc(x + 5, y, 6, 0, TWO_PI);
-        ctx.fill();
-        ctx.fillStyle = "#8f5a2a";
-        ctx.fillRect(x + 9, y - 7, 2, 7);
-      } else {
-        ctx.fillStyle = "#64e37a";
-        ctx.beginPath();
-        ctx.moveTo(x + 7, y - 8);
-        ctx.lineTo(x + 1, y + 1);
-        ctx.lineTo(x + 7, y + 1);
-        ctx.lineTo(x + 4, y + 9);
-        ctx.lineTo(x + 13, y - 2);
-        ctx.lineTo(x + 7, y - 2);
-        ctx.closePath();
-        ctx.fill();
-      }
     }
 
     drawHotbar(ctx) {
