@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Blockbound Survival Self Test</title>
+  <style>
+    body { margin: 0; background: #11131c; color: #e8eefc; font: 14px monospace; }
+    #game-root { width: 960px; height: 540px; opacity: 0.01; pointer-events: none; position: absolute; }
+    #results { white-space: pre-wrap; padding: 20px; position: relative; z-index: 2; }
+  </style>
+</head>
+<body>
+  <div id="game-root"></div>
+  <pre id="results">running</pre>
+  <script src="../src/blockbound.js"></script>
+  <script>
+    const out = document.getElementById("results");
+
+    function blockboundKeys() {
+      return Object.keys(localStorage).filter(key => key.indexOf("blockbound-survival-") === 0);
+    }
+
+    function captureBlockboundStorage() {
+      const snapshot = {};
+      for (const key of blockboundKeys()) snapshot[key] = localStorage.getItem(key);
+      return snapshot;
+    }
+
+    function clearBlockboundStorage() {
+      for (const key of blockboundKeys()) localStorage.removeItem(key);
+    }
+
+    function restoreBlockboundStorage(snapshot) {
+      clearBlockboundStorage();
+      for (const key of Object.keys(snapshot)) localStorage.setItem(key, snapshot[key]);
+    }
+
+    function cleanupSelfTestWorlds() {
+      const listKey = "blockbound-survival-worlds-v1";
+      const prefix = "blockbound-survival-world-";
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(listKey) || "[]"); } catch (e) { list = []; }
+      const keep = [];
+      const removed = [];
+      for (const world of list) {
+        const testWorld = world && /^(Self A|Self B|Self B Imported|New World|World [0-9]+)$/.test(world.name || "");
+        if (testWorld) {
+          removed.push(world.name);
+          localStorage.removeItem(prefix + world.id);
+          localStorage.removeItem(prefix + world.id + "-backup");
+        } else {
+          keep.push(world);
+        }
+      }
+      localStorage.setItem(listKey, JSON.stringify(keep));
+      const last = localStorage.getItem("blockbound-survival-last-world-v1");
+      if (last && !keep.some(world => world.id === last)) localStorage.removeItem("blockbound-survival-last-world-v1");
+      out.textContent = JSON.stringify({ cleanup: true, removed, kept: keep.length }, null, 2);
+    }
+
+    function assert(name, condition, detail) {
+      return { name, pass: !!condition, detail: detail || "" };
+    }
+
+    if (new URLSearchParams(location.search).has("cleanup")) {
+      cleanupSelfTestWorlds();
+    } else {
+    const originalStorage = captureBlockboundStorage();
+    const game = window.BlockboundRuntime.mount({ host: document.getElementById("game-root") });
+
+    setTimeout(() => {
+      const results = [];
+      try {
+        clearBlockboundStorage();
+        game.savedWorlds = [];
+        game.newGame("self-test");
+        results.push(assert("new game world", game.world.length === 120 && game.world[0].length === 260));
+        results.push(assert("spawn health", game.player.health === 100));
+        results.push(assert("generated block textures", game.blockTextures && Object.keys(game.blockTextures).length >= 25));
+        results.push(assert("texture report exists", game.textureReport().total > 40));
+
+        game.player.hunger = 100;
+        game.updateHunger(30, false, false);
+        results.push(assert("idle hunger drains slowly", game.player.hunger > 99.5));
+        game.player.hunger = 100;
+        game.updateHunger(12, true, true);
+        results.push(assert("sprint hunger drains faster", game.player.hunger <= 99.1 && game.player.hunger >= 98.8));
+        game.player.hunger = 40;
+        game.addItemToInventory("apple", 1, true);
+        game.selectedHotbar = game.inventory.findIndex(s => s && s.id === "apple");
+        game.useSelectedItem();
+        results.push(assert("food restores hunger", game.player.hunger >= 55));
+        game.player.hunger = 0;
+        game.player.health = 100;
+        game.applyStarvationDamage(10);
+        results.push(assert("starvation damage is slow", game.player.health === 98));
+
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.inventory[0] = { id: "stone", count: 60 };
+        results.push(assert("stacking succeeds", game.addItemToInventory("stone", 4, true) && game.inventory[0].count === 64));
+        results.push(assert("full-stack pickup is atomic", !game.addItemToInventory("stone", 2304, true) && game.inventory[0].count === 64));
+
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.stationContext = "none";
+        game.addItemToInventory("wood", 5, true);
+        results.push(assert("craft max planks", game.craftMaxRecipe("planks4") && game.hasItem("planks", 20) && !game.hasItem("wood", 1)));
+        results.push(assert("table recipes locked away from table", !game.craftRecipe("woodPick", 1) && !game.hasItem("woodenPickaxe", 1)));
+        game.stationContext = "anvil";
+        results.push(assert("table recipes locked at anvil", !game.craftRecipe("woodPick", 1) && !game.hasItem("woodenPickaxe", 1)));
+        game.stationContext = "furnace";
+        results.push(assert("basic recipes work in any mode", game.craftRecipe("sticks4", 1) && game.hasItem("sticks", 4)));
+        game.craftRecipe("sticks4", 1);
+        game.stationContext = "table";
+        results.push(assert("crafting table unlocks tools", game.craftRecipe("woodPick", 1) && game.hasItem("woodenPickaxe", 1)));
+        game.recipeCategory = "tools";
+        results.push(assert("recipe category filters tools", game.visibleRecipes().some(r => r.id === "woodPick") && game.visibleRecipes().every(r => r.category === "tools")));
+        game.recipeCategory = "all";
+
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.addItemToInventory("planks", 6, true);
+        game.addItemToInventory("ironBar", 1, true);
+        game.stationContext = "none";
+        results.push(assert("shield recipe locked away from table", !game.craftRecipe("basicShield", 1) && !game.hasItem("basicShield", 1)));
+        game.stationContext = "table";
+        results.push(assert("basic shield crafts at table", game.craftRecipe("basicShield", 1) && game.hasItem("basicShield", 1)));
+        const shieldIndex = game.inventory.findIndex(s => s && s.id === "basicShield");
+        game.keys.shift = true;
+        const shiftedShield = game.shiftClickEquipArmorOrShield(shieldIndex);
+        game.keys.shift = false;
+        results.push(assert("shift-click equips shield to offhand", shiftedShield && game.offhand && game.offhand.id === "basicShield" && game.offhand.durability === 90));
+
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.addItemToInventory("stone", 8, true);
+        game.stationContext = "table";
+        results.push(assert("craft furnace from stone", game.craftRecipe("furnace", 1) && game.hasItem("furnace", 1)));
+
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.furnaceState = game.defaultFurnaceState();
+        game.addItemToInventory("ironOre", 4, true);
+        game.addItemToInventory("wood", 2, true);
+        game.stationContext = "furnace";
+        results.push(assert("furnace queues craft max", game.craftMaxRecipe("ironBar") && game.furnaceState.active && game.furnaceState.active.remaining === 2));
+        game.updateFurnace(1.4);
+        game.updateFurnace(1.4);
+        results.push(assert("furnace smelts into output slot", game.furnaceState.output && game.furnaceState.output.id === "ironBar" && game.furnaceState.output.count === 2));
+        results.push(assert("furnace output collects safely", game.collectFurnaceOutput() && game.hasItem("ironBar", 2)));
+
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.addItemToInventory("slimeCrown", 1, true);
+        game.selectedHotbar = 0;
+        game.useSelectedItem();
+        results.push(assert("slime crown summons boss", !!game.enemies.find(e => e.type === "kingSlime") && !game.hasItem("slimeCrown", 1)));
+        game.enemies = [];
+        results.push(assert("golem gate blocks early summon", !game.summonBoss("golem") && !game.enemies.find(e => e.type === "golem")));
+        const boss = game.spawnEnemy("kingSlime", game.player.x + 320, game.player.y);
+        game.damageEnemy(boss, 9999, 0, 0);
+        game.updateEnemies(0.016);
+        results.push(assert("boss death records progression", game.bossesDefeated.kingSlime && game.stats.bossesDefeated >= 1));
+        game.enemies = [];
+
+        game.player.health = 100;
+        game.damagePlayer(0.25, "lava", true);
+        results.push(assert("continuous damage stays fractional", game.player.health > 99 && game.player.health < 100));
+        game.armor = {
+          helmet: { id: "ironHelmet", count: 1 },
+          chest: { id: "ironChestplate", count: 1 },
+          legs: { id: "ironLeggings", count: 1 },
+          boots: { id: "ironBoots", count: 1 }
+        };
+        game.updateStats();
+        results.push(assert("armor points match iron set", game.calculateArmorPoints() === 15));
+        game.player.health = 100;
+        game.player.invuln = 0;
+        game.offhand = null;
+        game.damagePlayer(20, "armor test");
+        results.push(assert("armor reduces player damage", game.player.health === 90));
+        game.armor = { helmet: null, chest: null, legs: null, boots: null };
+        game.updateStats();
+        game.offhand = { id: "basicShield", count: 1, durability: 90, maxDurability: 90 };
+        game.shieldBlock = { active: true, cooldown: 0, flash: 0, justBlocked: 0 };
+        game.player.facing = 1;
+        game.player.health = 100;
+        game.player.invuln = 0;
+        const frontHit = game.damagePlayer(50, "front", false, { x: game.player.x + 80, y: game.player.y, w: 20, h: 20 });
+        results.push(assert("shield blocks front damage and loses durability", frontHit.blocked && game.player.health === 80 && game.offhand.durability < 90));
+        game.player.health = 100;
+        game.player.invuln = 0;
+        game.shieldBlock.active = true;
+        const beforeBackDurability = game.offhand.durability;
+        const backHit = game.damagePlayer(50, "back", false, { x: game.player.x - 80, y: game.player.y, w: 20, h: 20 });
+        results.push(assert("shield does not block from behind", !backHit.blocked && game.player.health === 50 && game.offhand.durability === beforeBackDurability));
+        game.player.playerLevel = 0;
+        game.player.playerXP = 0;
+        game.player.xpToNextLevel = game.getXPToNextLevel(0);
+        game.addXP(30, game.player.x, game.player.y);
+        results.push(assert("xp levels up and carries progress", game.player.playerLevel === 1 && game.player.playerXP === 5 && game.player.xpToNextLevel > 25));
+        game.offhand = { id: "basicShield", count: 1, durability: 73, maxDurability: 90 };
+        game.settings.hudPosition = "Top Left";
+        game.saveGame(true);
+        game.offhand = null;
+        game.player.playerLevel = 0;
+        game.settings.hudPosition = "Classic Bottom";
+        results.push(assert("save load restores xp offhand hud settings", game.loadGame() && game.player.playerLevel === 1 && game.offhand && game.offhand.durability === 73 && game.settings.hudPosition === "Top Left"));
+        game.settings.hudPosition = "Classic Bottom";
+        game.player.invuln = 0;
+        game.damagePlayer(999, "test hazard");
+        results.push(assert("player death state", game.state === "gameOver"));
+        game.respawn();
+        results.push(assert("respawn restores play", game.state === "playing" && game.player.health >= 70 && game.player.hunger >= 60 && game.player.stamina >= 70));
+
+        const badPlace = game.canPlaceBlock(1, Math.floor((game.player.x + game.player.w / 2) / 32), Math.floor((game.player.y + game.player.h / 2) / 32));
+        results.push(assert("cannot place inside player", badPlace === false));
+
+        const spawned = game.spawnEnemy("slime", game.player.x + 800, game.player.y);
+        results.push(assert("enemy spawn returns clear entity", !!spawned && !game.rectCollidesSolid({ x: spawned.x, y: spawned.y, w: spawned.w, h: spawned.h })));
+
+        game.saveGame(true);
+        const savedDay = game.dayNumber;
+        game.dayNumber = 9;
+        results.push(assert("load restores saved progress", game.loadGame() && game.dayNumber === savedDay));
+
+        game.newGame("world-a", { name: "Self A", difficulty: "Normal", gameMode: "Survival", startingChest: true });
+        const worldA = game.currentWorldId;
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.addItemToInventory("wood", 11, true);
+        game.dayNumber = 2;
+        game.saveGame(true);
+        game.newGame("world-b", { name: "Self B", difficulty: "Hard", gameMode: "Survival", startingChest: false });
+        const worldB = game.currentWorldId;
+        game.inventory = Array.from({ length: 36 }, () => null);
+        game.addItemToInventory("stone", 13, true);
+        game.dayNumber = 5;
+        game.saveGame(true);
+        results.push(assert("worlds save separately", worldA !== worldB && game.loadWorld(worldA) && game.hasItem("wood", 11) && !game.hasItem("stone", 1) && game.dayNumber === 2));
+        results.push(assert("second world restores separately", game.loadWorld(worldB) && game.hasItem("stone", 13) && !game.hasItem("wood", 1) && game.dayNumber === 5));
+
+        const exported = game.exportWorld(worldB);
+        const validation = game.validateImportedWorld(exported);
+        const importedId = game.importWorldText(exported);
+        results.push(assert("export validates", validation.ok && exported.indexOf("BlockboundWorld") > 0));
+        results.push(assert("import creates listed world", !!importedId && game.loadWorldList().some(w => w.id === importedId && w.imported)));
+
+        const objectiveTexts = window.BlockboundRuntime.OBJECTIVES.slice(0, 12).map(o => o.text);
+        results.push(assert("objective order starts correctly", objectiveTexts[0] === "Collect 10 wood" && objectiveTexts[1] === "Craft planks" && objectiveTexts[9] === "Smelt iron bars"));
+      } catch (error) {
+        results.push({ name: "uncaught", pass: false, detail: error.message });
+      }
+      const summary = {
+        passed: results.filter(r => r.pass).length,
+        failed: results.filter(r => !r.pass).length,
+        results
+      };
+      restoreBlockboundStorage(originalStorage);
+      out.textContent = JSON.stringify(summary, null, 2);
+    }, 250);
+    }
+  </script>
+</body>
+</html>
