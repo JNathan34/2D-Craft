@@ -8,6 +8,10 @@
   const TILE = 32;
   const WORLD_W = 260;
   const WORLD_H = 120;
+  const DROP_ITEM_SIZE = 14;
+  const DROP_PICKUP_RANGE = 42;
+  const DROP_GRAVITY = 720;
+  const DROP_MAX_FALL_SPEED = 560;
   const GAME_VERSION = "1.2.0";
   const SAVE_VERSION = 4;
   const EXPORT_FORMAT_VERSION = 2;
@@ -16,6 +20,7 @@
   const WORLD_KEY_PREFIX = "blockbound-survival-world-";
   const WORLD_BACKUP_SUFFIX = "-backup";
   const SETTINGS_KEY = "blockbound-survival-settings-v1";
+  const TEXTURE_PACK_KEY_PREFIXES = ["block.", "item."];
   const TWO_PI = Math.PI * 2;
 
   const BLOCK = {
@@ -265,6 +270,20 @@
     { id: "magic", label: "Magic", icon: "!" }
   ];
 
+  const CREATIVE_CATEGORIES = [
+    { id: "building", label: "Building", icon: "building" },
+    { id: "tools", label: "Tools", icon: "tools" },
+    { id: "misc", label: "Misc", icon: "misc" },
+    { id: "nature", label: "Nature", icon: "nature" },
+    { id: "search", label: "Search", icon: "search" }
+  ];
+
+  const CREATIVE_VIEW_MODES = [
+    { id: "book", label: "Full Creative Book", icon: "book" },
+    { id: "split", label: "Creative + Inventory", icon: "split" },
+    { id: "chest", label: "Inventory Only", icon: "chest" }
+  ];
+
   const STATION_LABELS = {
     none: "Crafting",
     table: "Crafting Table",
@@ -289,7 +308,16 @@
   const WORLD_SIZES = ["Small", "Medium", "Large"];
   const TEXTURE_STYLES = ["Classic Pixel", "Smooth Pixel", "High Detail"];
   const TEXTURE_PACKS = ["Imported", "Default"];
-  const SETTINGS_TABS = ["Graphics", "Audio", "Controls", "Mobile", "Gameplay", "Accessibility", "Texture Packs"];
+  const SETTINGS_TABS = [
+    { id: "Controls", label: "Controls", group: "Controls", icon: "keyboard" },
+    { id: "Mobile", label: "Touch", group: "Controls", icon: "touch" },
+    { id: "World", label: "World", group: "Game", icon: "world" },
+    { id: "Gameplay", label: "Gameplay", group: "Game", icon: "profile" },
+    { id: "Graphics", label: "Video", group: "General", icon: "video" },
+    { id: "Audio", label: "Audio", group: "General", icon: "audio" },
+    { id: "Accessibility", label: "Accessibility", group: "General", icon: "access" },
+    { id: "Texture Packs", label: "Texture Packs", group: "General", icon: "blocks" }
+  ];
   const CONTROL_MODES = ["Auto Detect", "Keyboard + Mouse", "Mobile Touch"];
   const JOYSTICK_MODES = ["Fixed", "Floating"];
   const MOBILE_LAYOUTS = ["Right Handed", "Left Handed", "Compact"];
@@ -302,6 +330,18 @@
     "Build shelter before night.",
     "Bosses unlock stronger equipment."
   ];
+
+  function isTexturePackKey(key) {
+    return TEXTURE_PACK_KEY_PREFIXES.some(prefix => String(key || "").startsWith(prefix));
+  }
+
+  function texturePackDisplayName(value) {
+    return value === "Imported" ? "Local Textures" : "Default Art";
+  }
+
+  function settingsTabDefinition(id) {
+    return SETTINGS_TABS.find(tab => tab.id === id) || SETTINGS_TABS[0];
+  }
 
   const TEXTURE_CANDIDATES = Object.freeze({
     ["block." + BLOCK.GRASS]: ["textures/block/grass_block_top.png", "textures/block/grass_block_side.png", "textures/blocks/grass.png", "textures/grass.png"],
@@ -433,10 +473,16 @@
 
     "ui.button": ["textures/gui/sprites/recipe_book/button.png", "textures/gui/sprites/dialog/warning_button.png", "textures/gui/sprites/container/beacon/button.png"],
     "ui.buttonHover": ["textures/gui/sprites/container/beacon/button_highlighted.png", "textures/gui/sprites/dialog/warning_button_highlighted.png"],
+    "ui.inventoryPanel": ["textures/gui/container/inventory.png"],
     "ui.panel": ["textures/gui/menu_background.png", "textures/gui/inworld_menu_background.png", "textures/gui/container/inventory.png"],
     "ui.listPanel": ["textures/gui/menu_list_background.png", "textures/gui/inworld_menu_list_background.png"],
     "ui.slot": ["textures/gui/sprites/container/slot.png", "textures/gui/sprites/container/bundle/slot_background.png"],
     "ui.slotHover": ["textures/gui/sprites/container/slot_highlight_back.png", "textures/gui/sprites/container/slot_highlight_front.png"],
+    "ui.slotHelmet": ["textures/gui/sprites/container/slot/helmet.png"],
+    "ui.slotChestplate": ["textures/gui/sprites/container/slot/chestplate.png"],
+    "ui.slotLeggings": ["textures/gui/sprites/container/slot/leggings.png"],
+    "ui.slotBoots": ["textures/gui/sprites/container/slot/boots.png"],
+    "ui.slotShield": ["textures/gui/sprites/container/slot/shield.png"],
     "ui.hotbar": ["textures/gui/sprites/hud/hotbar.png"],
     "ui.hotbarSelection": ["textures/gui/sprites/hud/hotbar_selection.png"],
     "ui.heart": ["textures/gui/sprites/hud/heart/full.png"],
@@ -956,6 +1002,15 @@
       this.viewport = { width: W, height: H, portrait: false, safeBottom: 0 };
       this.mobileButtonRects = [];
       this.mobileHudVisible = false;
+      this.craftingGrid = Array.from({ length: 4 }, () => null);
+      this.inventoryDrag = null;
+      this.hoveredInventorySlotRef = null;
+      this.creativeCategory = "building";
+      this.creativeViewMode = "split";
+      this.creativeSearch = "";
+      this.creativeSearchActive = false;
+      this.creativePage = 0;
+      this.lastCreativeHover = "";
       this.buttons = [];
       this.notifications = [];
       this.uiHover = null;
@@ -1046,7 +1101,7 @@
     }
 
     loadImportedTextures() {
-      const entries = Object.entries(TEXTURE_CANDIDATES);
+      const entries = Object.entries(TEXTURE_CANDIDATES).filter(([key]) => isTexturePackKey(key));
       this.importedTextures = {
         ready: false,
         total: entries.length,
@@ -1067,9 +1122,7 @@
           this.importedTextures.ready = true;
           this.importedTextures.used.sort((a, b) => a.key.localeCompare(b.key));
           this.importedTextures.missing.sort((a, b) => a.key.localeCompare(b.key));
-          if (this.importedTextures.loaded > 0) {
-            this.addNotification("Imported textures loaded: " + this.importedTextures.loaded);
-          }
+          if (this.importedTextures.loaded > 0) this.addNotification("Texture pack items/blocks loaded: " + this.importedTextures.loaded);
         }
       };
       for (const [key, paths] of entries) {
@@ -1077,8 +1130,13 @@
       }
     }
 
-    loadFirstTextureCandidate(key, paths, done) {
+    textureCandidatePathsFor(key, paths) {
       const list = Array.isArray(paths) ? paths.slice() : [];
+      return list.filter(path => !String(path).startsWith("imported_inventory_gui/"));
+    }
+
+    loadFirstTextureCandidate(key, paths, done) {
+      const list = this.textureCandidatePathsFor(key, paths);
       this.importedTextures.tried[key] = list.slice();
       let index = 0;
       const tryNext = () => {
@@ -1103,11 +1161,12 @@
 
     reloadTextures() {
       this.loadImportedTextures();
-      this.addNotification("Reloading textures");
+      this.addNotification("Reloading item/block textures");
     }
 
     textureFor(key) {
       if (!this.texturePackEnabled() || !this.importedTextures) return null;
+      if (!isTexturePackKey(key)) return null;
       return this.importedTextures.map[key] || null;
     }
 
@@ -1175,7 +1234,7 @@
       const report = this.importedTextures || { used: [], missing: [] };
       return {
         loaded: report.loaded || 0,
-        total: report.total || Object.keys(TEXTURE_CANDIDATES).length,
+        total: report.total || Object.keys(TEXTURE_CANDIDATES).filter(isTexturePackKey).length,
         used: (report.used || []).map(v => v.key + " -> " + v.path),
         missing: (report.missing || []).map(v => v.key + " tried " + v.tried.join(", "))
       };
@@ -1276,6 +1335,7 @@
       this.canvas.addEventListener("mousemove", event => {
         updateMouseFromEvent(event);
         this.noteInputType("mouse");
+        if (this.inventoryOpen && this.inventoryDrag) this.updateInventoryDrag();
       });
       this.canvas.addEventListener("mousedown", event => {
         updateMouseFromEvent(event);
@@ -1293,6 +1353,8 @@
         event.preventDefault();
       });
       window.addEventListener("mouseup", event => {
+        updateMouseFromEvent(event);
+        if (this.inventoryOpen && this.inventoryDrag) this.finishInventoryDrag(event);
         if (event.button === 0) this.mouse.down = false;
         if (event.button === 2) this.mouse.right = false;
       });
@@ -1338,6 +1400,7 @@
         placeRepeat: 0,
         lastTapTime: 0,
         lastTapSlot: -1,
+        longPress: null,
         lastInputAt: 0
       };
     }
@@ -1419,6 +1482,12 @@
       for (const raw of event.changedTouches) {
         const point = this.canvasPointFromTouch(raw);
         if (this.state !== "playing" || this.inventoryOpen) {
+          if (this.inventoryOpen && this.state === "playing") {
+            this.mouse.x = point.x;
+            this.mouse.y = point.y;
+            this.touch.longPress = { id: raw.identifier, x: point.x, y: point.y, start: performance.now(), moved: false };
+            continue;
+          }
           this.routeTouchAsClick(point, false);
           continue;
         }
@@ -1449,6 +1518,10 @@
         } else if (this.touch.worldPointerId === raw.identifier) {
           this.setMobileWorldTarget(point.x, point.y);
           this.touch.worldMining = this.settings.mobileMiningMode !== "Button Only";
+        } else if (this.touch.longPress && this.touch.longPress.id === raw.identifier) {
+          this.mouse.x = point.x;
+          this.mouse.y = point.y;
+          if (dist(point.x, point.y, this.touch.longPress.x, this.touch.longPress.y) > 10) this.touch.longPress.moved = true;
         } else if (this.touch.activeButtons[raw.identifier]) {
           const action = this.touch.activeButtons[raw.identifier];
           if (action !== "hotbar") {
@@ -1472,6 +1545,12 @@
           this.touch.worldPointerId = null;
           this.touch.worldMining = false;
         }
+        if (this.touch.longPress && this.touch.longPress.id === raw.identifier) {
+          const lp = this.touch.longPress;
+          const point = this.canvasPointFromTouch(raw);
+          this.touch.longPress = null;
+          this.routeTouchAsClick(point, !lp.moved && performance.now() - lp.start > 420);
+        }
         const action = this.touch.activeButtons[raw.identifier];
         if (action) {
           if (action !== "hotbar") this.releaseMobileButton(action);
@@ -1481,6 +1560,7 @@
       if (event.touches.length === 0) {
         this.touch.active = false;
         this.touch.isTouchingUI = false;
+        this.touch.longPress = null;
         this.mouse.down = false;
         this.mouse.right = false;
       }
@@ -1709,8 +1789,14 @@
       }
       if (!this.player) return;
       if (this.state !== "playing" && this.state !== "pause") return;
+      if (this.inventoryOpen && this.isCreative() && this.handleCreativeSearchKey(key, event)) return;
       if (key >= "1" && key <= "9") {
         if (this.state !== "playing") return;
+        if (this.inventoryOpen) {
+          this.swapHoveredSlotWithHotbar(Number(key) - 1);
+          event.preventDefault();
+          return;
+        }
         this.selectedHotbar = Number(key) - 1;
         this.playTone(520, 0.03);
       }
@@ -1984,6 +2070,9 @@
       this.hudAnim = { health: 0, hunger: 0, xp: 0, level: 0 };
       this.selectedHotbar = 0;
       this.hand = null;
+      this.craftingGrid = Array.from({ length: 4 }, () => null);
+      this.inventoryDrag = null;
+      this.hoveredInventorySlotRef = null;
       this.inventoryOpen = false;
       this.stationContext = "none";
       this.chestOpen = null;
@@ -1994,6 +2083,7 @@
       this.recipeFlash = 0;
       this.missingRecipeFlash = 0;
       this.lastCraftingHover = "";
+      this.resetCreativeInventoryState();
       this.knownMaterials = {};
       this.furnaceState = this.defaultFurnaceState();
       this.dropped = [];
@@ -2071,6 +2161,132 @@
         this.unlockRecipesFromItem(id, true);
       }
       this.addNotification("Creative inventory stocked");
+    }
+
+    resetCreativeInventoryState() {
+      this.creativeCategory = "building";
+      this.creativeViewMode = "split";
+      this.creativeSearch = "";
+      this.creativeSearchActive = false;
+      this.creativePage = 0;
+      this.lastCreativeHover = "";
+    }
+
+    normalizeCreativeCategory(category) {
+      return CREATIVE_CATEGORIES.some(v => v.id === category) ? category : "building";
+    }
+
+    normalizeCreativeViewMode(mode) {
+      return CREATIVE_VIEW_MODES.some(v => v.id === mode) ? mode : "split";
+    }
+
+    creativeItemCategory(id) {
+      const data = ITEMS[id];
+      if (!data) return "misc";
+      if (data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield") return "tools";
+      const natureIds = new Set(["dirt", "grass", "sand", "snow", "wood", "leaf", "wildGrain", "mushroom", "apple", "berry", "rawMeat", "cookedMeat", "bread", "mushroomStew", "goldenStew", "fiber"]);
+      if (natureIds.has(id)) return "nature";
+      if (data.place) return "building";
+      return "misc";
+    }
+
+    creativeAllItemIds() {
+      return Object.keys(ITEMS).filter(id => ITEMS[id]);
+    }
+
+    creativeVisibleItems() {
+      const category = this.normalizeCreativeCategory(this.creativeCategory);
+      const query = String(this.creativeSearch || "").trim().toLowerCase();
+      let ids = this.creativeAllItemIds();
+      if (category !== "search") ids = ids.filter(id => this.creativeItemCategory(id) === category);
+      if (query) {
+        ids = ids.filter(id => {
+          const data = ITEMS[id];
+          const haystack = [id, data.name, data.type, data.category, data.description].join(" ").toLowerCase();
+          return haystack.indexOf(query) !== -1;
+        });
+      }
+      return ids;
+    }
+
+    creativeGridCapacity(layout) {
+      const grid = layout || this.creativeInventoryLayout();
+      if (!grid || !grid.creativeGrid) return 0;
+      return grid.creativeGrid.cols * grid.creativeGrid.rows;
+    }
+
+    maxCreativePage(layout, list) {
+      const capacity = Math.max(1, this.creativeGridCapacity(layout));
+      const items = list || this.creativeVisibleItems();
+      return Math.max(0, Math.ceil(items.length / capacity) - 1);
+    }
+
+    creativeVisiblePage(layout) {
+      const items = this.creativeVisibleItems();
+      const capacity = Math.max(1, this.creativeGridCapacity(layout));
+      const maxPage = this.maxCreativePage(layout, items);
+      this.creativePage = clamp(this.creativePage || 0, 0, maxPage);
+      const start = this.creativePage * capacity;
+      return items.slice(start, start + capacity);
+    }
+
+    creativeInventoryLayout() {
+      const mode = this.normalizeCreativeViewMode(this.creativeViewMode);
+      const panel = mode === "chest" ? { x: 270, y: 54, w: 420, h: 432 } : { x: 28, y: 42, w: 904, h: 456 };
+      const tabs = CREATIVE_CATEGORIES.map((tab, i) => ({ id: tab.id, x: panel.x + 24 + i * 58, y: panel.y + 16, w: 52, h: 48 }));
+      const viewButtons = CREATIVE_VIEW_MODES.map((view, i) => ({ id: view.id, x: panel.x + panel.w - 214 + i * 54, y: panel.y + 18, w: 48, h: 38 }));
+      const layout = {
+        mode,
+        panel,
+        tabs,
+        viewButtons,
+        closeButton: { x: panel.x + panel.w - 38, y: panel.y + 18, w: 24, h: 24 },
+        searchBox: null,
+        creativeGrid: null,
+        hotbarSlots: [],
+        player: null
+      };
+      if (mode === "book") {
+        layout.searchBox = { x: panel.x + 24, y: panel.y + 92, w: panel.w - 48, h: 38 };
+        layout.creativeGrid = { x: panel.x + 26, y: panel.y + 148, cols: 20, rows: 6, size: 42 };
+        const hotSize = 42;
+        const hotX = Math.round(W / 2 - hotSize * 4.5);
+        for (let i = 0; i < 9; i++) layout.hotbarSlots.push({ x: hotX + i * hotSize, y: panel.y + panel.h - 54, size: hotSize, index: i });
+      } else if (mode === "split") {
+        layout.searchBox = { x: panel.x + 36, y: panel.y + 82, w: 392, h: 34 };
+        layout.creativeGrid = { x: panel.x + 38, y: panel.y + 132, cols: 8, rows: 6, size: 46 };
+        layout.player = this.creativePlayerPanelLayout(panel.x + 474, panel.y + 84, 382, 340, 34);
+      } else {
+        layout.player = this.creativePlayerPanelLayout(panel.x + 18, panel.y + 68, panel.w - 36, panel.h - 92, 38);
+      }
+      return layout;
+    }
+
+    creativePlayerPanelLayout(x, y, w, h, slot) {
+      const mainSlots = [];
+      const hotbarSlots = [];
+      const gridX = Math.round(x + (w - slot * 9) / 2);
+      const mainY = y + h - slot * 4 - 16;
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 9; col++) {
+          mainSlots.push({ x: gridX + col * slot, y: mainY + row * slot, size: slot, index: 9 + row * 9 + col });
+        }
+      }
+      for (let col = 0; col < 9; col++) hotbarSlots.push({ x: gridX + col * slot, y: mainY + slot * 3 + 8, size: slot, index: col });
+      return {
+        x,
+        y,
+        w,
+        h,
+        slot,
+        mainSlots,
+        hotbarSlots,
+        armor: { x: x + 18, y: y + 48, size: slot, gap: slot + 5 },
+        preview: { x: x + 68, y: y + 42, w: Math.max(78, slot * 2.4), h: Math.max(116, slot * 3.25) },
+        offhand: { x: x + 168, y: y + 126, size: slot },
+        crafting: { x: x + w - Math.max(166, Math.round(slot * 4.7)), y: y + 58, size: slot, gap: slot + 5 },
+        craftingOutput: { x: x + w - slot - 18, y: y + 80, size: slot }
+      };
     }
 
     generateWorld() {
@@ -2502,12 +2718,20 @@
         armorPoints: this.calculateArmorPoints ? this.calculateArmorPoints() : 0,
         shieldBlocking: !!(this.shieldBlock && this.shieldBlock.active),
         inventory: this.inventory ? this.inventory.filter(Boolean).map(s => s.id + ":" + s.count).slice(0, 8) : [],
+        craftingGrid: this.craftingGrid ? this.craftingGrid.map(s => s ? s.id + ":" + s.count : null) : [],
         enemies: this.enemies ? this.enemies.length : 0,
         boss: boss ? { type: boss.type, hp: Math.round(boss.hp), maxHp: boss.maxHp } : null,
         drops: this.dropped ? this.dropped.length : 0,
         inventoryOpen: !!this.inventoryOpen,
         stationContext: this.stationContext || "none",
         recipeCategory: this.recipeCategory || "all",
+        creative: this.isCreative() ? {
+          category: this.creativeCategory || "building",
+          viewMode: this.creativeViewMode || "split",
+          search: this.creativeSearch || "",
+          page: this.creativePage || 0,
+          visibleItems: this.creativeVisibleItems ? this.creativeVisibleItems().length : 0
+        } : null,
         selectedRecipeId: this.selectedRecipeId || null,
         furnace: this.furnaceState || this.defaultFurnaceState(),
         selectedHotbar: this.selectedHotbar || 0,
@@ -2632,6 +2856,12 @@
 
     isShieldItem(id) {
       return !!(ITEMS[id] && ITEMS[id].type === "Shield");
+    }
+
+    isOffhandItem(id) {
+      const data = ITEMS[id];
+      if (!data) return false;
+      return this.isShieldItem(id) || id === "torch" || data.type === "Food" || data.type === "Consumable";
     }
 
     isArmorItem(id) {
@@ -3667,7 +3897,7 @@
         const pickIndex = Math.floor(this.rand() * candidates.length);
         const entry = candidates.splice(pickIndex, 1)[0];
         const amount = Math.max(1, Math.ceil(entry.stack.count * (this.settings.difficulty === "Hard" ? 0.5 : 0.25)));
-        this.dropItem(entry.stack.id, amount, this.player.x + this.player.w / 2, this.player.y + 14);
+        this.dropItem(entry.stack.id, amount, this.player.x + this.player.w / 2, this.player.y + 14, { pickupDelay: 1.2 });
         entry.stack.count -= amount;
         if (entry.stack.count <= 0) this.inventory[entry.index] = null;
       }
@@ -3700,26 +3930,13 @@
       for (let i = this.dropped.length - 1; i >= 0; i--) {
         const d = this.dropped[i];
         d.age += dt;
-        const px = this.player.x + this.player.w / 2;
-        const py = this.player.y + this.player.h / 2;
-        const dd = dist(px, py, d.x, d.y);
-        if (this.settings.autoPickup && dd < 120) {
-          d.vx += (px - d.x) * dt * 8;
-          d.vy += (py - d.y) * dt * 8;
-        } else {
-          d.vy += 500 * dt;
+        d.pickupDelay = Math.max(0, Number(d.pickupDelay || 0) - dt);
+        this.updateDropPhysics(d, dt);
+        if (d.remove) {
+          this.dropped.splice(i, 1);
+          continue;
         }
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        d.vx *= 0.94;
-        d.vy *= 0.94;
-        const tx = Math.floor(d.x / TILE);
-        const ty = Math.floor(d.y / TILE);
-        if (this.isSolidTile(tx, ty) && d.vy > 0) {
-          d.y = ty * TILE - 4;
-          d.vy *= -0.18;
-        }
-        if (this.settings.autoPickup && dd < 22) {
+        if (this.canPickupDrop(d)) {
           if (this.addItemToInventory(d.id, d.count, true)) {
             this.damageNumbers.push({ x: d.x, y: d.y - 8, text: "+" + d.count + " " + ITEMS[d.id].name, color: "#dfffe8", vy: -28, life: 0.9 });
             this.dropped.splice(i, 1);
@@ -3729,16 +3946,76 @@
       }
     }
 
-    dropItem(id, count, x, y) {
+    dropRect(d) {
+      const half = DROP_ITEM_SIZE / 2;
+      return { x: d.x - half, y: d.y - half, w: DROP_ITEM_SIZE, h: DROP_ITEM_SIZE };
+    }
+
+    dropSolidTile(d) {
+      const rect = this.dropRect(d);
+      const startX = Math.floor(rect.x / TILE) - 1;
+      const endX = Math.floor((rect.x + rect.w) / TILE) + 1;
+      const startY = Math.floor(rect.y / TILE) - 1;
+      const endY = Math.floor((rect.y + rect.h) / TILE) + 1;
+      for (let y = startY; y <= endY; y++) {
+        for (let x = startX; x <= endX; x++) {
+          if (!this.isSolidTile(x, y)) continue;
+          if (rectsOverlap(rect, { x: x * TILE, y: y * TILE, w: TILE, h: TILE })) return { x, y };
+        }
+      }
+      return null;
+    }
+
+    updateDropPhysics(d, dt) {
+      d.vx = Number(d.vx || 0);
+      d.vy = Number(d.vy || 0);
+      const half = DROP_ITEM_SIZE / 2;
+      const oldX = d.x;
+      d.x += d.vx * dt;
+      if (this.dropSolidTile(d)) {
+        d.x = oldX;
+        d.vx *= -0.18;
+      }
+      d.vy = Math.min(DROP_MAX_FALL_SPEED, d.vy + DROP_GRAVITY * dt);
+      d.y += d.vy * dt;
+      d.grounded = false;
+      const hit = this.dropSolidTile(d);
+      if (hit) {
+        if (d.vy >= 0) {
+          d.y = hit.y * TILE - half - 0.1;
+          d.grounded = true;
+        } else {
+          d.y = (hit.y + 1) * TILE + half + 0.1;
+        }
+        d.vy = 0;
+      }
+      const drag = d.grounded ? 0.82 : 0.985;
+      d.vx *= Math.pow(drag, dt * 60);
+      if (Math.abs(d.vx) < 2) d.vx = 0;
+      if (d.y > WORLD_H * TILE + 160) d.remove = true;
+    }
+
+    canPickupDrop(d) {
+      if (!this.settings.autoPickup || !this.player || d.pickupDelay > 0) return false;
+      const px = this.player.x + this.player.w / 2;
+      const py = this.player.y + this.player.h / 2;
+      if (dist(px, py, d.x, d.y) <= DROP_PICKUP_RANGE) return true;
+      return rectsOverlap(this.playerFullRect(18), this.dropRect(d));
+    }
+
+    dropItem(id, count, x, y, options) {
       if (!ITEMS[id] || count <= 0) return;
+      const opts = options || {};
       this.dropped.push({
         id,
         count,
         x,
         y,
-        vx: (this.rand() - 0.5) * 120,
-        vy: -80 - this.rand() * 80,
-        age: 0
+        vx: opts.vx !== undefined ? opts.vx : (this.rand() - 0.5) * 100,
+        vy: opts.vy !== undefined ? opts.vy : -90 - this.rand() * 70,
+        age: 0,
+        pickupDelay: opts.pickupDelay !== undefined ? opts.pickupDelay : 0.18,
+        grounded: false
       });
       const cap = this.settings.mobilePerformanceMode && this.usingMobileControls() ? 90 : 180;
       if (this.dropped.length > cap) this.dropped.shift();
@@ -3833,7 +4110,7 @@
     dropSelected() {
       const s = this.getSelectedItem();
       if (!s) return;
-      this.dropItem(s.id, 1, this.player.x + this.player.w / 2, this.player.y + 18);
+      this.dropItem(s.id, 1, this.player.x + this.player.w / 2, this.player.y + 18, { pickupDelay: 0.85, vx: this.player.facing * 110, vy: -80 });
       this.removeFromSlot(this.selectedHotbar, 1);
       this.playTone(170, 0.04);
     }
@@ -3898,13 +4175,32 @@
     }
 
     inventoryLayout() {
+      const scale = 2.35;
+      const slot = Math.round(18 * scale);
+      const x = 44;
+      const y = 88;
+      const px = v => Math.round(x + v * scale);
+      const py = v => Math.round(y + v * scale);
+      const mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) {
+          mainSlots.push({ x: px(7 + c * 18), y: py(83 + r * 18), size: slot, index: 9 + r * 9 + c });
+        }
+      }
+      const hotbarSlots = [];
+      for (let c = 0; c < 9; c++) hotbarSlots.push({ x: px(7 + c * 18), y: py(141), size: slot, index: c });
       return {
         panel: { x: 34, y: 74, w: 892, h: 418 },
-        inv: { x: 56, y: 304, cols: 9, rows: 4, size: 40 },
+        mc: { x, y, w: Math.round(176 * scale), h: Math.round(166 * scale), scale, slot },
+        inv: { x: px(7), y: py(83), cols: 9, rows: 4, size: slot },
+        mainSlots,
+        hotbarSlots,
         chest: { x: 56, y: 126, cols: 9, rows: 3, size: 36 },
-        armor: { x: 438, y: 132, size: 40, gap: 48 },
-        offhand: { x: 438, y: 330, size: 40 },
-        preview: { x: 342, y: 130, w: 70, h: 126 },
+        armor: { x: px(7), y: py(7), size: slot, gap: Math.round(18 * scale) },
+        offhand: { x: px(76), y: py(61), size: slot },
+        crafting: { x: px(97), y: py(17), size: slot, gap: Math.round(18 * scale) },
+        craftingOutput: { x: px(153), y: py(27), size: slot },
+        preview: { x: px(32), y: py(8), w: Math.round(38 * scale), h: Math.round(70 * scale) },
         recipe: { x: 532, y: 96, w: 370, h: 360 }
       };
     }
@@ -3942,9 +4238,11 @@
     }
 
     closeInventory() {
+      this.inventoryDrag = null;
+      this.hoveredInventorySlotRef = null;
       if (this.hand) {
         if (!this.addStackToInventory(this.hand, true)) {
-          this.dropItem(this.hand.id, this.hand.count, this.player.x + this.player.w / 2, this.player.y + 18);
+          this.dropItem(this.hand.id, this.hand.count, this.player.x + this.player.w / 2, this.player.y + 18, { pickupDelay: 0.85, vx: this.player.facing * 80, vy: -70 });
         }
       }
       this.inventoryOpen = false;
@@ -3979,6 +4277,9 @@
     UpdateRecipeDetailsPanel() { this.ensureSelectedRecipeVisible(); }
     UpdateItemTooltip() { return true; }
     UpdateInventoryIcons() { return true; }
+    CreativeVisibleItems() { return this.creativeVisibleItems(); }
+    CreativeInventoryLayout() { return this.creativeInventoryLayout(); }
+    CreativeTakeItem(itemId, single) { return this.creativeTakeItem(itemId, single); }
     IsNearStation(stationType) { return this.isNearStation(stationType); }
     OpenNearestStation() { return this.openNearestStation(); }
     UpdateHUD() { return true; }
@@ -3992,10 +4293,651 @@
     AnimateHungerChange() { this.hudAnim = Object.assign(this.hudAnim || {}, { hunger: 0.5 }); }
     AnimateXPLevelUp() { this.hudAnim = Object.assign(this.hudAnim || {}, { xp: 0.5, level: 0.8 }); }
 
-    updateInventoryInput() {
+    stackMax(stackOrId) {
+      const id = typeof stackOrId === "string" ? stackOrId : stackOrId && stackOrId.id;
+      return ITEMS[id] ? ITEMS[id].maxStack || 64 : 64;
+    }
+
+    cleanStack(stack) {
+      return stack && ITEMS[stack.id] && stack.count > 0 ? stack : null;
+    }
+
+    sameStackType(a, b) {
+      return !!(a && b && a.id === b.id);
+    }
+
+    slotRefId(ref) {
+      if (!ref) return "";
+      if (ref.kind === "armor") return "armor:" + ref.slot;
+      return ref.kind + ":" + (ref.index !== undefined ? ref.index : ref.slot || "out");
+    }
+
+    playerInventorySlotRefs() {
+      const refs = [];
+      for (let i = 0; i < 36; i++) refs.push({ kind: i < 9 ? "hotbar" : "inventory", index: i });
+      return refs;
+    }
+
+    hotbarSlotRefs() {
+      return Array.from({ length: 9 }, (_, i) => ({ kind: "hotbar", index: i }));
+    }
+
+    mainInventorySlotRefs() {
+      return Array.from({ length: 27 }, (_, i) => ({ kind: "inventory", index: i + 9 }));
+    }
+
+    chestSlotRefs() {
+      if (!this.chestOpen) return [];
+      return Array.from({ length: 27 }, (_, i) => ({ kind: "chest", index: i }));
+    }
+
+    getSlotStack(ref) {
+      if (!ref) return null;
+      if (ref.kind === "inventory" || ref.kind === "hotbar") return this.inventory[ref.index] || null;
+      if (ref.kind === "chest") return this.chests[this.chestOpen] ? this.chests[this.chestOpen][ref.index] || null : null;
+      if (ref.kind === "armor") return this.armor[ref.slot] || null;
+      if (ref.kind === "offhand") return this.offhand || null;
+      if (ref.kind === "craft") return this.craftingGrid[ref.index] || null;
+      if (ref.kind === "craftOutput") return this.craftingGridOutput();
+      return null;
+    }
+
+    setSlotStack(ref, stack) {
+      const next = stack ? cloneStack(stack) : null;
+      if (!ref) return false;
+      if (ref.kind === "inventory" || ref.kind === "hotbar") this.inventory[ref.index] = next;
+      else if (ref.kind === "chest" && this.chests[this.chestOpen]) this.chests[this.chestOpen][ref.index] = next;
+      else if (ref.kind === "armor") {
+        this.armor[ref.slot] = next;
+        this.updateStats();
+      } else if (ref.kind === "offhand") {
+        this.offhand = next;
+        this.validateOffhandSlot();
+      } else if (ref.kind === "craft") this.craftingGrid[ref.index] = next;
+      else return false;
+      return true;
+    }
+
+    canPlaceInSlot(ref, stack) {
+      if (!stack || !ITEMS[stack.id]) return true;
+      if (!ref || ref.kind === "craftOutput") return false;
+      const data = ITEMS[stack.id];
+      if (ref.kind === "armor") return data.type === "Armor" && data.armorSlot === ref.slot;
+      if (ref.kind === "offhand") return this.isOffhandItem(stack.id);
+      return true;
+    }
+
+    addStackToSlotRef(ref, stack) {
+      if (!stack || !stack.count) return null;
+      if (!this.canPlaceInSlot(ref, stack)) return stack;
+      const target = this.getSlotStack(ref);
+      const left = cloneStack(stack);
+      if (!target) {
+        const move = Math.min(left.count, this.stackMax(left));
+        this.setSlotStack(ref, Object.assign(cloneStack(left), { count: move }));
+        left.count -= move;
+        return this.cleanStack(left);
+      }
+      if (!this.sameStackType(target, left)) return left;
+      const max = this.stackMax(target);
+      const move = Math.min(left.count, Math.max(0, max - target.count));
+      if (move <= 0) return left;
+      target.count += move;
+      left.count -= move;
+      this.setSlotStack(ref, target);
+      return this.cleanStack(left);
+    }
+
+    moveStackIntoSlotRefs(stack, refs) {
+      let left = this.cleanStack(cloneStack(stack));
+      if (!left) return null;
+      for (const ref of refs) {
+        const target = this.getSlotStack(ref);
+        if (target && target.id === left.id) left = this.addStackToSlotRef(ref, left);
+        if (!left) return null;
+      }
+      for (const ref of refs) {
+        if (!this.getSlotStack(ref)) left = this.addStackToSlotRef(ref, left);
+        if (!left) return null;
+      }
+      return left;
+    }
+
+    creativeCategoryAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      if (layout.mode === "chest") return null;
+      for (const tab of layout.tabs) if (this.pointInBox(mx, my, tab.x, tab.y, tab.w, tab.h)) return tab.id;
+      return null;
+    }
+
+    creativeViewModeAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      for (const view of layout.viewButtons) if (this.pointInBox(mx, my, view.x, view.y, view.w, view.h)) return view.id;
+      if (layout.closeButton && this.pointInBox(mx, my, layout.closeButton.x, layout.closeButton.y, layout.closeButton.w, layout.closeButton.h)) return "close";
+      return null;
+    }
+
+    creativeSearchBoxAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      return !!(layout.searchBox && this.pointInBox(mx, my, layout.searchBox.x, layout.searchBox.y, layout.searchBox.w, layout.searchBox.h));
+    }
+
+    creativePageButtonAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      if (!layout.creativeGrid) return null;
+      const grid = layout.creativeGrid;
+      const y = grid.y + grid.rows * grid.size + 10;
+      if (this.pointInBox(mx, my, grid.x, y, 70, 24)) return "prev";
+      if (this.pointInBox(mx, my, grid.x + grid.cols * grid.size - 70, y, 70, 24)) return "next";
+      return null;
+    }
+
+    creativeItemIdAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      const grid = layout.creativeGrid;
+      if (!grid) return null;
+      for (let i = 0; i < grid.cols * grid.rows; i++) {
+        const x = grid.x + (i % grid.cols) * grid.size;
+        const y = grid.y + Math.floor(i / grid.cols) * grid.size;
+        if (this.pointInBox(mx, my, x, y, grid.size - 4, grid.size - 4)) {
+          const page = this.creativeVisiblePage(layout);
+          return page[i] || null;
+        }
+      }
+      return null;
+    }
+
+    creativeInventorySlotRefAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      for (const slot of layout.hotbarSlots || []) {
+        if (this.pointInBox(mx, my, slot.x, slot.y, slot.size - 4, slot.size - 4)) return { kind: "hotbar", index: slot.index };
+      }
+      const p = layout.player;
+      if (!p) return null;
+      const out = p.craftingOutput;
+      if (this.pointInBox(mx, my, out.x, out.y, out.size - 4, out.size - 4)) return { kind: "craftOutput" };
+      const craft = p.crafting;
+      for (let i = 0; i < 4; i++) {
+        const x = craft.x + (i % 2) * craft.gap;
+        const y = craft.y + Math.floor(i / 2) * craft.gap;
+        if (this.pointInBox(mx, my, x, y, craft.size - 4, craft.size - 4)) return { kind: "craft", index: i };
+      }
+      const slots = ["helmet", "chest", "legs", "boots"];
+      for (let i = 0; i < slots.length; i++) {
+        const x = p.armor.x;
+        const y = p.armor.y + i * p.armor.gap;
+        if (this.pointInBox(mx, my, x, y, p.armor.size - 4, p.armor.size - 4)) return { kind: "armor", slot: slots[i] };
+      }
+      const off = p.offhand;
+      if (this.pointInBox(mx, my, off.x, off.y, off.size - 4, off.size - 4)) return { kind: "offhand" };
+      for (const slot of p.mainSlots) {
+        if (this.pointInBox(mx, my, slot.x, slot.y, slot.size - 4, slot.size - 4)) return { kind: "inventory", index: slot.index };
+      }
+      for (const slot of p.hotbarSlots) {
+        if (this.pointInBox(mx, my, slot.x, slot.y, slot.size - 4, slot.size - 4)) return { kind: "hotbar", index: slot.index };
+      }
+      return null;
+    }
+
+    inventorySlotRefAt(mx, my) {
+      if (this.inventoryOpen && this.isCreative()) return this.creativeInventorySlotRefAt(mx, my);
+      const layout = this.inventoryLayout();
+      if (this.craftingOutputSlotAt(mx, my)) return { kind: "craftOutput" };
+      const craft = this.craftingSlotAt(mx, my);
+      if (craft !== null) return { kind: "craft", index: craft };
+      const armor = this.armorSlotAt(mx, my);
+      if (armor) return { kind: "armor", slot: armor };
+      if (this.offhandSlotAt(mx, my)) return { kind: "offhand" };
+      const chestSlot = this.chestSlotAt(mx, my);
+      if (chestSlot !== null) return { kind: "chest", index: chestSlot };
+      for (const slot of layout.hotbarSlots) {
+        if (this.pointInBox(mx, my, slot.x, slot.y, slot.size, slot.size)) return { kind: "hotbar", index: slot.index };
+      }
+      for (const slot of layout.mainSlots) {
+        if (this.pointInBox(mx, my, slot.x, slot.y, slot.size, slot.size)) return { kind: "inventory", index: slot.index };
+      }
+      return null;
+    }
+
+    updateInventoryHoverSlot() {
+      this.hoveredInventorySlotRef = this.inventorySlotRefAt(this.mouse.x, this.mouse.y);
+      return this.hoveredInventorySlotRef;
+    }
+
+    beginInventoryPointer(ref, button) {
+      if (!ref) return false;
+      const id = this.slotRefId(ref);
+      const mode = this.isShiftDown() && button === 0 ? "shiftMove" : button === 2 ? "rightPaint" : "leftSpread";
+      this.inventoryDrag = {
+        mode,
+        button,
+        startRef: ref,
+        startId: id,
+        startX: this.mouse.x,
+        startY: this.mouse.y,
+        moved: false,
+        visited: Object.create(null),
+        targets: [],
+        handAtStart: cloneStack(this.hand),
+        collectId: !this.hand && this.getSlotStack(ref) ? this.getSlotStack(ref).id : null
+      };
+      if (mode === "shiftMove") {
+        this.addInventoryDragTarget(ref);
+        this.quickMoveSlot(ref);
+        return true;
+      }
+      if (mode === "rightPaint") {
+        if (!this.hand && this.getSlotStack(ref)) {
+          this.inventoryRightClick(ref);
+          this.inventoryDrag.visited[id] = true;
+        } else if (this.hand) {
+          this.addInventoryDragTarget(ref);
+          this.placeOneFromHand(ref);
+        }
+        return true;
+      }
+      this.addInventoryDragTarget(ref);
+      return true;
+    }
+
+    addInventoryDragTarget(ref) {
+      if (!this.inventoryDrag || !ref || ref.kind === "craftOutput") return false;
+      const id = this.slotRefId(ref);
+      if (this.inventoryDrag.visited[id]) return false;
+      this.inventoryDrag.visited[id] = true;
+      this.inventoryDrag.targets.push(ref);
+      return true;
+    }
+
+    updateInventoryDrag() {
+      if (!this.inventoryDrag) return;
+      const ref = this.updateInventoryHoverSlot();
+      if (!ref) return;
+      const drag = this.inventoryDrag;
+      const dx = Math.abs(this.mouse.x - drag.startX);
+      const dy = Math.abs(this.mouse.y - drag.startY);
+      if (dx > 4 || dy > 4 || this.slotRefId(ref) !== drag.startId) drag.moved = true;
+      if (drag.mode === "shiftMove") {
+        if (this.addInventoryDragTarget(ref)) this.quickMoveSlot(ref);
+      } else if (drag.mode === "rightPaint") {
+        if (this.addInventoryDragTarget(ref) && this.hand) this.placeOneFromHand(ref);
+      } else if (drag.mode === "leftSpread") {
+        if (this.hand) {
+          if (this.isSpreadTarget(ref, this.hand)) this.addInventoryDragTarget(ref);
+        } else if (drag.collectId) {
+          const st = this.getSlotStack(ref);
+          if (st && st.id === drag.collectId) this.addInventoryDragTarget(ref);
+        }
+      }
+    }
+
+    finishInventoryDrag(event) {
+      if (!this.inventoryDrag) return false;
+      const drag = this.inventoryDrag;
+      this.inventoryDrag = null;
+      const dx = Math.abs((event ? this.mouse.x : drag.startX) - drag.startX);
+      const dy = Math.abs((event ? this.mouse.y : drag.startY) - drag.startY);
+      const reallyDragged = drag.moved || dx > 4 || dy > 4 || drag.targets.length > 1;
+      if (drag.mode === "leftSpread") {
+        if (!reallyDragged) this.inventoryLeftClick(drag.startRef);
+        else if (drag.handAtStart) this.spreadHandAcrossTargets(drag.targets);
+        else this.collectMatchingDragTargets(drag.targets, drag.collectId);
+      }
+      this.normalizeInventoryState();
+      this.playTone(460, 0.018);
+      return true;
+    }
+
+    normalizeInventoryState() {
+      const fix = stack => {
+        if (!stack || !ITEMS[stack.id] || stack.count <= 0) return null;
+        stack.count = Math.min(Math.floor(stack.count), this.stackMax(stack));
+        if (ITEMS[stack.id].durabilityMax && stack.durability === undefined) {
+          stack.durability = ITEMS[stack.id].durabilityMax;
+          stack.maxDurability = ITEMS[stack.id].durabilityMax;
+        }
+        return stack;
+      };
+      this.inventory = this.inventory.map(fix);
+      this.craftingGrid = (this.craftingGrid || []).slice(0, 4).map(fix);
+      while (this.craftingGrid.length < 4) this.craftingGrid.push(null);
+      for (const slot of ["helmet", "chest", "legs", "boots"]) this.armor[slot] = fix(this.armor[slot]);
+      this.offhand = fix(this.offhand);
+      if (this.hand) this.hand = fix(this.hand);
+      this.validateOffhandSlot();
+      this.updateStats();
+    }
+
+    inventoryLeftClick(ref) {
+      if (!ref) return false;
+      if (ref.kind === "craftOutput") return this.takeCraftingOutput(false);
+      const slotStack = this.getSlotStack(ref);
+      if (!this.hand && slotStack) {
+        this.hand = cloneStack(slotStack);
+        this.setSlotStack(ref, null);
+      } else if (this.hand && !slotStack) {
+        if (this.canPlaceInSlot(ref, this.hand)) {
+          this.setSlotStack(ref, this.hand);
+          this.hand = null;
+        } else {
+          this.flashInvalidInventorySlot(ref);
+          return false;
+        }
+      } else if (this.hand && slotStack) {
+        if (this.sameStackType(this.hand, slotStack) && slotStack.count < this.stackMax(slotStack)) {
+          const move = Math.min(this.hand.count, this.stackMax(slotStack) - slotStack.count);
+          slotStack.count += move;
+          this.hand.count -= move;
+          this.setSlotStack(ref, slotStack);
+          this.hand = this.cleanStack(this.hand);
+        } else if (this.canPlaceInSlot(ref, this.hand) && this.canPlaceInSlot(ref, slotStack)) {
+          this.setSlotStack(ref, this.hand);
+          this.hand = cloneStack(slotStack);
+        } else {
+          this.flashInvalidInventorySlot(ref);
+          return false;
+        }
+      }
+      this.normalizeInventoryState();
+      return true;
+    }
+
+    inventoryRightClick(ref) {
+      if (!ref) return false;
+      if (ref.kind === "craftOutput") return this.takeCraftingOutput(false);
+      const slotStack = this.getSlotStack(ref);
+      if (!this.hand && slotStack) {
+        const take = Math.ceil(slotStack.count / 2);
+        this.hand = cloneStack(slotStack);
+        this.hand.count = take;
+        slotStack.count -= take;
+        this.setSlotStack(ref, this.cleanStack(slotStack));
+      } else if (this.hand) {
+        return this.placeOneFromHand(ref);
+      }
+      this.normalizeInventoryState();
+      return true;
+    }
+
+    placeOneFromHand(ref) {
+      if (!this.hand || this.hand.count <= 0) return false;
+      if (!this.canPlaceInSlot(ref, this.hand)) {
+        this.flashInvalidInventorySlot(ref);
+        return false;
+      }
+      const slotStack = this.getSlotStack(ref);
+      if (!slotStack) {
+        this.setSlotStack(ref, Object.assign(cloneStack(this.hand), { count: 1 }));
+        this.hand.count -= 1;
+        this.hand = this.cleanStack(this.hand);
+        return true;
+      }
+      if (slotStack.id === this.hand.id && slotStack.count < this.stackMax(slotStack)) {
+        slotStack.count += 1;
+        this.hand.count -= 1;
+        this.setSlotStack(ref, slotStack);
+        this.hand = this.cleanStack(this.hand);
+        return true;
+      }
+      return false;
+    }
+
+    isSpreadTarget(ref, stack) {
+      if (!stack || !this.canPlaceInSlot(ref, stack)) return false;
+      const slotStack = this.getSlotStack(ref);
+      return !slotStack || (slotStack.id === stack.id && slotStack.count < this.stackMax(slotStack));
+    }
+
+    spreadHandAcrossTargets(targets) {
+      if (!this.hand || !targets || !targets.length) return false;
+      const id = this.hand.id;
+      let refs = targets.filter(ref => this.isSpreadTarget(ref, this.hand));
+      let changed = false;
+      let guard = 0;
+      while (this.hand && this.hand.count > 0 && refs.length && guard++ < 4096) {
+        let moved = 0;
+        for (const ref of refs) {
+          if (!this.hand) break;
+          if (this.placeOneFromHand(ref)) {
+            moved++;
+            changed = true;
+          }
+        }
+        refs = refs.filter(ref => this.isSpreadTarget(ref, { id, count: 1 }));
+        if (!moved) break;
+      }
+      return changed;
+    }
+
+    collectMatchingDragTargets(targets, itemId) {
+      if (this.hand || !itemId) return false;
+      const held = createStack(itemId, 0);
+      const max = this.stackMax(itemId);
+      let changed = false;
+      for (const ref of targets) {
+        const stack = this.getSlotStack(ref);
+        if (!stack || stack.id !== itemId || held.count >= max) continue;
+        const take = Math.min(stack.count, max - held.count);
+        held.count += take;
+        stack.count -= take;
+        this.setSlotStack(ref, this.cleanStack(stack));
+        changed = true;
+      }
+      if (changed) this.hand = held;
+      return changed;
+    }
+
+    quickMoveSlot(ref) {
+      if (!ref) return false;
+      if (ref.kind === "craftOutput") return this.takeCraftingOutput(true);
+      const stack = this.getSlotStack(ref);
+      if (!stack) return false;
+      if ((ref.kind === "inventory" || ref.kind === "hotbar") && !this.chestOpen && this.shiftClickEquipArmorOrShield(ref.index)) {
+        this.normalizeInventoryState();
+        return true;
+      }
+      let targets = [];
+      if (ref.kind === "chest") targets = this.playerInventorySlotRefs();
+      else if ((ref.kind === "inventory" || ref.kind === "hotbar") && this.chestOpen) targets = this.chestSlotRefs();
+      else if (ref.kind === "hotbar") targets = this.mainInventorySlotRefs();
+      else if (ref.kind === "inventory") targets = this.hotbarSlotRefs().concat(this.mainInventorySlotRefs().filter(v => v.index !== ref.index));
+      else targets = this.playerInventorySlotRefs();
+      this.setSlotStack(ref, null);
+      const remaining = this.moveStackIntoSlotRefs(stack, targets);
+      if (remaining) this.setSlotStack(ref, remaining);
+      this.normalizeInventoryState();
+      return true;
+    }
+
+    swapHoveredSlotWithHotbar(index) {
+      const ref = this.hoveredInventorySlotRef || this.inventorySlotRefAt(this.mouse.x, this.mouse.y);
+      const hot = { kind: "hotbar", index: clamp(index, 0, 8) };
+      if (!this.inventoryOpen || !ref || ref.kind === "craftOutput") {
+        this.selectedHotbar = clamp(index, 0, 8);
+        this.playTone(520, 0.03);
+        return true;
+      }
+      if (this.slotRefId(ref) === this.slotRefId(hot)) {
+        this.selectedHotbar = clamp(index, 0, 8);
+        return true;
+      }
+      const a = this.getSlotStack(ref);
+      const b = this.getSlotStack(hot);
+      if ((!b || this.canPlaceInSlot(ref, b)) && (!a || this.canPlaceInSlot(hot, a))) {
+        this.setSlotStack(ref, b);
+        this.setSlotStack(hot, a);
+        this.playTone(520, 0.025);
+        return true;
+      }
+      this.flashInvalidInventorySlot(ref);
+      return false;
+    }
+
+    flashInvalidInventorySlot(ref) {
+      this.invalidInventorySlot = { id: this.slotRefId(ref), time: 0.18 };
+      this.playTone(110, 0.035);
+    }
+
+    handleCreativeSearchKey(key, event) {
+      if (!this.inventoryOpen || !this.isCreative() || !this.creativeSearchActive) return false;
+      if (event && (event.ctrlKey || event.metaKey || event.altKey)) return false;
+      if (key === "backspace") {
+        this.creativeSearch = String(this.creativeSearch || "").slice(0, -1);
+        this.creativeCategory = "search";
+        this.creativePage = 0;
+        if (event) event.preventDefault();
+        this.playTone(360, 0.015);
+        return true;
+      }
+      if (key === "delete") {
+        this.creativeSearch = "";
+        this.creativeCategory = "search";
+        this.creativePage = 0;
+        if (event) event.preventDefault();
+        this.playTone(320, 0.015);
+        return true;
+      }
+      if (key === "enter") {
+        this.creativeSearchActive = false;
+        if (event) event.preventDefault();
+        this.playTone(520, 0.02);
+        return true;
+      }
+      const raw = event && event.key ? event.key : key;
+      if (raw && raw.length === 1 && /^[\w \-']$/.test(raw)) {
+        this.creativeSearch = (String(this.creativeSearch || "") + raw).slice(0, 28);
+        this.creativeCategory = "search";
+        this.creativePage = 0;
+        if (event) event.preventDefault();
+        this.playTone(420, 0.012);
+        return true;
+      }
+      return false;
+    }
+
+    creativeTakeItem(itemId, single) {
+      if (!this.isCreative() || !ITEMS[itemId]) return false;
+      const count = single ? 1 : this.stackMax(itemId);
+      const stack = createStack(itemId, Math.max(1, count));
+      if (this.isShiftDown()) {
+        const ok = this.addItemToInventory(itemId, stack.count, true);
+        this.playTone(ok ? 640 : 110, ok ? 0.025 : 0.045);
+        if (!ok) this.addNotification("Inventory full");
+        return ok;
+      }
+      this.hand = stack;
+      this.unlockRecipesFromItem(itemId, true);
+      this.playTone(single ? 520 : 620, 0.025);
+      return true;
+    }
+
+    updateCreativeInventoryHover() {
+      if (!this.inventoryOpen || !this.isCreative()) {
+        this.lastCreativeHover = "";
+        return;
+      }
+      const mx = this.mouse.x;
+      const my = this.mouse.y;
+      let target = "";
+      const view = this.creativeViewModeAt(mx, my);
+      if (view) target = "view:" + view;
+      else {
+        const tab = this.creativeCategoryAt(mx, my);
+        if (tab) target = "tab:" + tab;
+        else if (this.creativeSearchBoxAt(mx, my)) target = "search";
+        else {
+          const page = this.creativePageButtonAt(mx, my);
+          if (page) target = "page:" + page;
+          else {
+            const item = this.creativeItemIdAt(mx, my);
+            if (item) target = "item:" + item;
+            else {
+              const ref = this.creativeInventorySlotRefAt(mx, my);
+              if (ref) target = "slot:" + this.slotRefId(ref);
+            }
+          }
+        }
+      }
+      if (target && target !== this.lastCreativeHover) this.playTone(610, 0.012);
+      this.lastCreativeHover = target;
+    }
+
+    updateCreativeInventoryInput() {
+      this.updateInventoryHoverSlot();
+      if (this.invalidInventorySlot) {
+        this.invalidInventorySlot.time -= 0.016;
+        if (this.invalidInventorySlot.time <= 0) this.invalidInventorySlot = null;
+      }
+      this.updateInventoryDrag();
+      this.updateCreativeInventoryHover();
       if (!this.mouse.clicked && !this.mouse.rightClicked) return;
       const mx = this.mouse.x;
       const my = this.mouse.y;
+      const modeAction = this.creativeViewModeAt(mx, my);
+      if (this.mouse.clicked && modeAction) {
+        if (modeAction === "close") this.closeInventory();
+        else {
+          this.creativeViewMode = this.normalizeCreativeViewMode(modeAction);
+          this.creativePage = 0;
+          this.creativeSearchActive = false;
+          this.playTone(560, 0.03);
+        }
+        return;
+      }
+      const tab = this.mouse.clicked ? this.creativeCategoryAt(mx, my) : null;
+      if (tab) {
+        this.creativeCategory = this.normalizeCreativeCategory(tab);
+        this.creativeSearchActive = tab === "search";
+        this.creativePage = 0;
+        this.playTone(560, 0.025);
+        return;
+      }
+      if (this.mouse.clicked && this.creativeSearchBoxAt(mx, my)) {
+        this.creativeCategory = "search";
+        this.creativeSearchActive = true;
+        this.creativePage = 0;
+        this.playTone(500, 0.018);
+        return;
+      }
+      const pageAction = this.mouse.clicked ? this.creativePageButtonAt(mx, my) : null;
+      if (pageAction) {
+        const maxPage = this.maxCreativePage(this.creativeInventoryLayout());
+        this.creativePage = clamp(this.creativePage + (pageAction === "next" ? 1 : -1), 0, maxPage);
+        this.playTone(520, 0.025);
+        return;
+      }
+      const itemId = this.creativeItemIdAt(mx, my);
+      if (itemId) {
+        this.creativeTakeItem(itemId, this.mouse.rightClicked);
+        return;
+      }
+      const slotRef = this.creativeInventorySlotRefAt(mx, my);
+      if (slotRef) {
+        this.beginInventoryPointer(slotRef, this.mouse.rightClicked ? 2 : 0);
+        return;
+      }
+      if (this.mouse.clicked) this.creativeSearchActive = false;
+    }
+
+    updateInventoryInput() {
+      if (this.isCreative()) {
+        this.updateCreativeInventoryInput();
+        return;
+      }
+      this.updateInventoryHoverSlot();
+      if (this.invalidInventorySlot) {
+        this.invalidInventorySlot.time -= 0.016;
+        if (this.invalidInventorySlot.time <= 0) this.invalidInventorySlot = null;
+      }
+      this.updateInventoryDrag();
+      if (!this.mouse.clicked && !this.mouse.rightClicked) return;
+      const mx = this.mouse.x;
+      const my = this.mouse.y;
+      const slotRef = this.inventorySlotRefAt(mx, my);
+      if (slotRef) {
+        this.beginInventoryPointer(slotRef, this.mouse.rightClicked ? 2 : 0);
+        return;
+      }
       if (this.mouse.clicked) {
         const tab = this.recipeTabAt(mx, my);
         if (tab) {
@@ -4056,6 +4998,7 @@
     }
 
     updateCraftingHover() {
+      if (this.isCreative()) return;
       if (!this.inventoryOpen) {
         this.lastCraftingHover = "";
         return;
@@ -4087,14 +5030,8 @@
     }
 
     inventorySlotAt(mx, my) {
-      const inv = this.inventoryLayout().inv;
-      for (let i = 0; i < inv.cols * inv.rows; i++) {
-        const col = i % inv.cols;
-        const row = Math.floor(i / inv.cols);
-        const x = inv.x + col * inv.size;
-        const y = inv.y + row * inv.size;
-        if (this.pointInBox(mx, my, x, y, inv.size - 4, inv.size - 4)) return { type: "inventory", index: i };
-      }
+      const ref = this.inventorySlotRefAt(mx, my);
+      if (ref && (ref.kind === "inventory" || ref.kind === "hotbar")) return { type: "inventory", index: ref.index };
       return null;
     }
 
@@ -4103,14 +5040,29 @@
       const slots = ["helmet", "chest", "legs", "boots"];
       for (let i = 0; i < slots.length; i++) {
         const y = layout.y + i * layout.gap;
-        if (this.pointInBox(mx, my, layout.x, y, layout.size - 2, layout.size - 2)) return slots[i];
+        if (this.pointInBox(mx, my, layout.x, y, layout.size, layout.size)) return slots[i];
       }
       return null;
     }
 
     offhandSlotAt(mx, my) {
       const slot = this.inventoryLayout().offhand;
-      return this.pointInBox(mx, my, slot.x, slot.y, slot.size - 2, slot.size - 2);
+      return this.pointInBox(mx, my, slot.x, slot.y, slot.size, slot.size);
+    }
+
+    craftingSlotAt(mx, my) {
+      const layout = this.inventoryLayout().crafting;
+      for (let i = 0; i < 4; i++) {
+        const x = layout.x + (i % 2) * layout.gap;
+        const y = layout.y + Math.floor(i / 2) * layout.gap;
+        if (this.pointInBox(mx, my, x, y, layout.size, layout.size)) return i;
+      }
+      return null;
+    }
+
+    craftingOutputSlotAt(mx, my) {
+      const slot = this.inventoryLayout().craftingOutput;
+      return this.pointInBox(mx, my, slot.x, slot.y, slot.size, slot.size);
     }
 
     chestSlotAt(mx, my) {
@@ -4186,6 +5138,8 @@
 
     stackAtPoint(mx, my) {
       if (this.inventoryOpen) {
+        const ref = this.inventorySlotRefAt(mx, my);
+        if (ref) return this.getSlotStack(ref);
         const chestSlot = this.chestSlotAt(mx, my);
         if (chestSlot !== null) return this.chests[this.chestOpen][chestSlot];
         const armorSlot = this.armorSlotAt(mx, my);
@@ -4270,13 +5224,13 @@
       if (!this.hand) {
         this.hand = cloneStack(this.offhand);
         this.offhand = null;
-      } else if (this.isShieldItem(this.hand.id)) {
+      } else if (this.isOffhandItem(this.hand.id)) {
         const tmp = this.offhand;
         this.offhand = this.hand;
         this.hand = tmp;
         this.validateOffhandSlot();
       } else {
-        this.addNotification("Offhand accepts shields");
+        this.addNotification("Offhand accepts shields, torches, food, and consumables");
         this.playTone(110, 0.04);
         return;
       }
@@ -4285,7 +5239,7 @@
 
     validateOffhandSlot() {
       if (!this.offhand) return true;
-      if (this.isShieldItem(this.offhand.id)) {
+      if (this.isOffhandItem(this.offhand.id)) {
         const data = ITEMS[this.offhand.id];
         if (data && data.durabilityMax && this.offhand.durability === undefined) {
           this.offhand.durability = data.durabilityMax;
@@ -4296,7 +5250,7 @@
       const item = this.offhand;
       this.offhand = null;
       if (!this.addStackToInventory(item, true)) {
-        this.dropItem(item.id, item.count || 1, this.player.x + this.player.w / 2, this.player.y + 18);
+        this.dropItem(item.id, item.count || 1, this.player.x + this.player.w / 2, this.player.y + 18, { pickupDelay: 0.85, vx: this.player.facing * 80, vy: -70 });
       }
       return false;
     }
@@ -4326,6 +5280,122 @@
         this.hand = tmp;
       }
       this.playTone(430, 0.025);
+    }
+
+    craftGridCounts() {
+      const counts = Object.create(null);
+      for (const stack of this.craftingGrid || []) {
+        if (!stack || !ITEMS[stack.id]) continue;
+        counts[stack.id] = (counts[stack.id] || 0) + stack.count;
+      }
+      return counts;
+    }
+
+    craftGridHasOnlyIngredients(recipe) {
+      const allowed = new Set((recipe.ingredients || []).map(v => v[0]));
+      for (const stack of this.craftingGrid || []) {
+        if (stack && !allowed.has(stack.id)) return false;
+      }
+      return true;
+    }
+
+    craftingGridRecipe() {
+      const counts = this.craftGridCounts();
+      const hasAny = Object.keys(counts).length > 0;
+      if (!hasAny) return null;
+      const candidates = RECIPES.filter(r => r.station === "none" && this.isRecipeDiscovered(r));
+      for (const r of candidates) {
+        if (!this.craftGridHasOnlyIngredients(r)) continue;
+        let ok = true;
+        for (const ing of r.ingredients) {
+          if ((counts[ing[0]] || 0) < ing[1]) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) return r;
+      }
+      return null;
+    }
+
+    craftingGridOutput() {
+      const r = this.craftingGridRecipe();
+      return r ? createStack(r.output[0], r.output[1]) : null;
+    }
+
+    maxCraftableFromGrid(recipe) {
+      if (!recipe) return 0;
+      const counts = this.craftGridCounts();
+      let max = Infinity;
+      for (const ing of recipe.ingredients) max = Math.min(max, Math.floor((counts[ing[0]] || 0) / ing[1]));
+      return Number.isFinite(max) ? Math.max(0, max) : 0;
+    }
+
+    consumeCraftingGridIngredients(recipe, amount) {
+      if (!recipe || amount <= 0) return false;
+      const need = Object.create(null);
+      for (const ing of recipe.ingredients) need[ing[0]] = (need[ing[0]] || 0) + ing[1] * amount;
+      for (let i = 0; i < this.craftingGrid.length; i++) {
+        const stack = this.craftingGrid[i];
+        if (!stack || !need[stack.id]) continue;
+        const take = Math.min(stack.count, need[stack.id]);
+        stack.count -= take;
+        need[stack.id] -= take;
+        this.craftingGrid[i] = this.cleanStack(stack);
+      }
+      return Object.values(need).every(v => v <= 0);
+    }
+
+    canHandReceiveCraftOutput(stack) {
+      if (!stack) return false;
+      if (!this.hand) return true;
+      return this.hand.id === stack.id && this.hand.count + stack.count <= this.stackMax(stack);
+    }
+
+    takeCraftingOutput(shift) {
+      const recipe = this.craftingGridRecipe();
+      const output = this.craftingGridOutput();
+      if (!recipe || !output) return false;
+      if (shift) {
+        let crafted = 0;
+        let safety = 0;
+        while (safety++ < 128 && this.maxCraftableFromGrid(recipe) > 0) {
+          const snapshot = this.craftingGrid.map(cloneStack);
+          const inventorySnapshot = this.inventory.map(cloneStack);
+          const remaining = this.moveStackIntoSlotRefs(output, this.playerInventorySlotRefs());
+          if (remaining) {
+            this.craftingGrid = snapshot;
+            this.inventory = inventorySnapshot;
+            break;
+          }
+          if (!this.consumeCraftingGridIngredients(recipe, 1)) {
+            this.craftingGrid = snapshot;
+            this.inventory = inventorySnapshot;
+            break;
+          }
+          crafted++;
+        }
+        if (crafted > 0) {
+          this.recordCraftedOutputs(recipe, crafted);
+          this.addNotification("Crafted " + crafted + "x " + ITEMS[recipe.output[0]].name);
+          this.playTone(720, 0.055);
+          return true;
+        }
+        this.addNotification("Inventory full");
+        this.playTone(100, 0.04);
+        return false;
+      }
+      if (!this.canHandReceiveCraftOutput(output)) {
+        this.addNotification("Cursor stack is full");
+        this.playTone(100, 0.04);
+        return false;
+      }
+      if (!this.consumeCraftingGridIngredients(recipe, 1)) return false;
+      if (!this.hand) this.hand = output;
+      else this.hand.count += output.count;
+      this.recordCraftedOutputs(recipe, 1);
+      this.playTone(720, 0.055);
+      return true;
     }
 
     selectedRecipe() {
@@ -5083,6 +6153,7 @@
         Thumbnail: thumbnail,
         PlayerData: cloneSaveValue(this.player),
         InventoryData: { inventory: cloneSaveValue(this.inventory), hotbar: this.selectedHotbar, armor: cloneSaveValue(this.armor), offhand: cloneSaveValue(this.offhand) },
+        CraftingData: { grid: cloneSaveValue(this.craftingGrid || []) },
         WorldChangeData: { world: cloneSaveValue(this.world), surface: cloneSaveValue(this.surface), chests: cloneSaveValue(this.chests || {}) },
         ProgressionData: {
           objectiveIndex: this.objectiveIndex || 0,
@@ -5101,6 +6172,7 @@
         inventory: cloneSaveValue(this.inventory),
         armor: cloneSaveValue(this.armor),
         offhand: cloneSaveValue(this.offhand),
+        craftingGrid: cloneSaveValue(this.craftingGrid || []),
         selectedHotbar: this.selectedHotbar,
         dayTime: this.dayTime,
         dayNumber: this.dayNumber,
@@ -5152,6 +6224,7 @@
       const source = Object.assign({}, envelope || {});
       const playerData = source.PlayerData || source.player || {};
       const inventoryData = source.InventoryData || {};
+      const craftingData = source.CraftingData || {};
       const worldData = source.WorldChangeData || {};
       const progression = source.ProgressionData || {};
       const stationData = source.StationData || {};
@@ -5175,6 +6248,7 @@
       source.inventory = source.inventory || inventoryData.inventory || [];
       source.armor = source.armor || inventoryData.armor || {};
       source.offhand = source.offhand || inventoryData.offhand || null;
+      source.craftingGrid = source.craftingGrid || craftingData.grid || [];
       source.selectedHotbar = source.selectedHotbar !== undefined ? source.selectedHotbar : inventoryData.hotbar || 0;
       source.dayTime = source.dayTime !== undefined ? source.dayTime : source.TimeOfDay || 75;
       source.dayNumber = source.dayNumber || source.DaysSurvived || 1;
@@ -5254,6 +6328,7 @@
       this.player.playerXP = Math.max(0, Number(this.player.playerXP) || 0);
       this.player.xpToNextLevel = Math.max(1, Math.floor(this.player.xpToNextLevel || this.getXPToNextLevel(this.player.playerLevel)));
       this.inventory = normalizeInventory(s.inventory, 36);
+      this.craftingGrid = normalizeInventory(s.craftingGrid, 4);
       this.armor = Object.assign({ helmet: null, chest: null, legs: null, boots: null }, s.armor || {});
       for (const slot of ["helmet", "chest", "legs", "boots"]) {
         this.armor[slot] = this.armor[slot] && ITEMS[this.armor[slot].id] ? cloneStack(this.armor[slot]) : null;
@@ -5280,6 +6355,8 @@
       this.stationContext = "none";
       this.chestOpen = null;
       this.hand = null;
+      this.inventoryDrag = null;
+      this.hoveredInventorySlotRef = null;
       this.recipeCategory = "all";
       this.showCraftableOnly = false;
       this.selectedRecipeId = "planks4";
@@ -5287,6 +6364,7 @@
       this.recipeFlash = 0;
       this.missingRecipeFlash = 0;
       this.lastCraftingHover = "";
+      this.resetCreativeInventoryState();
       this.ensureRecipeDiscoveryFromInventory();
       this.dropped = Array.isArray(s.dropped) ? s.dropped.filter(d => d && ITEMS[d.id]) : [];
       this.enemies = [];
@@ -6896,6 +7974,32 @@
 
     drawTooltip(ctx) {
       if (this.hand) return;
+      if (this.inventoryOpen && this.isCreative()) {
+        const modeId = this.creativeViewModeAt(this.mouse.x, this.mouse.y);
+        if (modeId) {
+          if (modeId === "close") this.tooltipBox(ctx, ["Close", "Closes the inventory"], "Common");
+          else {
+            const view = CREATIVE_VIEW_MODES.find(v => v.id === modeId);
+            if (view) this.tooltipBox(ctx, [view.label, "Creative inventory layout"], "Common");
+          }
+          return;
+        }
+        const tabId = this.creativeCategoryAt(this.mouse.x, this.mouse.y);
+        if (tabId) {
+          const tab = CREATIVE_CATEGORIES.find(v => v.id === tabId);
+          if (tab) this.tooltipBox(ctx, [tab.label, "Creative category"], "Common");
+          return;
+        }
+        const itemId = this.creativeItemIdAt(this.mouse.x, this.mouse.y);
+        if (itemId) {
+          const lines = this.describeItem(createStack(itemId, 1)).concat(["Click for stack | Right-click for one"]);
+          this.tooltipBox(ctx, lines, ITEMS[itemId] && ITEMS[itemId].rarity);
+          return;
+        }
+        const stack = this.stackAtPoint(this.mouse.x, this.mouse.y);
+        if (stack) this.tooltipBox(ctx, this.describeItem(stack), ITEMS[stack.id] && ITEMS[stack.id].rarity);
+        return;
+      }
       const tabId = this.inventoryOpen ? this.recipeTabAt(this.mouse.x, this.mouse.y) : null;
       if (tabId) {
         const tab = RECIPE_CATEGORIES.find(v => v.id === tabId);
@@ -7055,33 +8159,383 @@
       ctx.textAlign = "left";
     }
 
+    drawCreativeInventory(ctx) {
+      const layout = this.creativeInventoryLayout();
+      ctx.fillStyle = "rgba(0,0,0,0.42)";
+      ctx.fillRect(0, 0, W, H);
+      this.drawPixelPanel(ctx, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h, "rgba(196,198,202,0.96)", "#1f2430");
+      ctx.fillStyle = "#2f3238";
+      ctx.fillRect(layout.panel.x + layout.panel.w - 228, layout.panel.y + 8, 206, 54);
+      ctx.fillStyle = "#2d3036";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText(layout.mode === "chest" ? "Inventory" : "Creative", layout.panel.x + 24, layout.panel.y + 82);
+      this.drawCreativeViewButtons(ctx, layout);
+      if (layout.mode !== "chest") {
+        this.drawCreativeTabs(ctx, layout);
+        this.drawCreativeSearchBox(ctx, layout);
+        this.drawCreativeItemGrid(ctx, layout);
+      }
+      if (layout.player) this.drawCreativePlayerPanel(ctx, layout.player, layout.mode === "split" ? "Inventory" : "Player Inventory");
+      if (layout.hotbarSlots && layout.hotbarSlots.length) this.drawCreativeHotbar(ctx, layout.hotbarSlots);
+      if (this.hand) {
+        const size = layout.mode === "book" ? 34 : 32;
+        this.drawStack(ctx, this.hand, this.mouse.x - size / 2, this.mouse.y - size / 2, size);
+      }
+    }
+
+    drawCreativeTabs(ctx, layout) {
+      for (const tabRect of layout.tabs) {
+        const tab = CREATIVE_CATEGORIES.find(v => v.id === tabRect.id);
+        const selected = this.normalizeCreativeCategory(this.creativeCategory) === tabRect.id;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, tabRect.x, tabRect.y, tabRect.w, tabRect.h);
+        ctx.fillStyle = selected ? "#f1f2f4" : hover ? "#d0d2d6" : "#9da1a8";
+        ctx.fillRect(tabRect.x, tabRect.y, tabRect.w, tabRect.h);
+        ctx.fillStyle = "rgba(255,255,255,0.42)";
+        ctx.fillRect(tabRect.x + 4, tabRect.y + 4, tabRect.w - 8, 5);
+        ctx.strokeStyle = selected ? "#ffffff" : "#1d222b";
+        ctx.lineWidth = selected ? 3 : 2;
+        ctx.strokeRect(tabRect.x, tabRect.y, tabRect.w, tabRect.h);
+        ctx.lineWidth = 1;
+        this.drawCreativeCategoryIcon(ctx, tab ? tab.icon : "misc", tabRect.x + 12, tabRect.y + 8, 28, selected);
+      }
+    }
+
+    drawCreativeCategoryIcon(ctx, icon, x, y, size, selected) {
+      const s = size / 32;
+      const dark = selected ? "#27313e" : "#252932";
+      const accent = selected ? "#51caa6" : "#6f7f96";
+      const warm = selected ? "#c9894a" : "#9a6a38";
+      const r = (rx, ry, rw, rh, fill) => {
+        ctx.fillStyle = fill;
+        ctx.fillRect(Math.round(x + rx * s), Math.round(y + ry * s), Math.max(1, Math.round(rw * s)), Math.max(1, Math.round(rh * s)));
+      };
+      ctx.save();
+      if (icon === "building") {
+        r(3, 14, 12, 12, warm); r(17, 8, 12, 18, "#8c8f94"); r(5, 16, 8, 3, "#d6aa6d"); r(19, 11, 8, 3, "#c9ced3"); r(19, 17, 8, 3, "#c9ced3");
+      } else if (icon === "tools") {
+        r(8, 22, 17, 4, "#8b5a34"); r(21, 5, 4, 17, accent); r(18, 3, 10, 5, accent); r(7, 5, 15, 3, "#d5e8f7"); r(12, 8, 4, 18, "#7a4c28");
+      } else if (icon === "nature") {
+        r(5, 18, 22, 9, "#6c4b2b"); r(5, 14, 22, 6, "#4eaa4f"); r(12, 6, 4, 16, "#6a4424"); r(8, 5, 14, 9, "#3f9343"); r(18, 8, 8, 7, "#56b85a");
+      } else if (icon === "search") {
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = Math.max(2, Math.round(4 * s));
+        ctx.beginPath();
+        ctx.arc(x + 13 * s, y + 13 * s, 8 * s, 0, TWO_PI);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x + 20 * s, y + 20 * s);
+        ctx.lineTo(x + 28 * s, y + 28 * s);
+        ctx.stroke();
+      } else {
+        r(5, 6, 9, 9, "#d7dbe4"); r(18, 7, 8, 8, "#ffd86b"); r(8, 18, 8, 8, accent); r(20, 19, 7, 7, dark);
+      }
+      ctx.restore();
+    }
+
+    drawCreativeViewButtons(ctx, layout) {
+      for (const viewRect of layout.viewButtons) {
+        const view = CREATIVE_VIEW_MODES.find(v => v.id === viewRect.id);
+        const selected = this.normalizeCreativeViewMode(this.creativeViewMode) === viewRect.id;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+        ctx.fillStyle = selected ? "#f3f4f7" : hover ? "#c7ccd3" : "#9da3ad";
+        ctx.fillRect(viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+        ctx.strokeStyle = selected ? "#8a82ff" : "#202631";
+        ctx.lineWidth = selected ? 3 : 2;
+        ctx.strokeRect(viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+        ctx.lineWidth = 1;
+        this.drawCreativeViewIcon(ctx, view ? view.icon : viewRect.id, viewRect.x + 8, viewRect.y + 5, 30, selected);
+      }
+      const close = layout.closeButton;
+      const hoverClose = this.pointInBox(this.mouse.x, this.mouse.y, close.x, close.y, close.w, close.h);
+      ctx.fillStyle = hoverClose ? "#f3d7d7" : "#d8dbe0";
+      ctx.fillRect(close.x, close.y, close.w, close.h);
+      ctx.strokeStyle = "#202631";
+      ctx.strokeRect(close.x, close.y, close.w, close.h);
+      ctx.strokeStyle = "#28303c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(close.x + 7, close.y + 7);
+      ctx.lineTo(close.x + close.w - 7, close.y + close.h - 7);
+      ctx.moveTo(close.x + close.w - 7, close.y + 7);
+      ctx.lineTo(close.x + 7, close.y + close.h - 7);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+
+    drawCreativeViewIcon(ctx, icon, x, y, size) {
+      const drawBook = (bx, by, bs) => {
+        const ns = bs / 32;
+        const rr = (rx, ry, rw, rh, fill) => {
+          ctx.fillStyle = fill;
+          ctx.fillRect(Math.round(bx + rx * ns), Math.round(by + ry * ns), Math.max(1, Math.round(rw * ns)), Math.max(1, Math.round(rh * ns)));
+        };
+        rr(3, 6, 12, 20, "#e8fff2"); rr(17, 6, 12, 20, "#e8fff2"); rr(15, 7, 2, 19, "#2f7d46"); rr(5, 8, 9, 3, "#b9dfc6"); rr(19, 8, 8, 3, "#b9dfc6"); rr(3, 24, 26, 3, "#6b7a89");
+      };
+      const drawChest = (cx, cy, cs) => {
+        const ns = cs / 32;
+        const rr = (rx, ry, rw, rh, fill) => {
+          ctx.fillStyle = fill;
+          ctx.fillRect(Math.round(cx + rx * ns), Math.round(cy + ry * ns), Math.max(1, Math.round(rw * ns)), Math.max(1, Math.round(rh * ns)));
+        };
+        rr(5, 11, 22, 15, "#8c5a2e"); rr(7, 7, 18, 7, "#b77837"); rr(5, 15, 22, 3, "#4e321b"); rr(14, 14, 5, 8, "#ffd86b");
+      };
+      if (icon === "book") {
+        drawBook(x, y, size);
+      } else if (icon === "split") {
+        drawBook(x - 1, y + 2, size * 0.72);
+        drawChest(x + 13, y + 8, size * 0.72);
+      } else {
+        drawChest(x, y, size);
+      }
+    }
+
+    drawCreativeSearchBox(ctx, layout) {
+      const box = layout.searchBox;
+      if (!box) return;
+      const active = !!this.creativeSearchActive;
+      ctx.fillStyle = "#5c5c5c";
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      ctx.fillStyle = "#2f3034";
+      ctx.fillRect(box.x + 3, box.y + 3, box.w - 6, box.h - 6);
+      ctx.strokeStyle = active ? "#ffffff" : "#1d222b";
+      ctx.lineWidth = active ? 2 : 1;
+      ctx.strokeRect(box.x, box.y, box.w, box.h);
+      ctx.lineWidth = 1;
+      this.drawCreativeCategoryIcon(ctx, "search", box.x + 10, box.y + 7, 20, true);
+      const text = String(this.creativeSearch || "");
+      ctx.fillStyle = text ? "#f4f7ff" : "#aeb4bd";
+      ctx.font = "bold 15px monospace";
+      ctx.fillText(text || "Search items", box.x + 42, box.y + 24);
+      if (active && Math.floor(performance.now() / 420) % 2 === 0) {
+        const cursorX = box.x + 44 + ctx.measureText(text).width;
+        ctx.fillStyle = "#f4f7ff";
+        ctx.fillRect(cursorX, box.y + 10, 2, 18);
+      }
+    }
+
+    drawCreativeItemGrid(ctx, layout) {
+      const grid = layout.creativeGrid;
+      if (!grid) return;
+      const page = this.creativeVisiblePage(layout);
+      const all = this.creativeVisibleItems();
+      for (let i = 0; i < grid.cols * grid.rows; i++) {
+        const x = grid.x + (i % grid.cols) * grid.size;
+        const y = grid.y + Math.floor(i / grid.cols) * grid.size;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, y, grid.size - 4, grid.size - 4);
+        this.drawSlotFrame(ctx, x, y, grid.size, false, hover);
+        const id = page[i];
+        if (id) this.drawItemIcon(ctx, id, x + 7, y + 7, grid.size - 18);
+      }
+      if (!all.length) {
+        ctx.fillStyle = "#3c414d";
+        ctx.font = "bold 16px monospace";
+        ctx.fillText("No matching items", grid.x + 18, grid.y + 58);
+      }
+      const maxPage = this.maxCreativePage(layout, all);
+      if (maxPage > 0) {
+        const y = grid.y + grid.rows * grid.size + 10;
+        const prevHover = this.pointInBox(this.mouse.x, this.mouse.y, grid.x, y, 70, 24);
+        const nextX = grid.x + grid.cols * grid.size - 70;
+        const nextHover = this.pointInBox(this.mouse.x, this.mouse.y, nextX, y, 70, 24);
+        this.drawUiButton(ctx, grid.x, y, 70, 24, "Prev", this.creativePage > 0, prevHover);
+        this.drawUiButton(ctx, nextX, y, 70, 24, "Next", this.creativePage < maxPage, nextHover);
+        ctx.fillStyle = "#2f3238";
+        ctx.font = "bold 11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("Page " + (this.creativePage + 1) + "/" + (maxPage + 1), grid.x + grid.cols * grid.size / 2, y + 16);
+        ctx.textAlign = "left";
+      }
+    }
+
+    drawCreativeHotbar(ctx, slots) {
+      if (!slots || !slots.length) return;
+      ctx.fillStyle = "#2f3238";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("Hotbar", slots[0].x, slots[0].y - 8);
+      for (const slot of slots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    }
+
+    drawCreativePlayerPanel(ctx, panel, title) {
+      this.drawPixelPanel(ctx, panel.x, panel.y, panel.w, panel.h, "rgba(218,219,222,0.96)", "#262b35");
+      ctx.fillStyle = "#333841";
+      ctx.font = "bold 13px monospace";
+      ctx.fillText(title || "Inventory", panel.x + 16, panel.y + 24);
+      this.drawCreativePlayerPreview(ctx, panel.preview);
+      const slots = ["helmet", "chest", "legs", "boots"];
+      for (let i = 0; i < slots.length; i++) {
+        const y = panel.armor.y + i * panel.armor.gap;
+        this.drawInventorySlotRef(ctx, { kind: "armor", slot: slots[i] }, panel.armor.x, y, panel.armor.size, false);
+      }
+      this.drawInventorySlotRef(ctx, { kind: "offhand" }, panel.offhand.x, panel.offhand.y, panel.offhand.size, this.isBlockingWithShield());
+      const craft = panel.crafting;
+      ctx.fillStyle = "#333841";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText("Craft", craft.x, craft.y - 10);
+      for (let i = 0; i < 4; i++) {
+        const x = craft.x + (i % 2) * craft.gap;
+        const y = craft.y + Math.floor(i / 2) * craft.gap;
+        this.drawInventorySlotRef(ctx, { kind: "craft", index: i }, x, y, craft.size, false);
+      }
+      const out = panel.craftingOutput;
+      ctx.strokeStyle = "#8a8e96";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(craft.x + craft.gap + craft.size + 8, out.y + out.size / 2);
+      ctx.lineTo(out.x - 10, out.y + out.size / 2);
+      ctx.lineTo(out.x - 20, out.y + out.size / 2 - 8);
+      ctx.moveTo(out.x - 10, out.y + out.size / 2);
+      ctx.lineTo(out.x - 20, out.y + out.size / 2 + 8);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      for (const slot of panel.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of panel.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    }
+
+    drawCreativePlayerPreview(ctx, p) {
+      ctx.fillStyle = "#15181f";
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = "#0a0d12";
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
+      const cx = p.x + p.w / 2;
+      const scale = Math.min(p.w / 86, p.h / 122);
+      const h = v => Math.round(v * scale);
+      ctx.fillStyle = "#f0c29a";
+      ctx.fillRect(cx - h(10), p.y + h(15), h(20), h(18));
+      ctx.fillStyle = this.armor.chest ? (ITEMS[this.armor.chest.id].icon || "#c1c8cb") : "#455e8e";
+      ctx.fillRect(cx - h(13), p.y + h(34), h(26), h(42));
+      ctx.fillStyle = "#2c3448";
+      ctx.fillRect(cx - h(23), p.y + h(39), h(9), h(34));
+      ctx.fillRect(cx + h(14), p.y + h(39), h(9), h(34));
+      ctx.fillStyle = this.armor.legs ? (ITEMS[this.armor.legs.id].icon || "#c1c8cb") : "#273047";
+      ctx.fillRect(cx - h(10), p.y + h(76), h(8), h(28));
+      ctx.fillRect(cx + h(3), p.y + h(76), h(8), h(28));
+      if (this.armor.helmet) this.drawItemIcon(ctx, this.armor.helmet.id, cx - h(14), p.y + h(8), h(28));
+      if (this.offhand) this.drawItemIcon(ctx, this.offhand.id, p.x + p.w - h(26), p.y + p.h - h(42), h(24));
+    }
+
     drawInventory(ctx) {
+      if (this.isCreative()) {
+        this.drawCreativeInventory(ctx);
+        return;
+      }
       const layout = this.inventoryLayout();
-      this.drawPixelPanel(ctx, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h, "rgba(5,8,15,0.91)", "#dce6f5");
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
+      ctx.fillRect(0, 0, W, H);
+      this.drawPixelPanel(ctx, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h, "rgba(5,8,15,0.86)", "#dce6f5");
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 18px monospace";
       ctx.fillText("Inventory", 56, 102);
       ctx.font = "12px monospace";
       ctx.fillStyle = "#cfe0f7";
-      ctx.fillText("Click slots to pick up, merge, or swap. Esc or E closes the current panel.", 56, 474);
+      ctx.fillText("Left/right click, drag, shift-drag, or 1-9 swap. Esc or E closes.", 56, 474);
+      this.drawMinecraftInventoryPanel(ctx, layout);
       const chest = this.chestOpen ? this.chests[this.chestOpen] : null;
       if (chest) {
         ctx.fillStyle = "#ffd66b";
         ctx.font = "bold 14px monospace";
         ctx.fillText("Chest", layout.chest.x, layout.chest.y - 12);
         this.drawSlotGrid(ctx, chest, layout.chest.x, layout.chest.y, layout.chest.cols, layout.chest.rows, layout.chest.size, null);
-      } else {
-        this.drawPlayerPreview(ctx);
       }
-      ctx.fillStyle = "#ffd86b";
-      ctx.font = "bold 13px monospace";
-      ctx.fillText("Hotbar", layout.inv.x, layout.inv.y - 12);
-      ctx.fillText("Backpack", layout.inv.x + 96, layout.inv.y - 12);
-      this.drawSlotGrid(ctx, this.inventory, layout.inv.x, layout.inv.y, layout.inv.cols, layout.inv.rows, layout.inv.size, this.selectedHotbar);
-      this.drawArmorSlots(ctx);
       this.drawRecipeBook(ctx);
       if (this.hand) {
-        this.drawStack(ctx, this.hand, this.mouse.x - 16, this.mouse.y - 16, 32);
+        const size = Math.max(32, Math.round(layout.mc.slot * 0.78));
+        this.drawStack(ctx, this.hand, this.mouse.x - size / 2, this.mouse.y - size / 2, size);
+      }
+    }
+
+    drawMinecraftInventoryPanel(ctx, layout) {
+      const mc = layout.mc;
+      const panelTexture = this.textureFor("ui.inventoryPanel");
+      if (panelTexture) {
+        this.drawTextureImage(ctx, panelTexture, mc.x, mc.y, mc.w, mc.h, 1);
+      } else {
+        this.drawPixelPanel(ctx, mc.x, mc.y, mc.w, mc.h, "rgba(184,184,184,0.94)", "#2f2f2f");
+      }
+      this.drawPlayerPreview(ctx);
+      this.drawArmorSlots(ctx);
+      this.drawCraftingSlots(ctx);
+      for (const slot of layout.mainSlots) {
+        this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      }
+      for (const slot of layout.hotbarSlots) {
+        this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+      }
+    }
+
+    drawInventorySlotRef(ctx, ref, x, y, size, selected) {
+      const hover = this.hoveredInventorySlotRef && this.slotRefId(this.hoveredInventorySlotRef) === this.slotRefId(ref);
+      const invalid = this.invalidInventorySlot && this.invalidInventorySlot.id === this.slotRefId(ref);
+      const dragging = this.inventoryDrag && this.inventoryDrag.visited && this.inventoryDrag.visited[this.slotRefId(ref)];
+      this.drawSlotFrame(ctx, x, y, size, !!selected, hover || dragging);
+      if (invalid) {
+        ctx.strokeStyle = "#ff5454";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 1, y + 1, size - 6, size - 6);
+        ctx.lineWidth = 1;
+      }
+      const stack = this.getSlotStack(ref);
+      if (stack) this.drawStack(ctx, stack, x + Math.round(size * 0.14), y + Math.round(size * 0.14), Math.round(size * 0.68));
+      else this.drawSlotPlaceholder(ctx, ref, x + Math.round(size * 0.17), y + Math.round(size * 0.17), Math.round(size * 0.62));
+    }
+
+    drawCraftingSlots(ctx) {
+      const layout = this.inventoryLayout();
+      const c = layout.crafting;
+      ctx.fillStyle = "#1b1f2c";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("Crafting", c.x - 2, c.y - 8);
+      for (let i = 0; i < 4; i++) {
+        const x = c.x + (i % 2) * c.gap;
+        const y = c.y + Math.floor(i / 2) * c.gap;
+        this.drawInventorySlotRef(ctx, { kind: "craft", index: i }, x, y, c.size, false);
+      }
+      const out = layout.craftingOutput;
+      const output = this.craftingGridOutput();
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      if (output) {
+        ctx.fillStyle = "#1b1f2c";
+        ctx.beginPath();
+        ctx.moveTo(c.x + c.gap * 2 + 12, out.y + out.size / 2);
+        ctx.lineTo(out.x - 14, out.y + out.size / 2);
+        ctx.lineTo(out.x - 22, out.y + out.size / 2 - 7);
+        ctx.moveTo(out.x - 14, out.y + out.size / 2);
+        ctx.lineTo(out.x - 22, out.y + out.size / 2 + 7);
+        ctx.strokeStyle = "#1b1f2c";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    }
+
+    drawSlotPlaceholder(ctx, ref, x, y, size) {
+      if (!ref) return;
+      let texture = null;
+      if (ref.kind === "armor") {
+        const map = { helmet: "ui.slotHelmet", chest: "ui.slotChestplate", legs: "ui.slotLeggings", boots: "ui.slotBoots" };
+        texture = this.textureFor(map[ref.slot]);
+      } else if (ref.kind === "offhand") {
+        texture = this.textureFor("ui.slotShield");
+      }
+      if (texture) {
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        this.drawTextureFit(ctx, texture, x, y, size, size, 0);
+        ctx.restore();
+        return;
+      }
+      if (ref.kind === "craftOutput") {
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = "#2f3748";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + size * 0.28, y + size * 0.5);
+        ctx.lineTo(x + size * 0.72, y + size * 0.5);
+        ctx.moveTo(x + size * 0.5, y + size * 0.28);
+        ctx.lineTo(x + size * 0.5, y + size * 0.72);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -7134,52 +8588,36 @@
 
     drawPlayerPreview(ctx) {
       const p = this.inventoryLayout().preview;
-      this.drawPixelPanel(ctx, p.x, p.y, p.w, p.h, "rgba(13,18,31,0.72)", "#5d6f8a");
-      ctx.fillStyle = "#cfe0f7";
-      ctx.font = "bold 12px monospace";
-      ctx.fillText("Player", p.x + 12, p.y + 18);
+      ctx.fillStyle = "rgba(22,26,35,0.34)";
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = "rgba(0,0,0,0.36)";
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
       ctx.fillStyle = "#2b3348";
-      ctx.fillRect(p.x + 22, p.y + 38, 26, 55);
+      ctx.fillRect(p.x + p.w / 2 - 13, p.y + 38, 26, 55);
       ctx.fillStyle = "#f0c29a";
-      ctx.fillRect(p.x + 23, p.y + 24, 24, 18);
+      ctx.fillRect(p.x + p.w / 2 - 12, p.y + 24, 24, 18);
       ctx.fillStyle = "#455e8e";
-      ctx.fillRect(p.x + 16, p.y + 47, 10, 38);
-      ctx.fillRect(p.x + 44, p.y + 47, 10, 38);
+      ctx.fillRect(p.x + p.w / 2 - 22, p.y + 47, 10, 38);
+      ctx.fillRect(p.x + p.w / 2 + 12, p.y + 47, 10, 38);
       ctx.fillStyle = "#273047";
-      ctx.fillRect(p.x + 24, p.y + 92, 8, 22);
-      ctx.fillRect(p.x + 39, p.y + 92, 8, 22);
+      ctx.fillRect(p.x + p.w / 2 - 9, p.y + 92, 8, 22);
+      ctx.fillRect(p.x + p.w / 2 + 4, p.y + 92, 8, 22);
       if (this.offhand) {
-        this.drawItemIcon(ctx, this.offhand.id, p.x + 50, p.y + 50, 20);
+        this.drawItemIcon(ctx, this.offhand.id, p.x + p.w - 24, p.y + 50, 20);
       }
     }
 
     drawArmorSlots(ctx) {
       const slots = ["helmet", "chest", "legs", "boots"];
-      const labels = { helmet: "Helmet", chest: "Chest", legs: "Legs", boots: "Boots" };
       const layout = this.inventoryLayout().armor;
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 14px monospace";
-      ctx.fillText("Armor", layout.x, layout.y - 18);
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
         const x = layout.x;
         const y = layout.y + i * layout.gap;
-        const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, y, layout.size - 2, layout.size - 2);
-        this.drawSlotFrame(ctx, x, y, layout.size, false, hover);
-        if (this.armor[slot]) this.drawStack(ctx, this.armor[slot], x + 5, y + 5, 28);
-        else this.drawArmorPlaceholder(ctx, slot, x + 5, y + 5, 28);
-        ctx.fillStyle = "#cfe0f7";
-        ctx.font = "11px monospace";
-        ctx.fillText(labels[slot], x + 46, y + 24);
+        this.drawInventorySlotRef(ctx, { kind: "armor", slot }, x, y, layout.size, false);
       }
       const off = this.inventoryLayout().offhand;
-      const hover = this.offhandSlotAt(this.mouse.x, this.mouse.y);
-      this.drawSlotFrame(ctx, off.x, off.y, off.size, this.isBlockingWithShield(), hover);
-      if (this.offhand) this.drawStack(ctx, this.offhand, off.x + 5, off.y + 5, 28);
-      else this.drawShieldPlaceholder(ctx, off.x + 5, off.y + 5, 28);
-      ctx.fillStyle = "#cfe0f7";
-      ctx.font = "11px monospace";
-      ctx.fillText("Offhand Shield", off.x + 46, off.y + 24);
+      this.drawInventorySlotRef(ctx, { kind: "offhand" }, off.x, off.y, off.size, this.isBlockingWithShield());
     }
 
     drawArmorPlaceholder(ctx, slot, x, y, size) {
@@ -7508,7 +8946,7 @@
     drawPause(ctx) {
       ctx.fillStyle = "rgba(0,0,0,0.62)";
       ctx.fillRect(0, 0, W, H);
-      this.drawPixelPanel(ctx, 248, 76, 464, 388, "rgba(8,12,22,0.94)", "#dce6f5");
+      this.drawPixelPanel(ctx, 260, 82, 440, 376, "rgba(8,12,22,0.94)", "#dce6f5");
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 30px monospace";
       ctx.textAlign = "center";
@@ -7524,21 +8962,26 @@
       ctx.font = "12px monospace";
       info.forEach((line, i) => {
         ctx.fillStyle = i === 2 ? "#fff06b" : "#cfe0f7";
-        this.wrapText(ctx, line, 284, 150 + i * 24, 395, 14);
+        this.wrapText(ctx, line, 306, 158 + i * 24, 348, 14);
       });
       this.buttons = [
-        this.button(304, 238, 160, 32, "Resume", () => { this.state = "playing"; }),
-        this.button(496, 238, 160, 32, "Save Game", () => this.saveGame()),
-        this.button(304, 280, 160, 32, "World Settings", () => this.openPauseSubmenu("worldSettings")),
-        this.button(496, 280, 160, 32, "Controls", () => this.openPauseSubmenu("controls")),
-        this.button(304, 322, 160, 32, "Graphics", () => this.openPauseSubmenu("settings", "Graphics")),
-        this.button(496, 322, 160, 32, "Audio", () => this.openPauseSubmenu("settings", "Audio")),
-        this.button(304, 364, 160, 32, "Export World", () => { this.returnToPause = true; this.openExportWorld(this.currentWorldId); }),
-        this.button(496, 364, 160, 32, "Main Menu", () => this.confirmExitToMenu()),
-        this.button(400, 406, 160, 32, "Quit Game", () => this.confirmQuitGame())
+        this.button(350, 252, 260, 38, "Resume", () => { this.state = "playing"; }),
+        this.button(350, 310, 260, 38, "Settings", () => this.openPauseSubmenu("settingsFromPause", "Controls")),
+        this.button(350, 368, 260, 38, "Save & Quit", () => this.saveAndQuitToMenu())
       ];
       this.drawButtons(ctx);
       this.drawPopup(ctx);
+    }
+
+    saveAndQuitToMenu() {
+      this.saveGame(true);
+      this.popup = null;
+      this.inventoryOpen = false;
+      this.questOpen = false;
+      this.state = "mainMenu";
+      this.menuMode = "main";
+      this.returnToPause = false;
+      this.addNotification("Saved and returned to main menu");
     }
 
     confirmExitToMenu() {
@@ -7688,7 +9131,7 @@
       ctx.font = "11px monospace";
       ctx.fillText("v" + GAME_VERSION, 18, H - 18);
       ctx.textAlign = "right";
-      ctx.fillText((this.importedTextures ? this.importedTextures.loaded : 0) + " imported textures", W - 18, H - 18);
+      ctx.fillText((this.importedTextures ? this.importedTextures.loaded : 0) + " item/block textures", W - 18, H - 18);
       ctx.textAlign = "left";
     }
 
@@ -7780,7 +9223,7 @@
       row("Game Mode", d.gameMode, 190, 198, () => { d.gameMode = cycleValue(GAME_MODES, d.gameMode); if (d.gameMode === "Creative") d.keepInventory = true; });
       row("Difficulty", d.difficulty, 500, 198, () => { d.difficulty = cycleValue(DIFFICULTIES, d.difficulty); if (d.difficulty === "Easy") d.keepInventory = true; if (d.difficulty === "Nightmare") d.keepInventory = false; });
       row("World Size", d.worldSize, 190, 246, () => { d.worldSize = cycleValue(WORLD_SIZES, d.worldSize); });
-      row("Texture Pack", d.texturePack, 500, 246, () => { d.texturePack = cycleValue(TEXTURE_PACKS, d.texturePack); });
+      row("Texture Pack", texturePackDisplayName(d.texturePack), 500, 246, () => { d.texturePack = cycleValue(TEXTURE_PACKS, d.texturePack); });
       row("Structures", d.generateStructures ? "On" : "Off", 190, 294, () => { d.generateStructures = !d.generateStructures; });
       row("Starting Chest", d.startingChest ? "On" : "Off", 500, 294, () => { d.startingChest = !d.startingChest; });
       row("Keep Inventory", d.keepInventory ? "On" : "Off", 190, 342, () => { d.keepInventory = !d.keepInventory; });
@@ -7792,120 +9235,198 @@
       this.drawButtons(ctx);
     }
 
+    drawSettingsSidebar(ctx, sidebar) {
+      let y = sidebar.y;
+      let group = "";
+      for (const tab of SETTINGS_TABS) {
+        if (tab.group !== group) {
+          group = tab.group;
+          ctx.fillStyle = "#d7e3f6";
+          ctx.font = "bold 11px monospace";
+          ctx.fillText(group, sidebar.x, y + 9);
+          y += 17;
+        }
+        const selected = this.settingsTab === tab.id;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, sidebar.x, y, sidebar.w, 32);
+        ctx.fillStyle = selected ? "rgba(214,224,240,0.95)" : hover ? "rgba(96,112,132,0.92)" : "rgba(186,190,196,0.82)";
+        ctx.fillRect(sidebar.x, y, sidebar.w, 32);
+        ctx.strokeStyle = selected ? "#ffffff" : "#37465f";
+        ctx.strokeRect(sidebar.x, y, sidebar.w, 32);
+        ctx.fillStyle = selected ? "#111722" : "#202938";
+        ctx.font = "bold 11px monospace";
+        this.drawSettingsCategoryIcon(ctx, tab.icon, sidebar.x + 8, y + 8, 16, selected);
+        ctx.fillText(tab.label, sidebar.x + 34, y + 20);
+        const nav = this.button(sidebar.x, y, sidebar.w, 32, tab.label, () => { this.settingsTab = tab.id; }, !selected);
+        nav.customDraw = true;
+        this.buttons.push(nav);
+        y += 38;
+      }
+    }
+
+    drawSettingsCategoryIcon(ctx, icon, x, y, size, selected) {
+      const s = size / 16;
+      const dark = selected ? "#172031" : "#1f2938";
+      const accent = selected ? "#3f6f9b" : "#5b6f8f";
+      const light = selected ? "#101722" : "#dbe7f8";
+      const r = (rx, ry, rw, rh, fill) => {
+        ctx.fillStyle = fill;
+        ctx.fillRect(Math.round(x + rx * s), Math.round(y + ry * s), Math.max(1, Math.round(rw * s)), Math.max(1, Math.round(rh * s)));
+      };
+      ctx.save();
+      if (icon === "keyboard") {
+        r(1, 4, 14, 9, dark); r(3, 6, 2, 2, light); r(6, 6, 2, 2, light); r(9, 6, 2, 2, light); r(12, 6, 2, 2, light); r(4, 10, 8, 1, light);
+      } else if (icon === "touch") {
+        r(4, 1, 8, 14, dark); r(5, 3, 6, 9, accent); r(7, 13, 2, 1, light);
+      } else if (icon === "world") {
+        ctx.fillStyle = dark;
+        ctx.beginPath();
+        ctx.arc(x + 8 * s, y + 8 * s, 7 * s, 0, TWO_PI);
+        ctx.fill();
+        r(3, 8, 10, 2, accent); r(7, 2, 2, 12, accent);
+      } else if (icon === "profile") {
+        r(2, 11, 12, 3, dark);
+        ctx.fillStyle = dark;
+        ctx.beginPath();
+        ctx.arc(x + 8 * s, y + 5 * s, 4 * s, 0, TWO_PI);
+        ctx.fill();
+      } else if (icon === "video") {
+        r(1, 3, 14, 9, dark); r(3, 5, 10, 5, accent); r(6, 13, 4, 1, dark);
+      } else if (icon === "audio") {
+        r(2, 6, 4, 5, dark); r(6, 4, 4, 9, dark);
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = Math.max(1, Math.round(2 * s));
+        ctx.beginPath();
+        ctx.arc(x + 9 * s, y + 8 * s, 4 * s, -0.8, 0.8);
+        ctx.stroke();
+      } else if (icon === "access") {
+        r(7, 4, 2, 9, dark); r(4, 6, 8, 2, dark); r(3, 13, 4, 2, dark); r(9, 13, 4, 2, dark);
+        ctx.fillStyle = dark;
+        ctx.beginPath();
+        ctx.arc(x + 8 * s, y + 2 * s, 2 * s, 0, TWO_PI);
+        ctx.fill();
+      } else {
+        r(2, 2, 5, 5, dark); r(8, 2, 5, 5, accent); r(5, 8, 5, 5, dark); r(11, 8, 3, 5, accent);
+      }
+      ctx.restore();
+    }
+
     drawSettingsMenu(ctx) {
       if (this.menuMode === "settingsFromPause") this.returnToPause = true;
-      this.settingsTab = this.settingsTab || "Graphics";
-      this.drawPixelPanel(ctx, 88, 50, 784, 438, "rgba(8,12,22,0.91)", "#dce6f5");
+      this.settingsTab = settingsTabDefinition(this.settingsTab || "Graphics").id;
+      const tab = settingsTabDefinition(this.settingsTab);
+      const panel = { x: 66, y: 42, w: 828, h: 456 };
+      const sidebar = { x: 96, y: 112, w: 220, h: 332 };
+      const content = { x: 338, y: 112, w: 516, h: 310 };
+      this.drawPixelPanel(ctx, panel.x, panel.y, panel.w, panel.h, "rgba(8,12,22,0.91)", "#dce6f5");
       ctx.fillStyle = "#fff7bf";
       ctx.font = "bold 26px monospace";
-      ctx.fillText("Settings", 120, 88);
-      const tabW = SETTINGS_TABS.length > 6 ? 98 : 112;
-      const tabGap = SETTINGS_TABS.length > 6 ? 8 : 10;
-      SETTINGS_TABS.forEach((tab, i) => {
-        this.buttons.push(this.button(120 + i * (tabW + tabGap), 108, tabW, 28, tab, () => { this.settingsTab = tab; }, this.settingsTab !== tab));
-      });
+      ctx.fillText("Settings", 96, 82);
       ctx.fillStyle = "#cfe0f7";
-      ctx.font = "bold 14px monospace";
-      ctx.fillText(this.settingsTab, 120, 158);
-      const b = (x, y, label, action, enabled) => this.buttons.push(this.button(x, y, 210, 30, label, () => { action(); this.saveSettings(true); }, enabled !== false));
-      let y = 180;
-      if (this.settingsTab === "Graphics") {
-        b(120, y, "Fullscreen " + (document.fullscreenElement ? "On" : "Off"), () => this.toggleFullscreen());
-        b(350, y, "Show FPS " + (this.settings.showFps ? "On" : "Off"), () => { this.settings.showFps = !this.settings.showFps; });
-        b(580, y, "Screen Shake " + (this.settings.screenShake ? "On" : "Off"), () => { this.settings.screenShake = !this.settings.screenShake; });
-        y += 46;
-        b(120, y, "Particles " + this.settings.particles, () => { this.settings.particles = cycleValue(["Low", "Medium", "High"], this.settings.particles); });
-        b(350, y, "Lighting " + this.settings.lighting, () => { this.settings.lighting = cycleValue(["Off", "Simple", "Enhanced"], this.settings.lighting); });
-        b(580, y, "Texture Style " + this.settings.textureStyle, () => { this.settings.textureStyle = cycleValue(TEXTURE_STYLES, this.settings.textureStyle); });
-        y += 46;
-        b(120, y, "UI Scale " + this.settings.uiScale.toFixed(1), () => { this.settings.uiScale = this.settings.uiScale >= 1.4 ? 0.8 : Math.round((this.settings.uiScale + 0.2) * 10) / 10; });
-        b(350, y, "Resolution " + this.settings.resolutionScale.toFixed(1), () => { this.settings.resolutionScale = this.settings.resolutionScale >= 1.5 ? 0.8 : Math.round((this.settings.resolutionScale + 0.1) * 10) / 10; });
+      ctx.font = "12px monospace";
+      ctx.fillText("Choose a category on the left.", 96, 102);
+      this.drawSettingsSidebar(ctx, sidebar);
+      this.drawPixelPanel(ctx, content.x, content.y, content.w, content.h, "rgba(18,23,34,0.72)", "#5d6f8a");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px monospace";
+      ctx.fillText((tab.id === "Mobile" ? "Touch" : tab.id) + " Settings", content.x + 18, content.y + 28);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "10px monospace";
+      ctx.fillText("Changes save automatically. Use Apply for a manual save.", content.x + 18, content.y + 46);
+      const optionW = 224;
+      const optionGap = 24;
+      const startX = content.x + 18;
+      const startY = content.y + 64;
+      const b = (col, row, label, action, enabled) => {
+        this.buttons.push(this.button(startX + col * (optionW + optionGap), startY + row * 42, optionW, 30, label, () => { action(); this.saveSettings(true); }, enabled !== false));
+      };
+      if (this.settingsTab === "World") {
+        const meta = this.worldMeta || { name: "No World", gameMode: "Survival", difficulty: this.settings.difficulty, seedText: "" };
+        ctx.fillStyle = "#cfe0f7";
+        ctx.font = "11px monospace";
+        ctx.fillText("Seed: " + String(meta.seedText || this.seed || "").slice(0, 54), startX, startY - 10);
+        b(0, 0, "Rename: " + String(meta.name || "World").slice(0, 16), () => { const v = window.prompt("World name:", meta.name); if (v && this.worldMeta) { this.worldMeta.name = sanitizeWorldName(v); this.saveGame(true); } }, !!this.worldMeta);
+        b(1, 0, "Difficulty " + this.settings.difficulty, () => { this.settings.difficulty = cycleValue(DIFFICULTIES, this.settings.difficulty); if (this.worldMeta) this.worldMeta.difficulty = this.settings.difficulty; });
+        b(0, 1, "Game Mode " + (meta.gameMode || this.gameMode()), () => { if (meta.cheats && this.worldMeta) { this.worldMeta.gameMode = cycleValue(GAME_MODES, this.worldMeta.gameMode); } else this.addNotification("Enable cheats to change game mode"); }, !!meta.cheats);
+        b(1, 1, "Keep Inventory " + (this.keepInventoryEnabled() ? "On" : "Off"), () => { if (this.worldMeta) this.worldMeta.keepInventory = !this.worldMeta.keepInventory; }, !!this.worldMeta);
+        b(0, 2, "Coordinates " + (this.settings.showCoordinates ? "On" : "Off"), () => { this.settings.showCoordinates = !this.settings.showCoordinates; });
+        b(1, 2, "Autosave " + this.settings.autoSaveInterval + "s", () => { this.settings.autoSaveInterval = this.settings.autoSaveInterval >= 300 ? 60 : this.settings.autoSaveInterval + 60; });
+        b(0, 3, "Texture " + texturePackDisplayName(this.settings.texturePack), () => { this.settings.texturePack = cycleValue(TEXTURE_PACKS, this.settings.texturePack); });
+        b(1, 3, "Texture Style " + this.settings.textureStyle, () => { this.settings.textureStyle = cycleValue(TEXTURE_STYLES, this.settings.textureStyle); });
+      } else if (this.settingsTab === "Graphics") {
+        b(0, 0, "Fullscreen " + (document.fullscreenElement ? "On" : "Off"), () => this.toggleFullscreen());
+        b(1, 0, "Show FPS " + (this.settings.showFps ? "On" : "Off"), () => { this.settings.showFps = !this.settings.showFps; });
+        b(0, 1, "Screen Shake " + (this.settings.screenShake ? "On" : "Off"), () => { this.settings.screenShake = !this.settings.screenShake; });
+        b(1, 1, "Particles " + this.settings.particles, () => { this.settings.particles = cycleValue(["Low", "Medium", "High"], this.settings.particles); });
+        b(0, 2, "Lighting " + this.settings.lighting, () => { this.settings.lighting = cycleValue(["Off", "Simple", "Enhanced"], this.settings.lighting); });
+        b(1, 2, "Texture Style " + this.settings.textureStyle, () => { this.settings.textureStyle = cycleValue(TEXTURE_STYLES, this.settings.textureStyle); });
+        b(0, 3, "UI Scale " + this.settings.uiScale.toFixed(1), () => { this.settings.uiScale = this.settings.uiScale >= 1.4 ? 0.8 : Math.round((this.settings.uiScale + 0.2) * 10) / 10; });
+        b(1, 3, "Resolution " + this.settings.resolutionScale.toFixed(1), () => { this.settings.resolutionScale = this.settings.resolutionScale >= 1.5 ? 0.8 : Math.round((this.settings.resolutionScale + 0.1) * 10) / 10; });
       } else if (this.settingsTab === "Audio") {
         [["Master", "masterVolume"], ["Music", "musicVolume"], ["Sound", "soundVolume"], ["UI", "uiVolume"], ["Ambient", "ambientVolume"]].forEach((row, i) => {
-          b(120 + (i % 3) * 230, y + Math.floor(i / 3) * 46, row[0] + " " + this.settings[row[1]], () => { this.settings[row[1]] = (this.settings[row[1]] + 25) % 125; });
+          b(i % 2, Math.floor(i / 2), row[0] + " " + this.settings[row[1]], () => { this.settings[row[1]] = (this.settings[row[1]] + 25) % 125; });
         });
       } else if (this.settingsTab === "Controls") {
-        this.drawControlsList(ctx, 130, 186);
+        this.drawControlsList(ctx, content.x + 18, content.y + 62, true);
       } else if (this.settingsTab === "Mobile") {
-        b(120, y, "Mode " + this.settings.controlMode, () => { this.settings.controlMode = cycleValue(CONTROL_MODES, this.settings.controlMode); if (this.settings.controlMode === "Mobile Touch") this.lastInputType = "touch"; });
-        b(350, y, "Joystick " + this.settings.joystickMode, () => { this.settings.joystickMode = cycleValue(JOYSTICK_MODES, this.settings.joystickMode); });
-        b(580, y, "Layout " + this.settings.mobileLayout, () => { this.settings.mobileLayout = cycleValue(MOBILE_LAYOUTS, this.settings.mobileLayout); });
-        y += 46;
-        b(120, y, "Button Size " + Math.round(this.settings.mobileButtonSize), () => { this.settings.mobileButtonSize = this.settings.mobileButtonSize >= 72 ? 48 : this.settings.mobileButtonSize + 4; });
-        b(350, y, "Stick Size " + Math.round(this.settings.mobileJoystickSize), () => { this.settings.mobileJoystickSize = this.settings.mobileJoystickSize >= 112 ? 72 : this.settings.mobileJoystickSize + 8; });
-        b(580, y, "Opacity " + Math.round(this.settings.mobileButtonOpacity * 100) + "%", () => { this.settings.mobileButtonOpacity = this.settings.mobileButtonOpacity >= 0.9 ? 0.5 : Math.round((this.settings.mobileButtonOpacity + 0.1) * 10) / 10; });
-        y += 46;
-        b(120, y, "Touch Mine " + (this.settings.mobileTapToMine ? "On" : "Off"), () => { this.settings.mobileTapToMine = !this.settings.mobileTapToMine; });
-        b(350, y, "Touch Place " + (this.settings.mobileTapToPlace ? "On" : "Off"), () => { this.settings.mobileTapToPlace = !this.settings.mobileTapToPlace; });
-        b(580, y, "Auto Jump " + (this.settings.mobileAutoJump ? "On" : "Off"), () => { this.settings.mobileAutoJump = !this.settings.mobileAutoJump; });
-        y += 46;
-        b(120, y, "Place " + this.settings.mobilePlacementMode, () => { this.settings.mobilePlacementMode = cycleValue(MOBILE_PLACEMENT_MODES, this.settings.mobilePlacementMode); });
-        b(350, y, "HUD " + this.settings.mobileHudScale.toFixed(1), () => { this.settings.mobileHudScale = this.settings.mobileHudScale >= 1.3 ? 0.8 : Math.round((this.settings.mobileHudScale + 0.1) * 10) / 10; });
-        b(580, y, "Hotbar " + this.settings.mobileHotbarScale.toFixed(1), () => { this.settings.mobileHotbarScale = this.settings.mobileHotbarScale >= 1.2 ? 0.9 : Math.round((this.settings.mobileHotbarScale + 0.1) * 10) / 10; });
-        y += 46;
-        b(120, y, "Mobile Perf " + (this.settings.mobilePerformanceMode ? "On" : "Off"), () => { this.settings.mobilePerformanceMode = !this.settings.mobilePerformanceMode; if (this.settings.mobilePerformanceMode) { this.settings.particles = "Low"; this.settings.lighting = "Simple"; } });
-        b(350, y, "Vibration " + (this.settings.mobileVibration ? "On" : "Off"), () => { this.settings.mobileVibration = !this.settings.mobileVibration; });
-        b(580, y, "Help Hints " + (this.settings.mobileShowHelp ? "On" : "Off"), () => { this.settings.mobileShowHelp = !this.settings.mobileShowHelp; });
+        b(0, 0, "Mode " + this.settings.controlMode, () => { this.settings.controlMode = cycleValue(CONTROL_MODES, this.settings.controlMode); if (this.settings.controlMode === "Mobile Touch") this.lastInputType = "touch"; });
+        b(1, 0, "Joystick " + this.settings.joystickMode, () => { this.settings.joystickMode = cycleValue(JOYSTICK_MODES, this.settings.joystickMode); });
+        b(0, 1, "Layout " + this.settings.mobileLayout, () => { this.settings.mobileLayout = cycleValue(MOBILE_LAYOUTS, this.settings.mobileLayout); });
+        b(1, 1, "Button Size " + Math.round(this.settings.mobileButtonSize), () => { this.settings.mobileButtonSize = this.settings.mobileButtonSize >= 72 ? 48 : this.settings.mobileButtonSize + 4; });
+        b(0, 2, "Stick Size " + Math.round(this.settings.mobileJoystickSize), () => { this.settings.mobileJoystickSize = this.settings.mobileJoystickSize >= 112 ? 72 : this.settings.mobileJoystickSize + 8; });
+        b(1, 2, "Opacity " + Math.round(this.settings.mobileButtonOpacity * 100) + "%", () => { this.settings.mobileButtonOpacity = this.settings.mobileButtonOpacity >= 0.9 ? 0.5 : Math.round((this.settings.mobileButtonOpacity + 0.1) * 10) / 10; });
+        b(0, 3, "Touch Mine " + (this.settings.mobileTapToMine ? "On" : "Off"), () => { this.settings.mobileTapToMine = !this.settings.mobileTapToMine; });
+        b(1, 3, "Touch Place " + (this.settings.mobileTapToPlace ? "On" : "Off"), () => { this.settings.mobileTapToPlace = !this.settings.mobileTapToPlace; });
+        b(0, 4, "Auto Jump " + (this.settings.mobileAutoJump ? "On" : "Off"), () => { this.settings.mobileAutoJump = !this.settings.mobileAutoJump; });
+        b(1, 4, "Mobile Perf " + (this.settings.mobilePerformanceMode ? "On" : "Off"), () => { this.settings.mobilePerformanceMode = !this.settings.mobilePerformanceMode; if (this.settings.mobilePerformanceMode) { this.settings.particles = "Low"; this.settings.lighting = "Simple"; } });
       } else if (this.settingsTab === "Gameplay") {
-        b(120, y, "Difficulty " + this.settings.difficulty, () => { this.settings.difficulty = cycleValue(DIFFICULTIES, this.settings.difficulty); if (this.worldMeta) this.worldMeta.difficulty = this.settings.difficulty; });
-        b(350, y, "Autosave " + this.settings.autoSaveInterval + "s", () => { this.settings.autoSaveInterval = this.settings.autoSaveInterval >= 300 ? 60 : this.settings.autoSaveInterval + 60; });
-        b(580, y, "Objectives " + (this.settings.showObjectives ? "On" : "Off"), () => { this.settings.showObjectives = !this.settings.showObjectives; });
-        y += 46;
-        b(120, y, "Auto Pickup " + (this.settings.autoPickup ? "On" : "Off"), () => { this.settings.autoPickup = !this.settings.autoPickup; });
-        b(350, y, "Damage Numbers " + (this.settings.showDamageNumbers ? "On" : "Off"), () => { this.settings.showDamageNumbers = !this.settings.showDamageNumbers; });
-        b(580, y, "Coordinates " + (this.settings.showCoordinates ? "On" : "Off"), () => { this.settings.showCoordinates = !this.settings.showCoordinates; });
-        y += 46;
-        b(120, y, "HUD Scale " + this.settings.hudScale.toFixed(1), () => { this.settings.hudScale = this.settings.hudScale >= 1.3 ? 0.8 : Math.round((this.settings.hudScale + 0.1) * 10) / 10; });
-        b(350, y, "HUD " + this.settings.hudPosition, () => { this.settings.hudPosition = cycleValue(["Classic Bottom", "Top Left", "Compact"], this.settings.hudPosition); });
-        b(580, y, "Armor Bar " + (this.settings.showArmorBar ? "On" : "Off"), () => { this.settings.showArmorBar = !this.settings.showArmorBar; });
-        y += 46;
-        b(120, y, "Numeric HP " + (this.settings.showNumericHealth ? "On" : "Off"), () => { this.settings.showNumericHealth = !this.settings.showNumericHealth; });
-        b(350, y, "XP Bar " + (this.settings.showXPBar ? "On" : "Off"), () => { this.settings.showXPBar = !this.settings.showXPBar; });
-        b(580, y, "Offhand " + (this.settings.showOffhandSlot ? "On" : "Off"), () => { this.settings.showOffhandSlot = !this.settings.showOffhandSlot; });
+        b(0, 0, "Difficulty " + this.settings.difficulty, () => { this.settings.difficulty = cycleValue(DIFFICULTIES, this.settings.difficulty); if (this.worldMeta) this.worldMeta.difficulty = this.settings.difficulty; });
+        b(1, 0, "Autosave " + this.settings.autoSaveInterval + "s", () => { this.settings.autoSaveInterval = this.settings.autoSaveInterval >= 300 ? 60 : this.settings.autoSaveInterval + 60; });
+        b(0, 1, "Objectives " + (this.settings.showObjectives ? "On" : "Off"), () => { this.settings.showObjectives = !this.settings.showObjectives; });
+        b(1, 1, "Auto Pickup " + (this.settings.autoPickup ? "On" : "Off"), () => { this.settings.autoPickup = !this.settings.autoPickup; });
+        b(0, 2, "Damage Numbers " + (this.settings.showDamageNumbers ? "On" : "Off"), () => { this.settings.showDamageNumbers = !this.settings.showDamageNumbers; });
+        b(1, 2, "HUD Scale " + this.settings.hudScale.toFixed(1), () => { this.settings.hudScale = this.settings.hudScale >= 1.3 ? 0.8 : Math.round((this.settings.hudScale + 0.1) * 10) / 10; });
+        b(0, 3, "HUD " + this.settings.hudPosition, () => { this.settings.hudPosition = cycleValue(["Classic Bottom", "Top Left", "Compact"], this.settings.hudPosition); });
+        b(1, 3, "Armor Bar " + (this.settings.showArmorBar ? "On" : "Off"), () => { this.settings.showArmorBar = !this.settings.showArmorBar; });
+        b(0, 4, "XP Bar " + (this.settings.showXPBar ? "On" : "Off"), () => { this.settings.showXPBar = !this.settings.showXPBar; });
+        b(1, 4, "Offhand " + (this.settings.showOffhandSlot ? "On" : "Off"), () => { this.settings.showOffhandSlot = !this.settings.showOffhandSlot; });
       } else if (this.settingsTab === "Accessibility") {
-        b(120, y, "Larger Text " + (this.settings.largerText ? "On" : "Off"), () => { this.settings.largerText = !this.settings.largerText; });
-        b(350, y, "High Contrast " + (this.settings.highContrast ? "On" : "Off"), () => { this.settings.highContrast = !this.settings.highContrast; });
-        b(580, y, "Reduce Flash " + (this.settings.reduceFlashing ? "On" : "Off"), () => { this.settings.reduceFlashing = !this.settings.reduceFlashing; });
-        y += 46;
-        b(120, y, "Simple Particles", () => { this.settings.particles = "Low"; this.settings.screenShake = false; });
-        b(350, y, "Colour Bars " + (this.settings.colourBlindBars ? "On" : "Off"), () => { this.settings.colourBlindBars = !this.settings.colourBlindBars; });
+        b(0, 0, "Larger Text " + (this.settings.largerText ? "On" : "Off"), () => { this.settings.largerText = !this.settings.largerText; });
+        b(1, 0, "High Contrast " + (this.settings.highContrast ? "On" : "Off"), () => { this.settings.highContrast = !this.settings.highContrast; });
+        b(0, 1, "Reduce Flash " + (this.settings.reduceFlashing ? "On" : "Off"), () => { this.settings.reduceFlashing = !this.settings.reduceFlashing; });
+        b(1, 1, "Simple Particles", () => { this.settings.particles = "Low"; this.settings.screenShake = false; });
+        b(0, 2, "Colour Bars " + (this.settings.colourBlindBars ? "On" : "Off"), () => { this.settings.colourBlindBars = !this.settings.colourBlindBars; });
       } else {
-        this.drawTexturePacksMenu(ctx, true);
+        this.drawTexturePacksSettings(ctx, content);
       }
       this.buttons.push(
-        this.button(120, 444, 120, 30, "Apply", () => this.saveSettings()),
-        this.button(250, 444, 150, 30, "Reset Defaults", () => this.resetSettings()),
-        this.button(730, 444, 100, 30, "Back", () => this.closeMenuScreen())
+        this.button(338, 448, 120, 30, "Apply", () => this.saveSettings()),
+        this.button(470, 448, 150, 30, "Reset Defaults", () => this.resetSettings()),
+        this.button(754, 448, 100, 30, "Back", () => this.closeMenuScreen())
       );
       this.drawButtons(ctx);
     }
 
-    drawTexturePacksMenu(ctx, insideSettings) {
-      if (!insideSettings) this.drawPixelPanel(ctx, 150, 62, 660, 412, "rgba(8,12,22,0.91)", "#dce6f5");
-      const x = insideSettings ? 120 : 190;
-      const y = insideSettings ? 178 : 108;
+    drawTexturePacksSettings(ctx, content) {
       const report = this.textureReport();
-      ctx.fillStyle = "#fff7bf";
-      ctx.font = "bold 22px monospace";
-      ctx.fillText("Texture Packs", x, y);
+      const x = content.x + 18;
+      const y = content.y + 68;
+      const currentLabel = this.settings.texturePack === "Imported" ? "Local item/block textures" : "Default game art";
       ctx.fillStyle = "#cfe0f7";
-      ctx.font = "12px monospace";
-      ctx.fillText("Current: " + this.settings.texturePack + " | Style: " + this.settings.textureStyle, x, y + 28);
-      ctx.fillText("Imported matches: " + report.loaded + "/" + report.total + " | Missing fallback entries: " + report.missing.length, x, y + 48);
+      ctx.font = "11px monospace";
+      ctx.fillText("Current: " + currentLabel + " | " + report.loaded + "/" + report.total + " matches", x, y - 12);
+      ctx.fillText("The texture pack only changes items and blocks.", x, y + 6);
       const preview = [
         ["Grass", "block." + BLOCK.GRASS],
-        ["Dirt", "block." + BLOCK.DIRT],
         ["Stone", "block." + BLOCK.STONE],
         ["Wood", "block." + BLOCK.WOOD],
         ["Ore", "block." + BLOCK.IRON_ORE],
         ["Pick", "item.ironPickaxe"],
         ["Sword", "item.ironSword"],
-        ["Apple", "item.apple"],
-        ["Slot", "ui.slot"]
+        ["Apple", "item.apple"]
       ];
       preview.forEach((p, i) => {
-        const px = x + (i % 9) * 52;
-        const py = y + 82;
+        const px = x + i * 58;
+        const py = y + 34;
         this.drawSlotFrame(ctx, px, py, 44, false, false);
         const tex = this.textureFor(p[1]);
         if (p[1].startsWith("block.")) this.drawBlock(ctx, Number(p[1].split(".")[1]), px + 6, py + 6);
@@ -7914,10 +9435,52 @@
         ctx.font = "9px monospace";
         ctx.fillText(p[0], px, py + 54);
       });
-      const by = y + 168;
       this.buttons.push(
-        this.button(x, by, 160, 30, "Use Imported", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
-        this.button(x + 176, by, 160, 30, "Use Default", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
+        this.button(x, y + 122, 152, 30, "Use Local Textures", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
+        this.button(x + 166, y + 122, 142, 30, "Use Default Art", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
+        this.button(x + 322, y + 122, 110, 30, "Reload", () => this.reloadTextures())
+      );
+    }
+
+    drawTexturePacksMenu(ctx, insideSettings) {
+      if (!insideSettings) this.drawPixelPanel(ctx, 150, 62, 660, 412, "rgba(8,12,22,0.91)", "#dce6f5");
+      const x = insideSettings ? 120 : 190;
+      const y = insideSettings ? 178 : 108;
+      const report = this.textureReport();
+      const currentLabel = this.settings.texturePack === "Imported" ? "Local item/block textures" : "Default game art";
+      ctx.fillStyle = "#fff7bf";
+      ctx.font = "bold 22px monospace";
+      ctx.fillText("Texture Packs", x, y);
+      ctx.fillStyle = "#cfe0f7";
+      ctx.font = "12px monospace";
+      ctx.fillText("Current: " + currentLabel + " | Style: " + this.settings.textureStyle, x, y + 28);
+      ctx.fillText("Local item/block matches: " + report.loaded + "/" + report.total + " | Missing fallback entries: " + report.missing.length, x, y + 48);
+      ctx.fillText("Inventory, buttons, HUD, and menus always use the built-in GUI.", x, y + 68);
+      const preview = [
+        ["Grass", "block." + BLOCK.GRASS],
+        ["Dirt", "block." + BLOCK.DIRT],
+        ["Stone", "block." + BLOCK.STONE],
+        ["Wood", "block." + BLOCK.WOOD],
+        ["Ore", "block." + BLOCK.IRON_ORE],
+        ["Pick", "item.ironPickaxe"],
+        ["Sword", "item.ironSword"],
+        ["Apple", "item.apple"]
+      ];
+      preview.forEach((p, i) => {
+        const px = x + (i % 8) * 52;
+        const py = y + 98;
+        this.drawSlotFrame(ctx, px, py, 44, false, false);
+        const tex = this.textureFor(p[1]);
+        if (p[1].startsWith("block.")) this.drawBlock(ctx, Number(p[1].split(".")[1]), px + 6, py + 6);
+        else if (tex) this.drawTextureFit(ctx, tex, px + 6, py + 6, 28, 28, 0);
+        ctx.fillStyle = "#9fb0c8";
+        ctx.font = "9px monospace";
+        ctx.fillText(p[0], px, py + 54);
+      });
+      const by = y + 184;
+      this.buttons.push(
+        this.button(x, by, 160, 30, "Use Local Textures", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
+        this.button(x + 176, by, 160, 30, "Use Default Art", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
         this.button(x + 352, by, 140, 30, "Reload", () => this.reloadTextures())
       );
       if (!insideSettings) {
@@ -7941,9 +9504,31 @@
       this.drawButtons(ctx);
     }
 
-    drawControlsList(ctx, x, y) {
-      ctx.font = "13px monospace";
-      const lines = [
+    drawControlsList(ctx, x, y, compact) {
+      ctx.font = compact ? "10px monospace" : "13px monospace";
+      const rowHeight = compact ? 23 : 30;
+      const colGap = compact ? 238 : 260;
+      const lines = compact ? [
+        "A / D = Move",
+        "Space = Jump",
+        "Shift = Sprint",
+        "Left Mouse = Mine / Attack",
+        "Right Mouse = Place / Use",
+        "R / Ctrl = Raise shield",
+        "E = Inventory / crafting",
+        "F = Use stations",
+        "Q = Drop selected item",
+        "1-9 = Hotbar",
+        "Esc = Pause / close panels",
+        "Tab = Objectives",
+        "F5 = Quick save",
+        "Mobile stick = Move",
+        "Mobile Mine = Mine / attack",
+        "Mobile Place = Place / use",
+        "Mobile Use = Stations",
+        "Mobile Shield = Block",
+        "Double-tap hotbar = Use food"
+      ] : [
         "A / D = Move",
         "Space = Jump",
         "Shift = Sprint",
@@ -7966,7 +9551,7 @@
       ];
       lines.forEach((line, i) => {
         ctx.fillStyle = i % 2 ? "#cfe0f7" : "#ffffff";
-        ctx.fillText(line, x + (i % 2) * 260, y + Math.floor(i / 2) * 30);
+        ctx.fillText(line, x + (i % 2) * colGap, y + Math.floor(i / 2) * rowHeight);
       });
     }
 
@@ -8035,7 +9620,7 @@
       b(210, 230, "Game Mode " + meta.gameMode, () => { if (meta.cheats) { meta.gameMode = cycleValue(GAME_MODES, meta.gameMode); this.worldMeta.gameMode = meta.gameMode; } else this.addNotification("Enable cheats to change game mode"); }, !!meta.cheats);
       b(470, 230, "Keep Inventory " + (this.keepInventoryEnabled() ? "On" : "Off"), () => { if (this.worldMeta) this.worldMeta.keepInventory = !this.worldMeta.keepInventory; });
       b(210, 278, "Coordinates " + (this.settings.showCoordinates ? "On" : "Off"), () => { this.settings.showCoordinates = !this.settings.showCoordinates; this.saveSettings(true); });
-      b(470, 278, "Texture " + this.settings.texturePack, () => { this.settings.texturePack = cycleValue(TEXTURE_PACKS, this.settings.texturePack); this.saveSettings(true); });
+      b(470, 278, "Texture " + texturePackDisplayName(this.settings.texturePack), () => { this.settings.texturePack = cycleValue(TEXTURE_PACKS, this.settings.texturePack); this.saveSettings(true); });
       b(210, 326, "Autosave " + this.settings.autoSaveInterval + "s", () => { this.settings.autoSaveInterval = this.settings.autoSaveInterval >= 300 ? 60 : this.settings.autoSaveInterval + 60; this.saveSettings(true); });
       b(470, 326, "Texture Style " + this.settings.textureStyle, () => { this.settings.textureStyle = cycleValue(TEXTURE_STYLES, this.settings.textureStyle); this.saveSettings(true); });
       this.buttons.push(
@@ -8081,6 +9666,7 @@
 
     drawButtons(ctx) {
       for (const b of this.buttons) {
+        if (b.customDraw) continue;
         const enabled = b.enabled !== false;
         const hover = enabled && this.pointInRect(this.mouse.x, this.mouse.y, b);
         const press = hover && this.mouse.down ? 1 : 0;

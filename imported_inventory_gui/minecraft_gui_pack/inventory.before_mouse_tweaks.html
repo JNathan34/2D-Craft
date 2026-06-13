@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Minecraft-style Inventory GUI</title>
+  <style>
+    :root {
+      --slot: 72px;
+      --item: 64px;
+      --gap: 4px;
+      --txt: #fefefe;
+      --shadow: #3f3f3f;
+      --mc-bg: #181818;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      color: var(--txt);
+      font-family: "Trebuchet MS", Arial, sans-serif;
+      background: #121212 url("assets/block/dirt.png") repeat;
+      background-size: 64px 64px;
+      image-rendering: pixelated;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    .page {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 28px 16px;
+      background: rgba(0,0,0,.58);
+    }
+    .shell {
+      width: min(1220px, 100%);
+      display: grid;
+      grid-template-columns: auto minmax(250px, 380px);
+      gap: 22px;
+      align-items: start;
+    }
+    .titlebar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: rgba(0,0,0,.55);
+      border: 2px solid rgba(255,255,255,.18);
+      box-shadow: 0 6px 0 rgba(0,0,0,.35);
+    }
+    h1 { margin: 0; font-size: 24px; letter-spacing: .5px; text-shadow: 3px 3px 0 var(--shadow); }
+    .hint { color: #ddd; font-size: 13px; line-height: 1.35; max-width: 730px; }
+    .stage { position: relative; filter: drop-shadow(0 12px 0 rgba(0,0,0,.35)); touch-action: manipulation; }
+    .inventory-panel {
+      position: relative;
+      overflow: hidden;
+      image-rendering: pixelated;
+      background-image: url("assets/gui/container/inventory.png");
+      background-repeat: no-repeat;
+      background-position: 0 0;
+    }
+    .slot {
+      position: absolute;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      outline: 0 solid transparent;
+      touch-action: manipulation;
+    }
+    .slot:hover, .slot.hover {
+      outline: 3px solid rgba(255,255,255,.35);
+      outline-offset: -3px;
+      background: rgba(255,255,255,.08);
+    }
+    .slot.invalid { outline-color: rgba(255,70,70,.75); }
+    .slot.output { cursor: copy; }
+    .item-img {
+      width: var(--item);
+      height: var(--item);
+      object-fit: contain;
+      image-rendering: pixelated;
+      pointer-events: none;
+    }
+    .placeholder { opacity: .28; }
+    .count {
+      position: absolute;
+      right: 1px;
+      bottom: 1px;
+      font-weight: 900;
+      font-size: calc(var(--slot) * .22);
+      line-height: 1;
+      color: white;
+      text-shadow: 2px 2px 0 #222, -1px 0 0 #222, 0 -1px 0 #222;
+      pointer-events: none;
+    }
+    .selected-hotbar {
+      outline: 4px solid rgba(255,255,255,.6);
+      outline-offset: -4px;
+    }
+    .side {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+    .box {
+      background: rgba(20,20,20,.86);
+      border: 2px solid #707070;
+      box-shadow: inset 0 0 0 2px #1b1b1b, 0 6px 0 rgba(0,0,0,.3);
+      padding: 12px;
+    }
+    .box h2 { margin: 0 0 8px; font-size: 18px; text-shadow: 2px 2px 0 #333; }
+    .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: 2px solid #1b1b1b;
+      background: #7b7b7b;
+      color: white;
+      padding: 8px 10px;
+      font-weight: 800;
+      cursor: pointer;
+      text-shadow: 2px 2px 0 #333;
+      box-shadow: inset 2px 2px 0 #b9b9b9, inset -2px -2px 0 #444;
+    }
+    button:hover { background: #8e8e8e; }
+    input {
+      width: 100%;
+      padding: 9px 10px;
+      border: 2px solid #101010;
+      background: #202020;
+      color: white;
+      outline: none;
+      margin: 8px 0 10px;
+    }
+    .creative-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+      gap: 6px;
+      max-height: 372px;
+      overflow: auto;
+      padding-right: 4px;
+    }
+    .creative-item {
+      height: 42px;
+      display: grid;
+      place-items: center;
+      background: #8b8b8b;
+      border: 2px solid #333;
+      box-shadow: inset 1px 1px 0 #d7d7d7, inset -1px -1px 0 #555;
+      cursor: pointer;
+      position: relative;
+    }
+    .creative-item:hover { background: #9f9f9f; }
+    .creative-item img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; pointer-events:none; }
+    .creative-item .tiny {
+      position:absolute; right:2px; bottom:1px; font-size:10px; text-shadow:1px 1px #222; color:#fff;
+    }
+    .status { font-size: 13px; color: #d9d9d9; min-height: 18px; }
+    .tooltip {
+      position: fixed;
+      z-index: 50;
+      pointer-events: none;
+      display: none;
+      background: rgba(16, 0, 32, .92);
+      border: 2px solid #3d1268;
+      padding: 7px 9px;
+      font-weight: 800;
+      color: white;
+      box-shadow: 3px 3px 0 rgba(0,0,0,.5);
+      max-width: 260px;
+    }
+    .cursor-stack {
+      position: fixed;
+      z-index: 60;
+      pointer-events: none;
+      display: none;
+      width: var(--slot);
+      height: var(--slot);
+      transform: translate(-50%, -50%);
+    }
+    .cursor-stack img { width: var(--item); height: var(--item); image-rendering: pixelated; object-fit: contain; }
+    .cursor-stack .count { right: 4px; bottom: 2px; }
+    .readme { font-size: 13px; line-height: 1.45; color:#ddd; }
+    kbd {
+      background:#333; border:1px solid #777; border-bottom-width:3px; padding:1px 5px; border-radius:3px; color:#fff;
+    }
+    @media (max-width: 970px) {
+      .shell { grid-template-columns: 1fr; justify-items: center; }
+      .side { width: min(704px, 100%); }
+      .titlebar { justify-content: center; text-align:center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <main class="shell">
+      <section class="titlebar">
+        <h1>Inventory GUI</h1>
+        <div class="hint">Working Minecraft-style inventory using your texture files. Left click moves stacks, right click splits/places one, shift click quick-moves, and number keys swap with the hotbar.</div>
+      </section>
+
+      <section class="stage" id="stage" aria-label="Inventory GUI">
+        <div class="inventory-panel" id="inventoryPanel"></div>
+      </section>
+
+      <aside class="side">
+        <div class="box">
+          <h2>Controls</h2>
+          <div class="buttons">
+            <button id="saveBtn">Save</button>
+            <button id="resetBtn">Reset</button>
+            <button id="clearBtn">Clear</button>
+          </div>
+          <p class="readme">
+            <kbd>Left click</kbd> pick/place/swap · <kbd>Right click</kbd> split or place one · <kbd>Shift</kbd> + click quick-move · hover a slot then press <kbd>1</kbd>-<kbd>9</kbd> to swap with hotbar.
+          </p>
+          <div class="status" id="status"></div>
+        </div>
+
+        <div class="box">
+          <h2>Creative Items</h2>
+          <input id="search" placeholder="Search textures, e.g. diamond, sword, oak..." />
+          <div class="status" id="creativeCount"></div>
+          <div class="creative-grid" id="creativeGrid"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <div class="tooltip" id="tooltip"></div>
+  <div class="cursor-stack" id="cursorStack"></div>
+
+<script>
+const ITEMS = [{"id": "item/acacia_door.png", "name": "Acacia Door", "path": "item/acacia_door.png", "max": 64, "kind": "item"}, {"id": "item/acacia_sign.png", "name": "Acacia Sign", "path": "item/acacia_sign.png", "max": 16, "kind": "item"}, {"id": "item/amethyst_shard.png", "name": "Amethyst Shard", "path": "item/amethyst_shard.png", "max": 64, "kind": "item"}, {"id": "item/apple.png", "name": "Apple", "path": "item/apple.png", "max": 64, "kind": "item"}, {"id": "item/armor_stand.png", "name": "Armor Stand", "path": "item/armor_stand.png", "max": 1, "kind": "item"}, {"id": "item/arrow.png", "name": "Arrow", "path": "item/arrow.png", "max": 64, "kind": "item"}, {"id": "item/axolotl_bucket.png", "name": "Axolotl Bucket", "path": "item/axolotl_bucket.png", "max": 1, "kind": "item"}, {"id": "item/baked_potato.png", "name": "Baked Potato", "path": "item/baked_potato.png", "max": 64, "kind": "item"}, {"id": "item/bamboo.png", "name": "Bamboo", "path": "item/bamboo.png", "max": 64, "kind": "item"}, {"id": "item/bamboo_chest_raft.png", "name": "Bamboo Chest Raft", "path": "item/bamboo_chest_raft.png", "max": 1, "kind": "item"}, {"id": "item/bamboo_door.png", "name": "Bamboo Door", "path": "item/bamboo_door.png", "max": 64, "kind": "item"}, {"id": "item/bamboo_raft.png", "name": "Bamboo Raft", "path": "item/bamboo_raft.png", "max": 1, "kind": "item"}, {"id": "item/bamboo_sign.png", "name": "Bamboo Sign", "path": "item/bamboo_sign.png", "max": 16, "kind": "item"}, {"id": "item/beef.png", "name": "Beef", "path": "item/beef.png", "max": 64, "kind": "item"}, {"id": "item/beetroot.png", "name": "Beetroot", "path": "item/beetroot.png", "max": 64, "kind": "item"}, {"id": "item/beetroot_seeds.png", "name": "Beetroot Seeds", "path": "item/beetroot_seeds.png", "max": 64, "kind": "item"}, {"id": "item/beetroot_soup.png", "name": "Beetroot Soup", "path": "item/beetroot_soup.png", "max": 64, "kind": "item"}, {"id": "item/bell.png", "name": "Bell", "path": "item/bell.png", "max": 64, "kind": "item"}, {"id": "item/birch_door.png", "name": "Birch Door", "path": "item/birch_door.png", "max": 64, "kind": "item"}, {"id": "item/birch_sign.png", "name": "Birch Sign", "path": "item/birch_sign.png", "max": 16, "kind": "item"}, {"id": "item/blaze_powder.png", "name": "Blaze Powder", "path": "item/blaze_powder.png", "max": 64, "kind": "item"}, {"id": "item/blaze_rod.png", "name": "Blaze Rod", "path": "item/blaze_rod.png", "max": 64, "kind": "item"}, {"id": "item/bone.png", "name": "Bone", "path": "item/bone.png", "max": 64, "kind": "item"}, {"id": "item/bone_meal.png", "name": "Bone Meal", "path": "item/bone_meal.png", "max": 64, "kind": "item"}, {"id": "item/book.png", "name": "Book", "path": "item/book.png", "max": 64, "kind": "item"}, {"id": "item/bow.png", "name": "Bow", "path": "item/bow.png", "max": 1, "kind": "item"}, {"id": "item/bowl.png", "name": "Bowl", "path": "item/bowl.png", "max": 1, "kind": "item"}, {"id": "item/bread.png", "name": "Bread", "path": "item/bread.png", "max": 64, "kind": "item"}, {"id": "item/brewing_stand.png", "name": "Brewing Stand", "path": "item/brewing_stand.png", "max": 64, "kind": "item"}, {"id": "item/brick.png", "name": "Brick", "path": "item/brick.png", "max": 64, "kind": "item"}, {"id": "item/bucket.png", "name": "Bucket", "path": "item/bucket.png", "max": 1, "kind": "item"}, {"id": "item/cake.png", "name": "Cake", "path": "item/cake.png", "max": 64, "kind": "item"}, {"id": "item/campfire.png", "name": "Campfire", "path": "item/campfire.png", "max": 64, "kind": "item"}, {"id": "item/candle.png", "name": "Candle", "path": "item/candle.png", "max": 64, "kind": "item"}, {"id": "item/carrot.png", "name": "Carrot", "path": "item/carrot.png", "max": 64, "kind": "item"}, {"id": "item/carrot_on_a_stick.png", "name": "Carrot On A Stick", "path": "item/carrot_on_a_stick.png", "max": 64, "kind": "item"}, {"id": "item/charcoal.png", "name": "Charcoal", "path": "item/charcoal.png", "max": 64, "kind": "item"}, {"id": "item/cherry_door.png", "name": "Cherry Door", "path": "item/cherry_door.png", "max": 64, "kind": "item"}, {"id": "item/cherry_sign.png", "name": "Cherry Sign", "path": "item/cherry_sign.png", "max": 16, "kind": "item"}, {"id": "item/chicken.png", "name": "Chicken", "path": "item/chicken.png", "max": 64, "kind": "item"}, {"id": "item/clay_ball.png", "name": "Clay Ball", "path": "item/clay_ball.png", "max": 64, "kind": "item"}, {"id": "item/coal.png", "name": "Coal", "path": "item/coal.png", "max": 64, "kind": "item"}, {"id": "item/cocoa_beans.png", "name": "Cocoa Beans", "path": "item/cocoa_beans.png", "max": 64, "kind": "item"}, {"id": "item/cod.png", "name": "Cod", "path": "item/cod.png", "max": 64, "kind": "item"}, {"id": "item/cod_bucket.png", "name": "Cod Bucket", "path": "item/cod_bucket.png", "max": 1, "kind": "item"}, {"id": "item/command_block_minecart.png", "name": "Command Block Minecart", "path": "item/command_block_minecart.png", "max": 1, "kind": "item"}, {"id": "item/comparator.png", "name": "Comparator", "path": "item/comparator.png", "max": 64, "kind": "item"}, {"id": "item/cooked_beef.png", "name": "Cooked Beef", "path": "item/cooked_beef.png", "max": 64, "kind": "item"}, {"id": "item/cooked_chicken.png", "name": "Cooked Chicken", "path": "item/cooked_chicken.png", "max": 64, "kind": "item"}, {"id": "item/cooked_cod.png", "name": "Cooked Cod", "path": "item/cooked_cod.png", "max": 64, "kind": "item"}, {"id": "item/cooked_mutton.png", "name": "Cooked Mutton", "path": "item/cooked_mutton.png", "max": 64, "kind": "item"}, {"id": "item/cooked_porkchop.png", "name": "Cooked Porkchop", "path": "item/cooked_porkchop.png", "max": 64, "kind": "item"}, {"id": "item/cooked_rabbit.png", "name": "Cooked Rabbit", "path": "item/cooked_rabbit.png", "max": 64, "kind": "item"}, {"id": "item/cooked_salmon.png", "name": "Cooked Salmon", "path": "item/cooked_salmon.png", "max": 64, "kind": "item"}, {"id": "item/cookie.png", "name": "Cookie", "path": "item/cookie.png", "max": 64, "kind": "item"}, {"id": "item/copper_axe.png", "name": "Copper Axe", "path": "item/copper_axe.png", "max": 1, "kind": "item"}, {"id": "item/copper_boots.png", "name": "Copper Boots", "path": "item/copper_boots.png", "max": 1, "kind": "item"}, {"id": "item/copper_chestplate.png", "name": "Copper Chestplate", "path": "item/copper_chestplate.png", "max": 1, "kind": "item"}, {"id": "item/copper_helmet.png", "name": "Copper Helmet", "path": "item/copper_helmet.png", "max": 1, "kind": "item"}, {"id": "item/copper_hoe.png", "name": "Copper Hoe", "path": "item/copper_hoe.png", "max": 1, "kind": "item"}, {"id": "item/copper_ingot.png", "name": "Copper Ingot", "path": "item/copper_ingot.png", "max": 64, "kind": "item"}, {"id": "item/copper_leggings.png", "name": "Copper Leggings", "path": "item/copper_leggings.png", "max": 1, "kind": "item"}, {"id": "item/copper_pickaxe.png", "name": "Copper Pickaxe", "path": "item/copper_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/copper_shovel.png", "name": "Copper Shovel", "path": "item/copper_shovel.png", "max": 1, "kind": "item"}, {"id": "item/copper_spear.png", "name": "Copper Spear", "path": "item/copper_spear.png", "max": 1, "kind": "item"}, {"id": "item/copper_sword.png", "name": "Copper Sword", "path": "item/copper_sword.png", "max": 1, "kind": "item"}, {"id": "item/crimson_door.png", "name": "Crimson Door", "path": "item/crimson_door.png", "max": 64, "kind": "item"}, {"id": "item/crimson_sign.png", "name": "Crimson Sign", "path": "item/crimson_sign.png", "max": 16, "kind": "item"}, {"id": "item/dark_oak_door.png", "name": "Dark Oak Door", "path": "item/dark_oak_door.png", "max": 64, "kind": "item"}, {"id": "item/dark_oak_sign.png", "name": "Dark Oak Sign", "path": "item/dark_oak_sign.png", "max": 16, "kind": "item"}, {"id": "item/diamond.png", "name": "Diamond", "path": "item/diamond.png", "max": 64, "kind": "item"}, {"id": "item/diamond_axe.png", "name": "Diamond Axe", "path": "item/diamond_axe.png", "max": 1, "kind": "item"}, {"id": "item/diamond_boots.png", "name": "Diamond Boots", "path": "item/diamond_boots.png", "max": 1, "kind": "item"}, {"id": "item/diamond_chestplate.png", "name": "Diamond Chestplate", "path": "item/diamond_chestplate.png", "max": 1, "kind": "item"}, {"id": "item/diamond_helmet.png", "name": "Diamond Helmet", "path": "item/diamond_helmet.png", "max": 1, "kind": "item"}, {"id": "item/diamond_hoe.png", "name": "Diamond Hoe", "path": "item/diamond_hoe.png", "max": 1, "kind": "item"}, {"id": "item/diamond_horse_armor.png", "name": "Diamond Horse Armor", "path": "item/diamond_horse_armor.png", "max": 1, "kind": "item"}, {"id": "item/diamond_leggings.png", "name": "Diamond Leggings", "path": "item/diamond_leggings.png", "max": 1, "kind": "item"}, {"id": "item/diamond_pickaxe.png", "name": "Diamond Pickaxe", "path": "item/diamond_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/diamond_shovel.png", "name": "Diamond Shovel", "path": "item/diamond_shovel.png", "max": 1, "kind": "item"}, {"id": "item/diamond_spear.png", "name": "Diamond Spear", "path": "item/diamond_spear.png", "max": 1, "kind": "item"}, {"id": "item/diamond_sword.png", "name": "Diamond Sword", "path": "item/diamond_sword.png", "max": 1, "kind": "item"}, {"id": "item/disc_fragment_5.png", "name": "Disc Fragment 5", "path": "item/disc_fragment_5.png", "max": 64, "kind": "item"}, {"id": "item/dragon_breath.png", "name": "Dragon Breath", "path": "item/dragon_breath.png", "max": 64, "kind": "item"}, {"id": "item/dried_kelp.png", "name": "Dried Kelp", "path": "item/dried_kelp.png", "max": 64, "kind": "item"}, {"id": "item/emerald.png", "name": "Emerald", "path": "item/emerald.png", "max": 64, "kind": "item"}, {"id": "item/enchanted_book.png", "name": "Enchanted Book", "path": "item/enchanted_book.png", "max": 64, "kind": "item"}, {"id": "item/end_crystal.png", "name": "End Crystal", "path": "item/end_crystal.png", "max": 64, "kind": "item"}, {"id": "item/ender_eye.png", "name": "Ender Eye", "path": "item/ender_eye.png", "max": 64, "kind": "item"}, {"id": "item/ender_pearl.png", "name": "Ender Pearl", "path": "item/ender_pearl.png", "max": 16, "kind": "item"}, {"id": "item/experience_bottle.png", "name": "Experience Bottle", "path": "item/experience_bottle.png", "max": 64, "kind": "item"}, {"id": "item/feather.png", "name": "Feather", "path": "item/feather.png", "max": 64, "kind": "item"}, {"id": "item/fishing_rod.png", "name": "Fishing Rod", "path": "item/fishing_rod.png", "max": 1, "kind": "item"}, {"id": "item/fishing_rod_cast.png", "name": "Fishing Rod Cast", "path": "item/fishing_rod_cast.png", "max": 1, "kind": "item"}, {"id": "item/flint.png", "name": "Flint", "path": "item/flint.png", "max": 64, "kind": "item"}, {"id": "item/flint_and_steel.png", "name": "Flint And Steel", "path": "item/flint_and_steel.png", "max": 1, "kind": "item"}, {"id": "item/flower_pot.png", "name": "Flower Pot", "path": "item/flower_pot.png", "max": 64, "kind": "item"}, {"id": "item/glass_bottle.png", "name": "Glass Bottle", "path": "item/glass_bottle.png", "max": 64, "kind": "item"}, {"id": "item/glow_berries.png", "name": "Glow Berries", "path": "item/glow_berries.png", "max": 64, "kind": "item"}, {"id": "item/glowstone_dust.png", "name": "Glowstone Dust", "path": "item/glowstone_dust.png", "max": 64, "kind": "item"}, {"id": "item/gold_ingot.png", "name": "Gold Ingot", "path": "item/gold_ingot.png", "max": 64, "kind": "item"}, {"id": "item/gold_nugget.png", "name": "Gold Nugget", "path": "item/gold_nugget.png", "max": 64, "kind": "item"}, {"id": "item/golden_apple.png", "name": "Golden Apple", "path": "item/golden_apple.png", "max": 64, "kind": "item"}, {"id": "item/golden_axe.png", "name": "Golden Axe", "path": "item/golden_axe.png", "max": 1, "kind": "item"}, {"id": "item/golden_boots.png", "name": "Golden Boots", "path": "item/golden_boots.png", "max": 1, "kind": "item"}, {"id": "item/golden_carrot.png", "name": "Golden Carrot", "path": "item/golden_carrot.png", "max": 64, "kind": "item"}, {"id": "item/golden_chestplate.png", "name": "Golden Chestplate", "path": "item/golden_chestplate.png", "max": 1, "kind": "item"}, {"id": "item/golden_helmet.png", "name": "Golden Helmet", "path": "item/golden_helmet.png", "max": 1, "kind": "item"}, {"id": "item/golden_hoe.png", "name": "Golden Hoe", "path": "item/golden_hoe.png", "max": 1, "kind": "item"}, {"id": "item/golden_horse_armor.png", "name": "Golden Horse Armor", "path": "item/golden_horse_armor.png", "max": 1, "kind": "item"}, {"id": "item/golden_leggings.png", "name": "Golden Leggings", "path": "item/golden_leggings.png", "max": 1, "kind": "item"}, {"id": "item/golden_pickaxe.png", "name": "Golden Pickaxe", "path": "item/golden_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/golden_shovel.png", "name": "Golden Shovel", "path": "item/golden_shovel.png", "max": 1, "kind": "item"}, {"id": "item/golden_spear.png", "name": "Golden Spear", "path": "item/golden_spear.png", "max": 1, "kind": "item"}, {"id": "item/golden_sword.png", "name": "Golden Sword", "path": "item/golden_sword.png", "max": 1, "kind": "item"}, {"id": "item/gunpowder.png", "name": "Gunpowder", "path": "item/gunpowder.png", "max": 64, "kind": "item"}, {"id": "item/ink_sac.png", "name": "Ink Sac", "path": "item/ink_sac.png", "max": 64, "kind": "item"}, {"id": "item/iron_axe.png", "name": "Iron Axe", "path": "item/iron_axe.png", "max": 1, "kind": "item"}, {"id": "item/iron_boots.png", "name": "Iron Boots", "path": "item/iron_boots.png", "max": 1, "kind": "item"}, {"id": "item/iron_chain.png", "name": "Iron Chain", "path": "item/iron_chain.png", "max": 64, "kind": "item"}, {"id": "item/iron_chestplate.png", "name": "Iron Chestplate", "path": "item/iron_chestplate.png", "max": 1, "kind": "item"}, {"id": "item/iron_helmet.png", "name": "Iron Helmet", "path": "item/iron_helmet.png", "max": 1, "kind": "item"}, {"id": "item/iron_hoe.png", "name": "Iron Hoe", "path": "item/iron_hoe.png", "max": 1, "kind": "item"}, {"id": "item/iron_horse_armor.png", "name": "Iron Horse Armor", "path": "item/iron_horse_armor.png", "max": 1, "kind": "item"}, {"id": "item/iron_ingot.png", "name": "Iron Ingot", "path": "item/iron_ingot.png", "max": 64, "kind": "item"}, {"id": "item/iron_leggings.png", "name": "Iron Leggings", "path": "item/iron_leggings.png", "max": 1, "kind": "item"}, {"id": "item/iron_nugget.png", "name": "Iron Nugget", "path": "item/iron_nugget.png", "max": 64, "kind": "item"}, {"id": "item/iron_pickaxe.png", "name": "Iron Pickaxe", "path": "item/iron_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/iron_shovel.png", "name": "Iron Shovel", "path": "item/iron_shovel.png", "max": 1, "kind": "item"}, {"id": "item/iron_spear.png", "name": "Iron Spear", "path": "item/iron_spear.png", "max": 1, "kind": "item"}, {"id": "item/iron_sword.png", "name": "Iron Sword", "path": "item/iron_sword.png", "max": 1, "kind": "item"}, {"id": "item/jungle_door.png", "name": "Jungle Door", "path": "item/jungle_door.png", "max": 64, "kind": "item"}, {"id": "item/jungle_sign.png", "name": "Jungle Sign", "path": "item/jungle_sign.png", "max": 16, "kind": "item"}, {"id": "item/kelp.png", "name": "Kelp", "path": "item/kelp.png", "max": 64, "kind": "item"}, {"id": "item/lantern.png", "name": "Lantern", "path": "item/lantern.png", "max": 64, "kind": "item"}, {"id": "item/lapis_lazuli.png", "name": "Lapis Lazuli", "path": "item/lapis_lazuli.png", "max": 64, "kind": "item"}, {"id": "item/lava_bucket.png", "name": "Lava Bucket", "path": "item/lava_bucket.png", "max": 1, "kind": "item"}, {"id": "item/lead.png", "name": "Lead", "path": "item/lead.png", "max": 64, "kind": "item"}, {"id": "item/leather.png", "name": "Leather", "path": "item/leather.png", "max": 64, "kind": "item"}, {"id": "item/magma_cream.png", "name": "Magma Cream", "path": "item/magma_cream.png", "max": 64, "kind": "item"}, {"id": "item/mangrove_door.png", "name": "Mangrove Door", "path": "item/mangrove_door.png", "max": 64, "kind": "item"}, {"id": "item/mangrove_propagule.png", "name": "Mangrove Propagule", "path": "item/mangrove_propagule.png", "max": 64, "kind": "item"}, {"id": "item/mangrove_sign.png", "name": "Mangrove Sign", "path": "item/mangrove_sign.png", "max": 16, "kind": "item"}, {"id": "item/map.png", "name": "Map", "path": "item/map.png", "max": 64, "kind": "item"}, {"id": "item/melon_seeds.png", "name": "Melon Seeds", "path": "item/melon_seeds.png", "max": 64, "kind": "item"}, {"id": "item/melon_slice.png", "name": "Melon Slice", "path": "item/melon_slice.png", "max": 64, "kind": "item"}, {"id": "item/milk_bucket.png", "name": "Milk Bucket", "path": "item/milk_bucket.png", "max": 1, "kind": "item"}, {"id": "item/mushroom_stew.png", "name": "Mushroom Stew", "path": "item/mushroom_stew.png", "max": 64, "kind": "item"}, {"id": "item/mutton.png", "name": "Mutton", "path": "item/mutton.png", "max": 64, "kind": "item"}, {"id": "item/name_tag.png", "name": "Name Tag", "path": "item/name_tag.png", "max": 64, "kind": "item"}, {"id": "item/nether_brick.png", "name": "Nether Brick", "path": "item/nether_brick.png", "max": 64, "kind": "item"}, {"id": "item/nether_sprouts.png", "name": "Nether Sprouts", "path": "item/nether_sprouts.png", "max": 64, "kind": "item"}, {"id": "item/nether_star.png", "name": "Nether Star", "path": "item/nether_star.png", "max": 64, "kind": "item"}, {"id": "item/nether_wart.png", "name": "Nether Wart", "path": "item/nether_wart.png", "max": 64, "kind": "item"}, {"id": "item/netherite_axe.png", "name": "Netherite Axe", "path": "item/netherite_axe.png", "max": 1, "kind": "item"}, {"id": "item/netherite_boots.png", "name": "Netherite Boots", "path": "item/netherite_boots.png", "max": 1, "kind": "item"}, {"id": "item/netherite_chestplate.png", "name": "Netherite Chestplate", "path": "item/netherite_chestplate.png", "max": 1, "kind": "item"}, {"id": "item/netherite_helmet.png", "name": "Netherite Helmet", "path": "item/netherite_helmet.png", "max": 1, "kind": "item"}, {"id": "item/netherite_hoe.png", "name": "Netherite Hoe", "path": "item/netherite_hoe.png", "max": 1, "kind": "item"}, {"id": "item/netherite_ingot.png", "name": "Netherite Ingot", "path": "item/netherite_ingot.png", "max": 64, "kind": "item"}, {"id": "item/netherite_leggings.png", "name": "Netherite Leggings", "path": "item/netherite_leggings.png", "max": 1, "kind": "item"}, {"id": "item/netherite_pickaxe.png", "name": "Netherite Pickaxe", "path": "item/netherite_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/netherite_scrap.png", "name": "Netherite Scrap", "path": "item/netherite_scrap.png", "max": 64, "kind": "item"}, {"id": "item/netherite_shovel.png", "name": "Netherite Shovel", "path": "item/netherite_shovel.png", "max": 1, "kind": "item"}, {"id": "item/netherite_spear.png", "name": "Netherite Spear", "path": "item/netherite_spear.png", "max": 1, "kind": "item"}, {"id": "item/netherite_sword.png", "name": "Netherite Sword", "path": "item/netherite_sword.png", "max": 1, "kind": "item"}, {"id": "item/netherite_upgrade_smithing_template.png", "name": "Netherite Upgrade Smithing Template", "path": "item/netherite_upgrade_smithing_template.png", "max": 64, "kind": "item"}, {"id": "item/oak_door.png", "name": "Oak Door", "path": "item/oak_door.png", "max": 64, "kind": "item"}, {"id": "item/oak_sign.png", "name": "Oak Sign", "path": "item/oak_sign.png", "max": 16, "kind": "item"}, {"id": "item/ominous_bottle.png", "name": "Ominous Bottle", "path": "item/ominous_bottle.png", "max": 64, "kind": "item"}, {"id": "item/ominous_trial_key.png", "name": "Ominous Trial Key", "path": "item/ominous_trial_key.png", "max": 64, "kind": "item"}, {"id": "item/painting.png", "name": "Painting", "path": "item/painting.png", "max": 64, "kind": "item"}, {"id": "item/pale_oak_door.png", "name": "Pale Oak Door", "path": "item/pale_oak_door.png", "max": 64, "kind": "item"}, {"id": "item/pale_oak_sign.png", "name": "Pale Oak Sign", "path": "item/pale_oak_sign.png", "max": 16, "kind": "item"}, {"id": "item/paper.png", "name": "Paper", "path": "item/paper.png", "max": 64, "kind": "item"}, {"id": "item/pink_petals.png", "name": "Pink Petals", "path": "item/pink_petals.png", "max": 64, "kind": "item"}, {"id": "item/pointed_dripstone.png", "name": "Pointed Dripstone", "path": "item/pointed_dripstone.png", "max": 64, "kind": "item"}, {"id": "item/poisonous_potato.png", "name": "Poisonous Potato", "path": "item/poisonous_potato.png", "max": 64, "kind": "item"}, {"id": "item/porkchop.png", "name": "Porkchop", "path": "item/porkchop.png", "max": 64, "kind": "item"}, {"id": "item/potato.png", "name": "Potato", "path": "item/potato.png", "max": 64, "kind": "item"}, {"id": "item/potion.png", "name": "Potion", "path": "item/potion.png", "max": 64, "kind": "item"}, {"id": "item/pufferfish.png", "name": "Pufferfish", "path": "item/pufferfish.png", "max": 64, "kind": "item"}, {"id": "item/pufferfish_bucket.png", "name": "Pufferfish Bucket", "path": "item/pufferfish_bucket.png", "max": 1, "kind": "item"}, {"id": "item/pumpkin_pie.png", "name": "Pumpkin Pie", "path": "item/pumpkin_pie.png", "max": 64, "kind": "item"}, {"id": "item/pumpkin_seeds.png", "name": "Pumpkin Seeds", "path": "item/pumpkin_seeds.png", "max": 64, "kind": "item"}, {"id": "item/quartz.png", "name": "Quartz", "path": "item/quartz.png", "max": 64, "kind": "item"}, {"id": "item/rabbit.png", "name": "Rabbit", "path": "item/rabbit.png", "max": 64, "kind": "item"}, {"id": "item/rabbit_foot.png", "name": "Rabbit Foot", "path": "item/rabbit_foot.png", "max": 64, "kind": "item"}, {"id": "item/rabbit_hide.png", "name": "Rabbit Hide", "path": "item/rabbit_hide.png", "max": 64, "kind": "item"}, {"id": "item/rabbit_stew.png", "name": "Rabbit Stew", "path": "item/rabbit_stew.png", "max": 64, "kind": "item"}, {"id": "item/raw_copper.png", "name": "Raw Copper", "path": "item/raw_copper.png", "max": 64, "kind": "item"}, {"id": "item/raw_gold.png", "name": "Raw Gold", "path": "item/raw_gold.png", "max": 64, "kind": "item"}, {"id": "item/raw_iron.png", "name": "Raw Iron", "path": "item/raw_iron.png", "max": 64, "kind": "item"}, {"id": "item/resin_brick.png", "name": "Resin Brick", "path": "item/resin_brick.png", "max": 64, "kind": "item"}, {"id": "item/resin_clump.png", "name": "Resin Clump", "path": "item/resin_clump.png", "max": 64, "kind": "item"}, {"id": "item/rotten_flesh.png", "name": "Rotten Flesh", "path": "item/rotten_flesh.png", "max": 64, "kind": "item"}, {"id": "item/saddle.png", "name": "Saddle", "path": "item/saddle.png", "max": 64, "kind": "item"}, {"id": "item/salmon.png", "name": "Salmon", "path": "item/salmon.png", "max": 64, "kind": "item"}, {"id": "item/seagrass.png", "name": "Seagrass", "path": "item/seagrass.png", "max": 64, "kind": "item"}, {"id": "item/shears.png", "name": "Shears", "path": "item/shears.png", "max": 64, "kind": "item"}, {"id": "item/slime_ball.png", "name": "Slime Ball", "path": "item/slime_ball.png", "max": 64, "kind": "item"}, {"id": "item/snowball.png", "name": "Snowball", "path": "item/snowball.png", "max": 16, "kind": "item"}, {"id": "item/spectral_arrow.png", "name": "Spectral Arrow", "path": "item/spectral_arrow.png", "max": 64, "kind": "item"}, {"id": "item/spider_eye.png", "name": "Spider Eye", "path": "item/spider_eye.png", "max": 64, "kind": "item"}, {"id": "item/splash_potion.png", "name": "Splash Potion", "path": "item/splash_potion.png", "max": 64, "kind": "item"}, {"id": "item/spruce_door.png", "name": "Spruce Door", "path": "item/spruce_door.png", "max": 64, "kind": "item"}, {"id": "item/spruce_sign.png", "name": "Spruce Sign", "path": "item/spruce_sign.png", "max": 16, "kind": "item"}, {"id": "item/spyglass.png", "name": "Spyglass", "path": "item/spyglass.png", "max": 64, "kind": "item"}, {"id": "item/stick.png", "name": "Stick", "path": "item/stick.png", "max": 64, "kind": "item"}, {"id": "item/stone_axe.png", "name": "Stone Axe", "path": "item/stone_axe.png", "max": 1, "kind": "item"}, {"id": "item/stone_hoe.png", "name": "Stone Hoe", "path": "item/stone_hoe.png", "max": 1, "kind": "item"}, {"id": "item/stone_pickaxe.png", "name": "Stone Pickaxe", "path": "item/stone_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/stone_shovel.png", "name": "Stone Shovel", "path": "item/stone_shovel.png", "max": 1, "kind": "item"}, {"id": "item/stone_spear.png", "name": "Stone Spear", "path": "item/stone_spear.png", "max": 1, "kind": "item"}, {"id": "item/stone_sword.png", "name": "Stone Sword", "path": "item/stone_sword.png", "max": 1, "kind": "item"}, {"id": "item/string.png", "name": "String", "path": "item/string.png", "max": 64, "kind": "item"}, {"id": "item/sugar.png", "name": "Sugar", "path": "item/sugar.png", "max": 64, "kind": "item"}, {"id": "item/sugar_cane.png", "name": "Sugar Cane", "path": "item/sugar_cane.png", "max": 64, "kind": "item"}, {"id": "item/sweet_berries.png", "name": "Sweet Berries", "path": "item/sweet_berries.png", "max": 64, "kind": "item"}, {"id": "item/tadpole_bucket.png", "name": "Tadpole Bucket", "path": "item/tadpole_bucket.png", "max": 1, "kind": "item"}, {"id": "item/totem_of_undying.png", "name": "Totem Of Undying", "path": "item/totem_of_undying.png", "max": 64, "kind": "item"}, {"id": "item/trial_key.png", "name": "Trial Key", "path": "item/trial_key.png", "max": 64, "kind": "item"}, {"id": "item/trident.png", "name": "Trident", "path": "item/trident.png", "max": 1, "kind": "item"}, {"id": "item/tropical_fish.png", "name": "Tropical Fish", "path": "item/tropical_fish.png", "max": 64, "kind": "item"}, {"id": "item/water_bucket.png", "name": "Water Bucket", "path": "item/water_bucket.png", "max": 1, "kind": "item"}, {"id": "item/wheat.png", "name": "Wheat", "path": "item/wheat.png", "max": 64, "kind": "item"}, {"id": "item/wheat_seeds.png", "name": "Wheat Seeds", "path": "item/wheat_seeds.png", "max": 64, "kind": "item"}, {"id": "item/wildflowers.png", "name": "Wildflowers", "path": "item/wildflowers.png", "max": 64, "kind": "item"}, {"id": "item/wooden_axe.png", "name": "Wooden Axe", "path": "item/wooden_axe.png", "max": 1, "kind": "item"}, {"id": "item/wooden_hoe.png", "name": "Wooden Hoe", "path": "item/wooden_hoe.png", "max": 1, "kind": "item"}, {"id": "item/wooden_pickaxe.png", "name": "Wooden Pickaxe", "path": "item/wooden_pickaxe.png", "max": 1, "kind": "item"}, {"id": "item/wooden_shovel.png", "name": "Wooden Shovel", "path": "item/wooden_shovel.png", "max": 1, "kind": "item"}, {"id": "item/wooden_spear.png", "name": "Wooden Spear", "path": "item/wooden_spear.png", "max": 1, "kind": "item"}, {"id": "item/wooden_sword.png", "name": "Wooden Sword", "path": "item/wooden_sword.png", "max": 1, "kind": "item"}, {"id": "item/writable_book.png", "name": "Writable Book", "path": "item/writable_book.png", "max": 64, "kind": "item"}, {"id": "item/written_book.png", "name": "Written Book", "path": "item/written_book.png", "max": 64, "kind": "item"}, {"id": "block/acacia_door_bottom.png", "name": "Acacia Door Bottom", "path": "block/acacia_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/acacia_door_top.png", "name": "Acacia Door Top", "path": "block/acacia_door_top.png", "max": 64, "kind": "block"}, {"id": "block/acacia_leaves.png", "name": "Acacia Leaves", "path": "block/acacia_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/acacia_leaves.png"}, {"id": "block/acacia_log.png", "name": "Acacia Log", "path": "block/acacia_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/acacia_log.png"}, {"id": "block/acacia_log_top.png", "name": "Acacia Log Top", "path": "block/acacia_log_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/acacia_log_top.png"}, {"id": "block/acacia_planks.png", "name": "Acacia Planks", "path": "block/acacia_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/acacia_planks.png"}, {"id": "block/acacia_sapling.png", "name": "Acacia Sapling", "path": "block/acacia_sapling.png", "max": 64, "kind": "block"}, {"id": "block/allium.png", "name": "Allium", "path": "block/allium.png", "max": 64, "kind": "block", "icon": "generated/block_icons/allium.png"}, {"id": "block/amethyst_block.png", "name": "Amethyst Block", "path": "block/amethyst_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/amethyst_block.png"}, {"id": "block/amethyst_cluster.png", "name": "Amethyst Cluster", "path": "block/amethyst_cluster.png", "max": 64, "kind": "block", "icon": "generated/block_icons/amethyst_cluster.png"}, {"id": "block/ancient_debris_side.png", "name": "Ancient Debris Side", "path": "block/ancient_debris_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/ancient_debris_side.png"}, {"id": "block/andesite.png", "name": "Andesite", "path": "block/andesite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/andesite.png"}, {"id": "block/attached_melon_stem.png", "name": "Attached Melon Stem", "path": "block/attached_melon_stem.png", "max": 64, "kind": "block", "icon": "generated/block_icons/attached_melon_stem.png"}, {"id": "block/attached_pumpkin_stem.png", "name": "Attached Pumpkin Stem", "path": "block/attached_pumpkin_stem.png", "max": 64, "kind": "block", "icon": "generated/block_icons/attached_pumpkin_stem.png"}, {"id": "block/azalea_leaves.png", "name": "Azalea Leaves", "path": "block/azalea_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/azalea_leaves.png"}, {"id": "block/azure_bluet.png", "name": "Azure Bluet", "path": "block/azure_bluet.png", "max": 64, "kind": "block", "icon": "generated/block_icons/azure_bluet.png"}, {"id": "block/bamboo_block.png", "name": "Bamboo Block", "path": "block/bamboo_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_block.png"}, {"id": "block/bamboo_door_bottom.png", "name": "Bamboo Door Bottom", "path": "block/bamboo_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/bamboo_door_top.png", "name": "Bamboo Door Top", "path": "block/bamboo_door_top.png", "max": 64, "kind": "block"}, {"id": "block/bamboo_fence_gate.png", "name": "Bamboo Fence Gate", "path": "block/bamboo_fence_gate.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_fence_gate.png"}, {"id": "block/bamboo_large_leaves.png", "name": "Bamboo Large Leaves", "path": "block/bamboo_large_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_large_leaves.png"}, {"id": "block/bamboo_mosaic.png", "name": "Bamboo Mosaic", "path": "block/bamboo_mosaic.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_mosaic.png"}, {"id": "block/bamboo_planks.png", "name": "Bamboo Planks", "path": "block/bamboo_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_planks.png"}, {"id": "block/bamboo_singleleaf.png", "name": "Bamboo Singleleaf", "path": "block/bamboo_singleleaf.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_singleleaf.png"}, {"id": "block/bamboo_small_leaves.png", "name": "Bamboo Small Leaves", "path": "block/bamboo_small_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_small_leaves.png"}, {"id": "block/bamboo_stage0.png", "name": "Bamboo Stage0", "path": "block/bamboo_stage0.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_stage0.png"}, {"id": "block/bamboo_stalk.png", "name": "Bamboo Stalk", "path": "block/bamboo_stalk.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bamboo_stalk.png"}, {"id": "block/basalt_side.png", "name": "Basalt Side", "path": "block/basalt_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/basalt_side.png"}, {"id": "block/bedrock.png", "name": "Bedrock", "path": "block/bedrock.png", "max": 64, "kind": "block"}, {"id": "block/beetroots_stage0.png", "name": "Beetroots Stage0", "path": "block/beetroots_stage0.png", "max": 64, "kind": "block"}, {"id": "block/beetroots_stage1.png", "name": "Beetroots Stage1", "path": "block/beetroots_stage1.png", "max": 64, "kind": "block"}, {"id": "block/beetroots_stage2.png", "name": "Beetroots Stage2", "path": "block/beetroots_stage2.png", "max": 64, "kind": "block"}, {"id": "block/beetroots_stage3.png", "name": "Beetroots Stage3", "path": "block/beetroots_stage3.png", "max": 64, "kind": "block"}, {"id": "block/birch_door_bottom.png", "name": "Birch Door Bottom", "path": "block/birch_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/birch_door_top.png", "name": "Birch Door Top", "path": "block/birch_door_top.png", "max": 64, "kind": "block"}, {"id": "block/birch_leaves.png", "name": "Birch Leaves", "path": "block/birch_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/birch_leaves.png"}, {"id": "block/birch_log.png", "name": "Birch Log", "path": "block/birch_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/birch_log.png"}, {"id": "block/birch_planks.png", "name": "Birch Planks", "path": "block/birch_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/birch_planks.png"}, {"id": "block/birch_sapling.png", "name": "Birch Sapling", "path": "block/birch_sapling.png", "max": 64, "kind": "block"}, {"id": "block/blackstone.png", "name": "Blackstone", "path": "block/blackstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/blackstone.png"}, {"id": "block/blackstone_top.png", "name": "Blackstone Top", "path": "block/blackstone_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/blackstone_top.png"}, {"id": "block/blast_furnace_front.png", "name": "Blast Furnace Front", "path": "block/blast_furnace_front.png", "max": 64, "kind": "block", "icon": "generated/block_icons/blast_furnace_front.png"}, {"id": "block/blast_furnace_front_on.png", "name": "Blast Furnace Front On", "path": "block/blast_furnace_front_on.png", "max": 64, "kind": "block", "icon": "generated/block_icons/blast_furnace_front_on.png"}, {"id": "block/blue_orchid.png", "name": "Blue Orchid", "path": "block/blue_orchid.png", "max": 64, "kind": "block"}, {"id": "block/bone_block_side.png", "name": "Bone Block Side", "path": "block/bone_block_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bone_block_side.png"}, {"id": "block/bookshelf.png", "name": "Bookshelf", "path": "block/bookshelf.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bookshelf.png"}, {"id": "block/bricks.png", "name": "Bricks", "path": "block/bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/bricks.png"}, {"id": "block/brown_mushroom.png", "name": "Brown Mushroom", "path": "block/brown_mushroom.png", "max": 64, "kind": "block"}, {"id": "block/brown_mushroom_block.png", "name": "Brown Mushroom Block", "path": "block/brown_mushroom_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/brown_mushroom_block.png"}, {"id": "block/cactus_flower.png", "name": "Cactus Flower", "path": "block/cactus_flower.png", "max": 64, "kind": "block"}, {"id": "block/cactus_side.png", "name": "Cactus Side", "path": "block/cactus_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cactus_side.png"}, {"id": "block/cake_side.png", "name": "Cake Side", "path": "block/cake_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cake_side.png"}, {"id": "block/calcite.png", "name": "Calcite", "path": "block/calcite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/calcite.png"}, {"id": "block/carrots_stage0.png", "name": "Carrots Stage0", "path": "block/carrots_stage0.png", "max": 64, "kind": "block", "icon": "generated/block_icons/carrots_stage0.png"}, {"id": "block/carrots_stage1.png", "name": "Carrots Stage1", "path": "block/carrots_stage1.png", "max": 64, "kind": "block", "icon": "generated/block_icons/carrots_stage1.png"}, {"id": "block/carrots_stage2.png", "name": "Carrots Stage2", "path": "block/carrots_stage2.png", "max": 64, "kind": "block", "icon": "generated/block_icons/carrots_stage2.png"}, {"id": "block/carrots_stage3.png", "name": "Carrots Stage3", "path": "block/carrots_stage3.png", "max": 64, "kind": "block", "icon": "generated/block_icons/carrots_stage3.png"}, {"id": "block/carved_pumpkin.png", "name": "Carved Pumpkin", "path": "block/carved_pumpkin.png", "max": 64, "kind": "block", "icon": "generated/block_icons/carved_pumpkin.png"}, {"id": "block/cave_vines.png", "name": "Cave Vines", "path": "block/cave_vines.png", "max": 64, "kind": "block"}, {"id": "block/cave_vines_lit.png", "name": "Cave Vines Lit", "path": "block/cave_vines_lit.png", "max": 64, "kind": "block"}, {"id": "block/cave_vines_plant.png", "name": "Cave Vines Plant", "path": "block/cave_vines_plant.png", "max": 64, "kind": "block"}, {"id": "block/cave_vines_plant_lit.png", "name": "Cave Vines Plant Lit", "path": "block/cave_vines_plant_lit.png", "max": 64, "kind": "block"}, {"id": "block/cherry_door_bottom.png", "name": "Cherry Door Bottom", "path": "block/cherry_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/cherry_door_top.png", "name": "Cherry Door Top", "path": "block/cherry_door_top.png", "max": 64, "kind": "block"}, {"id": "block/cherry_leaves.png", "name": "Cherry Leaves", "path": "block/cherry_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cherry_leaves.png"}, {"id": "block/cherry_log.png", "name": "Cherry Log", "path": "block/cherry_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cherry_log.png"}, {"id": "block/cherry_planks.png", "name": "Cherry Planks", "path": "block/cherry_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cherry_planks.png"}, {"id": "block/cherry_sapling.png", "name": "Cherry Sapling", "path": "block/cherry_sapling.png", "max": 64, "kind": "block"}, {"id": "block/chiseled_deepslate.png", "name": "Chiseled Deepslate", "path": "block/chiseled_deepslate.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_deepslate.png"}, {"id": "block/chiseled_nether_bricks.png", "name": "Chiseled Nether Bricks", "path": "block/chiseled_nether_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_nether_bricks.png"}, {"id": "block/chiseled_polished_blackstone.png", "name": "Chiseled Polished Blackstone", "path": "block/chiseled_polished_blackstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_polished_blackstone.png"}, {"id": "block/chiseled_quartz_block.png", "name": "Chiseled Quartz Block", "path": "block/chiseled_quartz_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_quartz_block.png"}, {"id": "block/chiseled_quartz_block_top.png", "name": "Chiseled Quartz Block Top", "path": "block/chiseled_quartz_block_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_quartz_block_top.png"}, {"id": "block/chiseled_red_sandstone.png", "name": "Chiseled Red Sandstone", "path": "block/chiseled_red_sandstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_red_sandstone.png"}, {"id": "block/chiseled_resin_bricks.png", "name": "Chiseled Resin Bricks", "path": "block/chiseled_resin_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_resin_bricks.png"}, {"id": "block/chiseled_sandstone.png", "name": "Chiseled Sandstone", "path": "block/chiseled_sandstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_sandstone.png"}, {"id": "block/chiseled_stone_bricks.png", "name": "Chiseled Stone Bricks", "path": "block/chiseled_stone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_stone_bricks.png"}, {"id": "block/chiseled_tuff.png", "name": "Chiseled Tuff", "path": "block/chiseled_tuff.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_tuff.png"}, {"id": "block/chiseled_tuff_bricks.png", "name": "Chiseled Tuff Bricks", "path": "block/chiseled_tuff_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/chiseled_tuff_bricks.png"}, {"id": "block/clay.png", "name": "Clay", "path": "block/clay.png", "max": 64, "kind": "block", "icon": "generated/block_icons/clay.png"}, {"id": "block/coal_block.png", "name": "Coal Block", "path": "block/coal_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/coal_block.png"}, {"id": "block/coal_ore.png", "name": "Coal Ore", "path": "block/coal_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/coal_ore.png"}, {"id": "block/coarse_dirt.png", "name": "Coarse Dirt", "path": "block/coarse_dirt.png", "max": 64, "kind": "block", "icon": "generated/block_icons/coarse_dirt.png"}, {"id": "block/cobbled_deepslate.png", "name": "Cobbled Deepslate", "path": "block/cobbled_deepslate.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cobbled_deepslate.png"}, {"id": "block/cobblestone.png", "name": "Cobblestone", "path": "block/cobblestone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cobblestone.png"}, {"id": "block/cobweb.png", "name": "Cobweb", "path": "block/cobweb.png", "max": 64, "kind": "block"}, {"id": "block/copper_bars.png", "name": "Copper Bars", "path": "block/copper_bars.png", "max": 64, "kind": "block"}, {"id": "block/copper_block.png", "name": "Copper Block", "path": "block/copper_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/copper_block.png"}, {"id": "block/copper_door_bottom.png", "name": "Copper Door Bottom", "path": "block/copper_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/copper_ore.png", "name": "Copper Ore", "path": "block/copper_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/copper_ore.png"}, {"id": "block/cornflower.png", "name": "Cornflower", "path": "block/cornflower.png", "max": 64, "kind": "block"}, {"id": "block/cracked_deepslate_bricks.png", "name": "Cracked Deepslate Bricks", "path": "block/cracked_deepslate_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cracked_deepslate_bricks.png"}, {"id": "block/cracked_deepslate_tiles.png", "name": "Cracked Deepslate Tiles", "path": "block/cracked_deepslate_tiles.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cracked_deepslate_tiles.png"}, {"id": "block/cracked_nether_bricks.png", "name": "Cracked Nether Bricks", "path": "block/cracked_nether_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cracked_nether_bricks.png"}, {"id": "block/cracked_polished_blackstone_bricks.png", "name": "Cracked Polished Blackstone Bricks", "path": "block/cracked_polished_blackstone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cracked_polished_blackstone_bricks.png"}, {"id": "block/cracked_stone_bricks.png", "name": "Cracked Stone Bricks", "path": "block/cracked_stone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cracked_stone_bricks.png"}, {"id": "block/crafting_table_front.png", "name": "Crafting Table Front", "path": "block/crafting_table_front.png", "max": 1, "kind": "block", "icon": "generated/block_icons/crafting_table_front.png"}, {"id": "block/crimson_door_bottom.png", "name": "Crimson Door Bottom", "path": "block/crimson_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/crimson_door_top.png", "name": "Crimson Door Top", "path": "block/crimson_door_top.png", "max": 64, "kind": "block"}, {"id": "block/crimson_fungus.png", "name": "Crimson Fungus", "path": "block/crimson_fungus.png", "max": 64, "kind": "block", "icon": "generated/block_icons/crimson_fungus.png"}, {"id": "block/crimson_nylium_side.png", "name": "Crimson Nylium Side", "path": "block/crimson_nylium_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/crimson_nylium_side.png"}, {"id": "block/crimson_planks.png", "name": "Crimson Planks", "path": "block/crimson_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/crimson_planks.png"}, {"id": "block/crimson_roots.png", "name": "Crimson Roots", "path": "block/crimson_roots.png", "max": 64, "kind": "block"}, {"id": "block/crying_obsidian.png", "name": "Crying Obsidian", "path": "block/crying_obsidian.png", "max": 64, "kind": "block", "icon": "generated/block_icons/crying_obsidian.png"}, {"id": "block/cut_copper.png", "name": "Cut Copper", "path": "block/cut_copper.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cut_copper.png"}, {"id": "block/cut_red_sandstone.png", "name": "Cut Red Sandstone", "path": "block/cut_red_sandstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cut_red_sandstone.png"}, {"id": "block/cut_sandstone.png", "name": "Cut Sandstone", "path": "block/cut_sandstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/cut_sandstone.png"}, {"id": "block/dandelion.png", "name": "Dandelion", "path": "block/dandelion.png", "max": 64, "kind": "block"}, {"id": "block/dark_oak_door_bottom.png", "name": "Dark Oak Door Bottom", "path": "block/dark_oak_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/dark_oak_door_top.png", "name": "Dark Oak Door Top", "path": "block/dark_oak_door_top.png", "max": 64, "kind": "block"}, {"id": "block/dark_oak_leaves.png", "name": "Dark Oak Leaves", "path": "block/dark_oak_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dark_oak_leaves.png"}, {"id": "block/dark_oak_log.png", "name": "Dark Oak Log", "path": "block/dark_oak_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dark_oak_log.png"}, {"id": "block/dark_oak_log_top.png", "name": "Dark Oak Log Top", "path": "block/dark_oak_log_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dark_oak_log_top.png"}, {"id": "block/dark_oak_planks.png", "name": "Dark Oak Planks", "path": "block/dark_oak_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dark_oak_planks.png"}, {"id": "block/dark_oak_sapling.png", "name": "Dark Oak Sapling", "path": "block/dark_oak_sapling.png", "max": 64, "kind": "block"}, {"id": "block/dark_prismarine.png", "name": "Dark Prismarine", "path": "block/dark_prismarine.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dark_prismarine.png"}, {"id": "block/dead_bush.png", "name": "Dead Bush", "path": "block/dead_bush.png", "max": 64, "kind": "block"}, {"id": "block/deepslate.png", "name": "Deepslate", "path": "block/deepslate.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate.png"}, {"id": "block/deepslate_bricks.png", "name": "Deepslate Bricks", "path": "block/deepslate_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_bricks.png"}, {"id": "block/deepslate_coal_ore.png", "name": "Deepslate Coal Ore", "path": "block/deepslate_coal_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_coal_ore.png"}, {"id": "block/deepslate_copper_ore.png", "name": "Deepslate Copper Ore", "path": "block/deepslate_copper_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_copper_ore.png"}, {"id": "block/deepslate_diamond_ore.png", "name": "Deepslate Diamond Ore", "path": "block/deepslate_diamond_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_diamond_ore.png"}, {"id": "block/deepslate_emerald_ore.png", "name": "Deepslate Emerald Ore", "path": "block/deepslate_emerald_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_emerald_ore.png"}, {"id": "block/deepslate_gold_ore.png", "name": "Deepslate Gold Ore", "path": "block/deepslate_gold_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_gold_ore.png"}, {"id": "block/deepslate_iron_ore.png", "name": "Deepslate Iron Ore", "path": "block/deepslate_iron_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_iron_ore.png"}, {"id": "block/deepslate_lapis_ore.png", "name": "Deepslate Lapis Ore", "path": "block/deepslate_lapis_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_lapis_ore.png"}, {"id": "block/deepslate_redstone_ore.png", "name": "Deepslate Redstone Ore", "path": "block/deepslate_redstone_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_redstone_ore.png"}, {"id": "block/deepslate_tiles.png", "name": "Deepslate Tiles", "path": "block/deepslate_tiles.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_tiles.png"}, {"id": "block/deepslate_top.png", "name": "Deepslate Top", "path": "block/deepslate_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/deepslate_top.png"}, {"id": "block/destroy_stage_0.png", "name": "Destroy Stage 0", "path": "block/destroy_stage_0.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_0.png"}, {"id": "block/destroy_stage_1.png", "name": "Destroy Stage 1", "path": "block/destroy_stage_1.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_1.png"}, {"id": "block/destroy_stage_2.png", "name": "Destroy Stage 2", "path": "block/destroy_stage_2.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_2.png"}, {"id": "block/destroy_stage_3.png", "name": "Destroy Stage 3", "path": "block/destroy_stage_3.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_3.png"}, {"id": "block/destroy_stage_4.png", "name": "Destroy Stage 4", "path": "block/destroy_stage_4.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_4.png"}, {"id": "block/destroy_stage_5.png", "name": "Destroy Stage 5", "path": "block/destroy_stage_5.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_5.png"}, {"id": "block/destroy_stage_6.png", "name": "Destroy Stage 6", "path": "block/destroy_stage_6.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_6.png"}, {"id": "block/destroy_stage_7.png", "name": "Destroy Stage 7", "path": "block/destroy_stage_7.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_7.png"}, {"id": "block/destroy_stage_8.png", "name": "Destroy Stage 8", "path": "block/destroy_stage_8.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_8.png"}, {"id": "block/destroy_stage_9.png", "name": "Destroy Stage 9", "path": "block/destroy_stage_9.png", "max": 64, "kind": "block", "icon": "generated/block_icons/destroy_stage_9.png"}, {"id": "block/diamond_block.png", "name": "Diamond Block", "path": "block/diamond_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/diamond_block.png"}, {"id": "block/diamond_ore.png", "name": "Diamond Ore", "path": "block/diamond_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/diamond_ore.png"}, {"id": "block/diorite.png", "name": "Diorite", "path": "block/diorite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/diorite.png"}, {"id": "block/dirt.png", "name": "Dirt", "path": "block/dirt.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dirt.png"}, {"id": "block/dirt_path_side.png", "name": "Dirt Path Side", "path": "block/dirt_path_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dirt_path_side.png"}, {"id": "block/dripstone_block.png", "name": "Dripstone Block", "path": "block/dripstone_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/dripstone_block.png"}, {"id": "block/emerald_block.png", "name": "Emerald Block", "path": "block/emerald_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/emerald_block.png"}, {"id": "block/emerald_ore.png", "name": "Emerald Ore", "path": "block/emerald_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/emerald_ore.png"}, {"id": "block/enchanting_table_side.png", "name": "Enchanting Table Side", "path": "block/enchanting_table_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/enchanting_table_side.png"}, {"id": "block/end_portal_frame_top.png", "name": "End Portal Frame Top", "path": "block/end_portal_frame_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/end_portal_frame_top.png"}, {"id": "block/end_stone.png", "name": "End Stone", "path": "block/end_stone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/end_stone.png"}, {"id": "block/end_stone_bricks.png", "name": "End Stone Bricks", "path": "block/end_stone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/end_stone_bricks.png"}, {"id": "block/fern.png", "name": "Fern", "path": "block/fern.png", "max": 64, "kind": "block"}, {"id": "block/fire_0.png", "name": "Fire 0", "path": "block/fire_0.png", "max": 64, "kind": "block"}, {"id": "block/fire_1.png", "name": "Fire 1", "path": "block/fire_1.png", "max": 64, "kind": "block"}, {"id": "block/firefly_bush.png", "name": "Firefly Bush", "path": "block/firefly_bush.png", "max": 64, "kind": "block"}, {"id": "block/flowering_azalea_leaves.png", "name": "Flowering Azalea Leaves", "path": "block/flowering_azalea_leaves.png", "max": 64, "kind": "block"}, {"id": "block/furnace_front.png", "name": "Furnace Front", "path": "block/furnace_front.png", "max": 64, "kind": "block", "icon": "generated/block_icons/furnace_front.png"}, {"id": "block/furnace_front_on.png", "name": "Furnace Front On", "path": "block/furnace_front_on.png", "max": 64, "kind": "block", "icon": "generated/block_icons/furnace_front_on.png"}, {"id": "block/glass.png", "name": "Glass", "path": "block/glass.png", "max": 64, "kind": "block", "icon": "generated/block_icons/glass.png"}, {"id": "block/glass_pane_top.png", "name": "Glass Pane Top", "path": "block/glass_pane_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/glass_pane_top.png"}, {"id": "block/glowstone.png", "name": "Glowstone", "path": "block/glowstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/glowstone.png"}, {"id": "block/gold_block.png", "name": "Gold Block", "path": "block/gold_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/gold_block.png"}, {"id": "block/gold_ore.png", "name": "Gold Ore", "path": "block/gold_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/gold_ore.png"}, {"id": "block/granite.png", "name": "Granite", "path": "block/granite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/granite.png"}, {"id": "block/grass_block_side.png", "name": "Grass Block Side", "path": "block/grass_block_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/grass_block_side.png"}, {"id": "block/grass_block_snow.png", "name": "Grass Block Snow", "path": "block/grass_block_snow.png", "max": 64, "kind": "block", "icon": "generated/block_icons/grass_block_snow.png"}, {"id": "block/gravel.png", "name": "Gravel", "path": "block/gravel.png", "max": 64, "kind": "block", "icon": "generated/block_icons/gravel.png"}, {"id": "block/hay_block_side.png", "name": "Hay Block Side", "path": "block/hay_block_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/hay_block_side.png"}, {"id": "block/ice.png", "name": "Ice", "path": "block/ice.png", "max": 64, "kind": "block", "icon": "generated/block_icons/ice.png"}, {"id": "block/iron_bars.png", "name": "Iron Bars", "path": "block/iron_bars.png", "max": 64, "kind": "block"}, {"id": "block/iron_block.png", "name": "Iron Block", "path": "block/iron_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/iron_block.png"}, {"id": "block/iron_ore.png", "name": "Iron Ore", "path": "block/iron_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/iron_ore.png"}, {"id": "block/jack_o_lantern.png", "name": "Jack O Lantern", "path": "block/jack_o_lantern.png", "max": 64, "kind": "block"}, {"id": "block/jungle_door_bottom.png", "name": "Jungle Door Bottom", "path": "block/jungle_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/jungle_door_top.png", "name": "Jungle Door Top", "path": "block/jungle_door_top.png", "max": 64, "kind": "block"}, {"id": "block/jungle_leaves.png", "name": "Jungle Leaves", "path": "block/jungle_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/jungle_leaves.png"}, {"id": "block/jungle_log.png", "name": "Jungle Log", "path": "block/jungle_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/jungle_log.png"}, {"id": "block/jungle_planks.png", "name": "Jungle Planks", "path": "block/jungle_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/jungle_planks.png"}, {"id": "block/jungle_sapling.png", "name": "Jungle Sapling", "path": "block/jungle_sapling.png", "max": 64, "kind": "block"}, {"id": "block/kelp.png", "name": "Kelp", "path": "block/kelp.png", "max": 64, "kind": "block"}, {"id": "block/kelp_plant.png", "name": "Kelp Plant", "path": "block/kelp_plant.png", "max": 64, "kind": "block"}, {"id": "block/ladder.png", "name": "Ladder", "path": "block/ladder.png", "max": 64, "kind": "block"}, {"id": "block/lapis_block.png", "name": "Lapis Block", "path": "block/lapis_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/lapis_block.png"}, {"id": "block/lapis_ore.png", "name": "Lapis Ore", "path": "block/lapis_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/lapis_ore.png"}, {"id": "block/large_fern_top.png", "name": "Large Fern Top", "path": "block/large_fern_top.png", "max": 64, "kind": "block"}, {"id": "block/lava_flow.png", "name": "Lava Flow", "path": "block/lava_flow.png", "max": 64, "kind": "block"}, {"id": "block/lava_still.png", "name": "Lava Still", "path": "block/lava_still.png", "max": 64, "kind": "block"}, {"id": "block/lilac_top.png", "name": "Lilac Top", "path": "block/lilac_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/lilac_top.png"}, {"id": "block/lily_of_the_valley.png", "name": "Lily Of The Valley", "path": "block/lily_of_the_valley.png", "max": 64, "kind": "block", "icon": "generated/block_icons/lily_of_the_valley.png"}, {"id": "block/mangrove_log.png", "name": "Mangrove Log", "path": "block/mangrove_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mangrove_log.png"}, {"id": "block/mangrove_planks.png", "name": "Mangrove Planks", "path": "block/mangrove_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mangrove_planks.png"}, {"id": "block/mangrove_propagule.png", "name": "Mangrove Propagule", "path": "block/mangrove_propagule.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mangrove_propagule.png"}, {"id": "block/melon_side.png", "name": "Melon Side", "path": "block/melon_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/melon_side.png"}, {"id": "block/melon_stem.png", "name": "Melon Stem", "path": "block/melon_stem.png", "max": 64, "kind": "block", "icon": "generated/block_icons/melon_stem.png"}, {"id": "block/moss_block.png", "name": "Moss Block", "path": "block/moss_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/moss_block.png"}, {"id": "block/mossy_cobblestone.png", "name": "Mossy Cobblestone", "path": "block/mossy_cobblestone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mossy_cobblestone.png"}, {"id": "block/mossy_stone_bricks.png", "name": "Mossy Stone Bricks", "path": "block/mossy_stone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mossy_stone_bricks.png"}, {"id": "block/mud.png", "name": "Mud", "path": "block/mud.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mud.png"}, {"id": "block/mycelium_side.png", "name": "Mycelium Side", "path": "block/mycelium_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/mycelium_side.png"}, {"id": "block/nether_bricks.png", "name": "Nether Bricks", "path": "block/nether_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_bricks.png"}, {"id": "block/nether_gold_ore.png", "name": "Nether Gold Ore", "path": "block/nether_gold_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_gold_ore.png"}, {"id": "block/nether_quartz_ore.png", "name": "Nether Quartz Ore", "path": "block/nether_quartz_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_quartz_ore.png"}, {"id": "block/nether_wart_block.png", "name": "Nether Wart Block", "path": "block/nether_wart_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_wart_block.png"}, {"id": "block/nether_wart_stage0.png", "name": "Nether Wart Stage0", "path": "block/nether_wart_stage0.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_wart_stage0.png"}, {"id": "block/nether_wart_stage1.png", "name": "Nether Wart Stage1", "path": "block/nether_wart_stage1.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_wart_stage1.png"}, {"id": "block/nether_wart_stage2.png", "name": "Nether Wart Stage2", "path": "block/nether_wart_stage2.png", "max": 64, "kind": "block", "icon": "generated/block_icons/nether_wart_stage2.png"}, {"id": "block/netherrack.png", "name": "Netherrack", "path": "block/netherrack.png", "max": 64, "kind": "block", "icon": "generated/block_icons/netherrack.png"}, {"id": "block/oak_door_bottom.png", "name": "Oak Door Bottom", "path": "block/oak_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/oak_door_top.png", "name": "Oak Door Top", "path": "block/oak_door_top.png", "max": 64, "kind": "block"}, {"id": "block/oak_leaves.png", "name": "Oak Leaves", "path": "block/oak_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/oak_leaves.png"}, {"id": "block/oak_log.png", "name": "Oak Log", "path": "block/oak_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/oak_log.png"}, {"id": "block/oak_planks.png", "name": "Oak Planks", "path": "block/oak_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/oak_planks.png"}, {"id": "block/oak_sapling.png", "name": "Oak Sapling", "path": "block/oak_sapling.png", "max": 64, "kind": "block"}, {"id": "block/obsidian.png", "name": "Obsidian", "path": "block/obsidian.png", "max": 64, "kind": "block", "icon": "generated/block_icons/obsidian.png"}, {"id": "block/orange_tulip.png", "name": "Orange Tulip", "path": "block/orange_tulip.png", "max": 64, "kind": "block"}, {"id": "block/oxeye_daisy.png", "name": "Oxeye Daisy", "path": "block/oxeye_daisy.png", "max": 64, "kind": "block", "icon": "generated/block_icons/oxeye_daisy.png"}, {"id": "block/packed_ice.png", "name": "Packed Ice", "path": "block/packed_ice.png", "max": 64, "kind": "block", "icon": "generated/block_icons/packed_ice.png"}, {"id": "block/peony_top.png", "name": "Peony Top", "path": "block/peony_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/peony_top.png"}, {"id": "block/pink_tulip.png", "name": "Pink Tulip", "path": "block/pink_tulip.png", "max": 64, "kind": "block"}, {"id": "block/podzol_side.png", "name": "Podzol Side", "path": "block/podzol_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/podzol_side.png"}, {"id": "block/podzol_top.png", "name": "Podzol Top", "path": "block/podzol_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/podzol_top.png"}, {"id": "block/pointed_dripstone_down_tip.png", "name": "Pointed Dripstone Down Tip", "path": "block/pointed_dripstone_down_tip.png", "max": 64, "kind": "block", "icon": "generated/block_icons/pointed_dripstone_down_tip.png"}, {"id": "block/pointed_dripstone_up_tip.png", "name": "Pointed Dripstone Up Tip", "path": "block/pointed_dripstone_up_tip.png", "max": 64, "kind": "block", "icon": "generated/block_icons/pointed_dripstone_up_tip.png"}, {"id": "block/polished_andesite.png", "name": "Polished Andesite", "path": "block/polished_andesite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_andesite.png"}, {"id": "block/polished_basalt_side.png", "name": "Polished Basalt Side", "path": "block/polished_basalt_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_basalt_side.png"}, {"id": "block/polished_blackstone.png", "name": "Polished Blackstone", "path": "block/polished_blackstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_blackstone.png"}, {"id": "block/polished_blackstone_bricks.png", "name": "Polished Blackstone Bricks", "path": "block/polished_blackstone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_blackstone_bricks.png"}, {"id": "block/polished_deepslate.png", "name": "Polished Deepslate", "path": "block/polished_deepslate.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_deepslate.png"}, {"id": "block/polished_diorite.png", "name": "Polished Diorite", "path": "block/polished_diorite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_diorite.png"}, {"id": "block/polished_granite.png", "name": "Polished Granite", "path": "block/polished_granite.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_granite.png"}, {"id": "block/polished_tuff.png", "name": "Polished Tuff", "path": "block/polished_tuff.png", "max": 64, "kind": "block", "icon": "generated/block_icons/polished_tuff.png"}, {"id": "block/poppy.png", "name": "Poppy", "path": "block/poppy.png", "max": 64, "kind": "block"}, {"id": "block/potatoes_stage0.png", "name": "Potatoes Stage0", "path": "block/potatoes_stage0.png", "max": 64, "kind": "block"}, {"id": "block/potatoes_stage1.png", "name": "Potatoes Stage1", "path": "block/potatoes_stage1.png", "max": 64, "kind": "block"}, {"id": "block/potatoes_stage2.png", "name": "Potatoes Stage2", "path": "block/potatoes_stage2.png", "max": 64, "kind": "block"}, {"id": "block/potatoes_stage3.png", "name": "Potatoes Stage3", "path": "block/potatoes_stage3.png", "max": 64, "kind": "block"}, {"id": "block/prismarine_bricks.png", "name": "Prismarine Bricks", "path": "block/prismarine_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/prismarine_bricks.png"}, {"id": "block/pumpkin_side.png", "name": "Pumpkin Side", "path": "block/pumpkin_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/pumpkin_side.png"}, {"id": "block/pumpkin_stem.png", "name": "Pumpkin Stem", "path": "block/pumpkin_stem.png", "max": 64, "kind": "block", "icon": "generated/block_icons/pumpkin_stem.png"}, {"id": "block/purpur_block.png", "name": "Purpur Block", "path": "block/purpur_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/purpur_block.png"}, {"id": "block/purpur_pillar.png", "name": "Purpur Pillar", "path": "block/purpur_pillar.png", "max": 64, "kind": "block", "icon": "generated/block_icons/purpur_pillar.png"}, {"id": "block/quartz_block_side.png", "name": "Quartz Block Side", "path": "block/quartz_block_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/quartz_block_side.png"}, {"id": "block/quartz_bricks.png", "name": "Quartz Bricks", "path": "block/quartz_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/quartz_bricks.png"}, {"id": "block/quartz_pillar.png", "name": "Quartz Pillar", "path": "block/quartz_pillar.png", "max": 64, "kind": "block", "icon": "generated/block_icons/quartz_pillar.png"}, {"id": "block/raw_copper_block.png", "name": "Raw Copper Block", "path": "block/raw_copper_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/raw_copper_block.png"}, {"id": "block/raw_gold_block.png", "name": "Raw Gold Block", "path": "block/raw_gold_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/raw_gold_block.png"}, {"id": "block/raw_iron_block.png", "name": "Raw Iron Block", "path": "block/raw_iron_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/raw_iron_block.png"}, {"id": "block/red_mushroom.png", "name": "Red Mushroom", "path": "block/red_mushroom.png", "max": 64, "kind": "block"}, {"id": "block/red_mushroom_block.png", "name": "Red Mushroom Block", "path": "block/red_mushroom_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/red_mushroom_block.png"}, {"id": "block/red_nether_bricks.png", "name": "Red Nether Bricks", "path": "block/red_nether_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/red_nether_bricks.png"}, {"id": "block/red_sand.png", "name": "Red Sand", "path": "block/red_sand.png", "max": 64, "kind": "block", "icon": "generated/block_icons/red_sand.png"}, {"id": "block/red_sandstone.png", "name": "Red Sandstone", "path": "block/red_sandstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/red_sandstone.png"}, {"id": "block/red_tulip.png", "name": "Red Tulip", "path": "block/red_tulip.png", "max": 64, "kind": "block"}, {"id": "block/redstone_ore.png", "name": "Redstone Ore", "path": "block/redstone_ore.png", "max": 64, "kind": "block", "icon": "generated/block_icons/redstone_ore.png"}, {"id": "block/reinforced_deepslate_side.png", "name": "Reinforced Deepslate Side", "path": "block/reinforced_deepslate_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/reinforced_deepslate_side.png"}, {"id": "block/resin_block.png", "name": "Resin Block", "path": "block/resin_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/resin_block.png"}, {"id": "block/resin_bricks.png", "name": "Resin Bricks", "path": "block/resin_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/resin_bricks.png"}, {"id": "block/rose_bush_top.png", "name": "Rose Bush Top", "path": "block/rose_bush_top.png", "max": 64, "kind": "block"}, {"id": "block/sand.png", "name": "Sand", "path": "block/sand.png", "max": 64, "kind": "block", "icon": "generated/block_icons/sand.png"}, {"id": "block/sandstone.png", "name": "Sandstone", "path": "block/sandstone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/sandstone.png"}, {"id": "block/sculk_catalyst_side.png", "name": "Sculk Catalyst Side", "path": "block/sculk_catalyst_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/sculk_catalyst_side.png"}, {"id": "block/sculk_shrieker_side.png", "name": "Sculk Shrieker Side", "path": "block/sculk_shrieker_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/sculk_shrieker_side.png"}, {"id": "block/short_dry_grass.png", "name": "Short Dry Grass", "path": "block/short_dry_grass.png", "max": 64, "kind": "block"}, {"id": "block/short_grass.png", "name": "Short Grass", "path": "block/short_grass.png", "max": 64, "kind": "block"}, {"id": "block/shroomlight.png", "name": "Shroomlight", "path": "block/shroomlight.png", "max": 64, "kind": "block", "icon": "generated/block_icons/shroomlight.png"}, {"id": "block/slime_block.png", "name": "Slime Block", "path": "block/slime_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/slime_block.png"}, {"id": "block/small_amethyst_bud.png", "name": "Small Amethyst Bud", "path": "block/small_amethyst_bud.png", "max": 64, "kind": "block", "icon": "generated/block_icons/small_amethyst_bud.png"}, {"id": "block/smoker_front.png", "name": "Smoker Front", "path": "block/smoker_front.png", "max": 64, "kind": "block", "icon": "generated/block_icons/smoker_front.png"}, {"id": "block/smooth_basalt.png", "name": "Smooth Basalt", "path": "block/smooth_basalt.png", "max": 64, "kind": "block", "icon": "generated/block_icons/smooth_basalt.png"}, {"id": "block/smooth_stone.png", "name": "Smooth Stone", "path": "block/smooth_stone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/smooth_stone.png"}, {"id": "block/snow.png", "name": "Snow", "path": "block/snow.png", "max": 64, "kind": "block", "icon": "generated/block_icons/snow.png"}, {"id": "block/soul_sand.png", "name": "Soul Sand", "path": "block/soul_sand.png", "max": 64, "kind": "block", "icon": "generated/block_icons/soul_sand.png"}, {"id": "block/soul_soil.png", "name": "Soul Soil", "path": "block/soul_soil.png", "max": 64, "kind": "block", "icon": "generated/block_icons/soul_soil.png"}, {"id": "block/soul_torch.png", "name": "Soul Torch", "path": "block/soul_torch.png", "max": 64, "kind": "block"}, {"id": "block/spawner.png", "name": "Spawner", "path": "block/spawner.png", "max": 64, "kind": "block", "icon": "generated/block_icons/spawner.png"}, {"id": "block/sponge.png", "name": "Sponge", "path": "block/sponge.png", "max": 64, "kind": "block", "icon": "generated/block_icons/sponge.png"}, {"id": "block/spruce_door_bottom.png", "name": "Spruce Door Bottom", "path": "block/spruce_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/spruce_door_top.png", "name": "Spruce Door Top", "path": "block/spruce_door_top.png", "max": 64, "kind": "block"}, {"id": "block/spruce_leaves.png", "name": "Spruce Leaves", "path": "block/spruce_leaves.png", "max": 64, "kind": "block", "icon": "generated/block_icons/spruce_leaves.png"}, {"id": "block/spruce_log.png", "name": "Spruce Log", "path": "block/spruce_log.png", "max": 64, "kind": "block", "icon": "generated/block_icons/spruce_log.png"}, {"id": "block/spruce_log_top.png", "name": "Spruce Log Top", "path": "block/spruce_log_top.png", "max": 64, "kind": "block", "icon": "generated/block_icons/spruce_log_top.png"}, {"id": "block/spruce_planks.png", "name": "Spruce Planks", "path": "block/spruce_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/spruce_planks.png"}, {"id": "block/spruce_sapling.png", "name": "Spruce Sapling", "path": "block/spruce_sapling.png", "max": 64, "kind": "block"}, {"id": "block/spruce_trapdoor.png", "name": "Spruce Trapdoor", "path": "block/spruce_trapdoor.png", "max": 64, "kind": "block"}, {"id": "block/stone.png", "name": "Stone", "path": "block/stone.png", "max": 64, "kind": "block", "icon": "generated/block_icons/stone.png"}, {"id": "block/stone_bricks.png", "name": "Stone Bricks", "path": "block/stone_bricks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/stone_bricks.png"}, {"id": "block/sugar_cane.png", "name": "Sugar Cane", "path": "block/sugar_cane.png", "max": 64, "kind": "block"}, {"id": "block/sweet_berry_bush_stage0.png", "name": "Sweet Berry Bush Stage0", "path": "block/sweet_berry_bush_stage0.png", "max": 64, "kind": "block"}, {"id": "block/sweet_berry_bush_stage1.png", "name": "Sweet Berry Bush Stage1", "path": "block/sweet_berry_bush_stage1.png", "max": 64, "kind": "block"}, {"id": "block/sweet_berry_bush_stage2.png", "name": "Sweet Berry Bush Stage2", "path": "block/sweet_berry_bush_stage2.png", "max": 64, "kind": "block"}, {"id": "block/sweet_berry_bush_stage3.png", "name": "Sweet Berry Bush Stage3", "path": "block/sweet_berry_bush_stage3.png", "max": 64, "kind": "block"}, {"id": "block/tall_grass_bottom.png", "name": "Tall Grass Bottom", "path": "block/tall_grass_bottom.png", "max": 64, "kind": "block"}, {"id": "block/tall_grass_top.png", "name": "Tall Grass Top", "path": "block/tall_grass_top.png", "max": 64, "kind": "block"}, {"id": "block/terracotta.png", "name": "Terracotta", "path": "block/terracotta.png", "max": 64, "kind": "block", "icon": "generated/block_icons/terracotta.png"}, {"id": "block/tnt_side.png", "name": "Tnt Side", "path": "block/tnt_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/tnt_side.png"}, {"id": "block/torch.png", "name": "Torch", "path": "block/torch.png", "max": 64, "kind": "block"}, {"id": "block/vine.png", "name": "Vine", "path": "block/vine.png", "max": 64, "kind": "block"}, {"id": "block/warped_door_bottom.png", "name": "Warped Door Bottom", "path": "block/warped_door_bottom.png", "max": 64, "kind": "block"}, {"id": "block/warped_door_top.png", "name": "Warped Door Top", "path": "block/warped_door_top.png", "max": 64, "kind": "block"}, {"id": "block/warped_fungus.png", "name": "Warped Fungus", "path": "block/warped_fungus.png", "max": 64, "kind": "block", "icon": "generated/block_icons/warped_fungus.png"}, {"id": "block/warped_nylium.png", "name": "Warped Nylium", "path": "block/warped_nylium.png", "max": 64, "kind": "block", "icon": "generated/block_icons/warped_nylium.png"}, {"id": "block/warped_nylium_side.png", "name": "Warped Nylium Side", "path": "block/warped_nylium_side.png", "max": 64, "kind": "block", "icon": "generated/block_icons/warped_nylium_side.png"}, {"id": "block/warped_planks.png", "name": "Warped Planks", "path": "block/warped_planks.png", "max": 64, "kind": "block", "icon": "generated/block_icons/warped_planks.png"}, {"id": "block/warped_roots.png", "name": "Warped Roots", "path": "block/warped_roots.png", "max": 64, "kind": "block"}, {"id": "block/warped_roots_pot.png", "name": "Warped Roots Pot", "path": "block/warped_roots_pot.png", "max": 64, "kind": "block"}, {"id": "block/warped_stem_top.png", "name": "Warped Stem Top", "path": "block/warped_stem_top.png", "max": 64, "kind": "block"}, {"id": "block/warped_wart_block.png", "name": "Warped Wart Block", "path": "block/warped_wart_block.png", "max": 64, "kind": "block", "icon": "generated/block_icons/warped_wart_block.png"}, {"id": "block/water_flow.png", "name": "Water Flow", "path": "block/water_flow.png", "max": 64, "kind": "block"}, {"id": "block/water_overlay.png", "name": "Water Overlay", "path": "block/water_overlay.png", "max": 64, "kind": "block"}, {"id": "block/water_still.png", "name": "Water Still", "path": "block/water_still.png", "max": 64, "kind": "block"}, {"id": "block/weeping_vines.png", "name": "Weeping Vines", "path": "block/weeping_vines.png", "max": 64, "kind": "block"}, {"id": "block/weeping_vines_plant.png", "name": "Weeping Vines Plant", "path": "block/weeping_vines_plant.png", "max": 64, "kind": "block"}, {"id": "block/wet_sponge.png", "name": "Wet Sponge", "path": "block/wet_sponge.png", "max": 64, "kind": "block", "icon": "generated/block_icons/wet_sponge.png"}, {"id": "block/wheat_stage0.png", "name": "Wheat Stage0", "path": "block/wheat_stage0.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage1.png", "name": "Wheat Stage1", "path": "block/wheat_stage1.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage2.png", "name": "Wheat Stage2", "path": "block/wheat_stage2.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage3.png", "name": "Wheat Stage3", "path": "block/wheat_stage3.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage4.png", "name": "Wheat Stage4", "path": "block/wheat_stage4.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage5.png", "name": "Wheat Stage5", "path": "block/wheat_stage5.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage6.png", "name": "Wheat Stage6", "path": "block/wheat_stage6.png", "max": 64, "kind": "block"}, {"id": "block/wheat_stage7.png", "name": "Wheat Stage7", "path": "block/wheat_stage7.png", "max": 64, "kind": "block"}, {"id": "block/white_tulip.png", "name": "White Tulip", "path": "block/white_tulip.png", "max": 64, "kind": "block"}, {"id": "block/white_wool.png", "name": "White Wool", "path": "block/white_wool.png", "max": 64, "kind": "block", "icon": "generated/block_icons/white_wool.png"}];
+const STARTERS = [{"slot": "armor0", "id": "item/diamond_helmet.png", "count": 1}, {"slot": "armor1", "id": "item/diamond_chestplate.png", "count": 1}, {"slot": "armor2", "id": "item/diamond_leggings.png", "count": 1}, {"slot": "armor3", "id": "item/diamond_boots.png", "count": 1}, {"slot": "offhand", "id": "block/torch.png", "count": 32}, {"slot": "hot0", "id": "item/diamond_sword.png", "count": 1}, {"slot": "hot1", "id": "item/diamond_pickaxe.png", "count": 1}, {"slot": "hot2", "id": "item/diamond_axe.png", "count": 1}, {"slot": "hot3", "id": "block/torch.png", "count": 48}, {"slot": "hot4", "id": "item/bread.png", "count": 16}, {"slot": "hot5", "id": "item/water_bucket.png", "count": 1}, {"slot": "hot6", "id": "item/lava_bucket.png", "count": 1}, {"slot": "hot7", "id": "item/bow.png", "count": 1}, {"slot": "hot8", "id": "item/arrow.png", "count": 64}, {"slot": "inv0", "id": "block/oak_log.png", "count": 24}, {"slot": "inv1", "id": "block/oak_planks.png", "count": 32}, {"slot": "inv2", "id": "block/cobblestone.png", "count": 64}, {"slot": "inv3", "id": "item/iron_ingot.png", "count": 24}, {"slot": "inv4", "id": "item/gold_ingot.png", "count": 12}, {"slot": "inv5", "id": "item/diamond.png", "count": 8}, {"slot": "inv6", "id": "item/emerald.png", "count": 18}, {"slot": "inv8", "id": "item/coal.png", "count": 30}, {"slot": "inv9", "id": "item/stick.png", "count": 18}, {"slot": "inv10", "id": "item/apple.png", "count": 6}, {"slot": "inv11", "id": "item/cooked_beef.png", "count": 12}, {"slot": "inv12", "id": "block/dirt.png", "count": 64}, {"slot": "inv13", "id": "block/crafting_table_front.png", "count": 2}, {"slot": "inv14", "id": "block/furnace_front.png", "count": 1}];
+const ASSET = 'assets/';
+const SAVE_KEY = 'mc_gui_inventory_v2';
+const ITEM_BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+const UI_W = 176, UI_H = 166, TEX_W = 256, TEX_H = 256;
+let scale = 4;
+let hoveredSlot = null;
+let selectedHotbar = 0;
+let cursor = null;
+let slots = {};
+
+const slotDefs = [];
+function addSlot(id, x, y, type='normal') { slotDefs.push({id,x,y,type}); }
+addSlot('armor0', 7, 7, 'helmet');
+addSlot('armor1', 7, 25, 'chestplate');
+addSlot('armor2', 7, 43, 'leggings');
+addSlot('armor3', 7, 61, 'boots');
+addSlot('offhand', 76, 61, 'offhand');
+addSlot('craft0', 97, 17, 'craft');
+addSlot('craft1', 115, 17, 'craft');
+addSlot('craft2', 97, 35, 'craft');
+addSlot('craft3', 115, 35, 'craft');
+addSlot('output', 153, 27, 'output');
+for (let r=0;r<3;r++) for (let c=0;c<9;c++) addSlot(`inv${r*9+c}`, 7 + c*18, 83 + r*18, 'inventory');
+for (let c=0;c<9;c++) addSlot(`hot${c}`, 7 + c*18, 141, 'hotbar');
+const slotDefById = Object.fromEntries(slotDefs.map(s => [s.id, s]));
+const slotIds = slotDefs.map(s => s.id);
+const inventoryIds = slotDefs.filter(s => ['inventory','hotbar'].includes(s.type)).map(s => s.id);
+const hotbarIds = slotDefs.filter(s => s.type === 'hotbar').map(s => s.id);
+const mainInvIds = slotDefs.filter(s => s.type === 'inventory').map(s => s.id);
+const armorIds = ['armor0','armor1','armor2','armor3'];
+const craftIds = ['craft0','craft1','craft2','craft3'];
+const placeholders = {
+  armor0: 'gui/sprites/container/slot/helmet.png',
+  armor1: 'gui/sprites/container/slot/chestplate.png',
+  armor2: 'gui/sprites/container/slot/leggings.png',
+  armor3: 'gui/sprites/container/slot/boots.png',
+  offhand: 'gui/sprites/container/slot/shield.png'
+};
+
+const panel = document.getElementById('inventoryPanel');
+const creativeGrid = document.getElementById('creativeGrid');
+const search = document.getElementById('search');
+const tooltip = document.getElementById('tooltip');
+const cursorEl = document.getElementById('cursorStack');
+const statusEl = document.getElementById('status');
+const creativeCount = document.getElementById('creativeCount');
+
+function cloneStack(stack) { return stack ? {id: stack.id, count: stack.count} : null; }
+function info(id) { return ITEM_BY_ID[id] || {id, name: id.split('/').pop().replace('.png',''), max:64, path:id}; }
+function iconPath(item) { return item.icon || item.path; }
+function stackMax(stackOrId) { return info(typeof stackOrId === 'string' ? stackOrId : stackOrId.id).max || 64; }
+function setStatus(msg) { statusEl.textContent = msg || ''; if (msg) setTimeout(() => { if (statusEl.textContent === msg) statusEl.textContent = ''; }, 2200); }
+function cleanStack(st) { return st && st.count > 0 ? st : null; }
+
+function initSlots() {
+  slots = Object.fromEntries(slotIds.map(id => [id, null]));
+  for (const s of STARTERS) { if (slots.hasOwnProperty(s.slot) && ITEM_BY_ID[s.id]) slots[s.slot] = {id:s.id, count:s.count}; }
+}
+
+function computeScale() {
+  const maxW = Math.min(window.innerWidth - 36, 704);
+  if (maxW < 360) return 2;
+  if (maxW < 540) return 3;
+  return 4;
+}
+function layout() {
+  scale = computeScale();
+  document.documentElement.style.setProperty('--slot', `${18*scale}px`);
+  document.documentElement.style.setProperty('--item', `${16*scale}px`);
+  panel.style.width = `${UI_W*scale}px`;
+  panel.style.height = `${UI_H*scale}px`;
+  panel.style.backgroundSize = `${TEX_W*scale}px ${TEX_H*scale}px`;
+  for (const def of slotDefs) {
+    const el = document.querySelector(`[data-slot="${def.id}"]`);
+    if (!el) continue;
+    el.style.left = `${def.x*scale}px`;
+    el.style.top = `${def.y*scale}px`;
+    el.style.width = `${18*scale}px`;
+    el.style.height = `${18*scale}px`;
+  }
+  render();
+}
+
+function createSlotElements() {
+  for (const def of slotDefs) {
+    const el = document.createElement('div');
+    el.className = 'slot' + (def.type === 'output' ? ' output' : '');
+    el.dataset.slot = def.id;
+    el.title = def.id;
+    el.addEventListener('mouseenter', () => { hoveredSlot = def.id; updateTooltipFromSlot(def.id); });
+    el.addEventListener('mouseleave', () => { if (hoveredSlot === def.id) hoveredSlot = null; tooltip.style.display='none'; });
+    el.addEventListener('mousemove', (e) => moveTooltip(e));
+    el.addEventListener('click', (e) => onSlotClick(def.id, e));
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); onSlotRightClick(def.id, e); });
+    panel.appendChild(el);
+  }
+}
+
+function getStackForRender(slotId) {
+  if (slotId === 'output') return getCraftResult();
+  return slots[slotId];
+}
+function renderSlot(slotId) {
+  const el = document.querySelector(`[data-slot="${slotId}"]`);
+  if (!el) return;
+  const stack = getStackForRender(slotId);
+  el.innerHTML = '';
+  el.classList.toggle('selected-hotbar', slotId === `hot${selectedHotbar}`);
+  if (stack) {
+    const item = info(stack.id);
+    const img = document.createElement('img');
+    img.className = 'item-img';
+    img.src = ASSET + iconPath(item);
+    img.alt = item.name;
+    el.appendChild(img);
+    if (stack.count > 1) {
+      const c = document.createElement('div');
+      c.className = 'count';
+      c.textContent = stack.count;
+      el.appendChild(c);
+    }
+  } else if (placeholders[slotId]) {
+    const img = document.createElement('img');
+    img.className = 'item-img placeholder';
+    img.src = ASSET + placeholders[slotId];
+    img.alt = '';
+    el.appendChild(img);
+  }
+}
+function render() {
+  slotIds.forEach(renderSlot);
+  renderCursor();
+  if (hoveredSlot) updateTooltipFromSlot(hoveredSlot);
+}
+function renderCursor() {
+  cursorEl.innerHTML = '';
+  if (!cursor) { cursorEl.style.display = 'none'; return; }
+  const item = info(cursor.id);
+  const img = document.createElement('img');
+  img.className = 'item-img';
+  img.src = ASSET + iconPath(item);
+  img.alt = item.name;
+  cursorEl.appendChild(img);
+  if (cursor.count > 1) {
+    const c = document.createElement('div');
+    c.className = 'count';
+    c.textContent = cursor.count;
+    cursorEl.appendChild(c);
+  }
+  cursorEl.style.display = 'block';
+}
+
+function canPlace(slotId, stack) {
+  if (!stack) return true;
+  const id = stack.id;
+  const type = slotDefById[slotId]?.type;
+  if (type === 'output') return false;
+  if (type === 'helmet') return /helmet\.png$/.test(id);
+  if (type === 'chestplate') return /chestplate\.png$/.test(id);
+  if (type === 'leggings') return /leggings\.png$/.test(id);
+  if (type === 'boots') return /boots\.png$/.test(id);
+  return true;
+}
+function isSame(a,b) { return a && b && a.id === b.id; }
+function addToSlot(slotId, stack) {
+  if (!stack || !canPlace(slotId, stack)) return stack;
+  let target = slots[slotId];
+  if (!target) {
+    const move = Math.min(stack.count, stackMax(stack));
+    slots[slotId] = {id: stack.id, count: move};
+    stack.count -= move;
+    return cleanStack(stack);
+  }
+  if (target.id !== stack.id) return stack;
+  const max = stackMax(target);
+  const move = Math.min(stack.count, max - target.count);
+  target.count += move;
+  stack.count -= move;
+  return cleanStack(stack);
+}
+
+function onSlotClick(slotId, e) {
+  const def = slotDefById[slotId];
+  if (e.shiftKey) { shiftMove(slotId); return; }
+  if (def.type === 'output') { takeCraftResult(false); return; }
+
+  let slotStack = slots[slotId];
+  if (!cursor && slotStack) {
+    cursor = slotStack; slots[slotId] = null;
+  } else if (cursor && !slotStack) {
+    if (canPlace(slotId, cursor)) { slots[slotId] = cursor; cursor = null; } else flashInvalid(slotId);
+  } else if (cursor && slotStack) {
+    if (isSame(cursor, slotStack) && slotStack.count < stackMax(slotStack)) {
+      const move = Math.min(cursor.count, stackMax(slotStack) - slotStack.count);
+      slotStack.count += move;
+      cursor.count -= move;
+      cursor = cleanStack(cursor);
+    } else if (canPlace(slotId, cursor)) {
+      slots[slotId] = cursor;
+      cursor = slotStack;
+    } else flashInvalid(slotId);
+  }
+  save(false); render();
+}
+function onSlotRightClick(slotId, e) {
+  const def = slotDefById[slotId];
+  if (def.type === 'output') { takeCraftResult(false); return; }
+  let slotStack = slots[slotId];
+  if (!cursor && slotStack) {
+    const take = Math.ceil(slotStack.count / 2);
+    cursor = {id: slotStack.id, count: take};
+    slotStack.count -= take;
+    slots[slotId] = cleanStack(slotStack);
+  } else if (cursor) {
+    if (!canPlace(slotId, cursor)) { flashInvalid(slotId); return; }
+    if (!slotStack) {
+      slots[slotId] = {id: cursor.id, count: 1};
+      cursor.count -= 1;
+      cursor = cleanStack(cursor);
+    } else if (slotStack.id === cursor.id && slotStack.count < stackMax(slotStack)) {
+      slotStack.count += 1;
+      cursor.count -= 1;
+      cursor = cleanStack(cursor);
+    }
+  }
+  save(false); render();
+}
+function flashInvalid(slotId) {
+  const el = document.querySelector(`[data-slot="${slotId}"]`);
+  if (!el) return;
+  el.classList.add('invalid');
+  setTimeout(()=>el.classList.remove('invalid'), 180);
+}
+
+function shiftMove(slotId) {
+  const def = slotDefById[slotId];
+  if (def.type === 'output') { takeCraftResult(true); return; }
+  let st = slots[slotId];
+  if (!st) return;
+  let targets;
+  if (def.type === 'hotbar') targets = mainInvIds;
+  else if (def.type === 'inventory') targets = hotbarIds.concat(mainInvIds.filter(id => id !== slotId));
+  else targets = inventoryIds;
+  let remaining = cloneStack(st);
+  slots[slotId] = null;
+  remaining = moveIntoTargets(remaining, targets);
+  if (remaining) slots[slotId] = remaining;
+  save(false); render();
+}
+function moveIntoTargets(stack, targets) {
+  if (!stack) return null;
+  // stack into matching slots first
+  for (const id of targets) { if (slots[id]?.id === stack.id) stack = addToSlot(id, stack); if (!stack) return null; }
+  for (const id of targets) { if (!slots[id] && canPlace(id, stack)) stack = addToSlot(id, stack); if (!stack) return null; }
+  return stack;
+}
+
+function getCraftResult() {
+  const stacks = craftIds.map(id => slots[id]);
+  const filled = stacks.map(Boolean);
+  const ids = stacks.map(s => s?.id || null);
+  // Any single log -> 4 matching planks when available.
+  const singleIndex = filled.filter(Boolean).length === 1 ? filled.findIndex(Boolean) : -1;
+  if (singleIndex >= 0) {
+    const id = ids[singleIndex];
+    if (/block\/.+_log\.png$/.test(id)) {
+      const plank = id.replace(/_log\.png$/, '_planks.png');
+      if (ITEM_BY_ID[plank]) return {id: plank, count: 4};
+    }
+    if (id === 'block/bamboo_block.png' && ITEM_BY_ID['block/bamboo_planks.png']) return {id:'block/bamboo_planks.png', count:2};
+  }
+  // 2 vertical planks -> 4 sticks.
+  const verticalPlanks = (a,b) => stacks[a] && stacks[b] && !stacks[1-a] && !stacks[3-b+2] && /_planks\.png$/.test(stacks[a].id) && stacks[a].id === stacks[b].id;
+  if (stacks[0] && stacks[2] && !stacks[1] && !stacks[3] && /_planks\.png$/.test(stacks[0].id) && stacks[0].id === stacks[2].id && ITEM_BY_ID['item/stick.png']) return {id:'item/stick.png', count:4};
+  if (stacks[1] && stacks[3] && !stacks[0] && !stacks[2] && /_planks\.png$/.test(stacks[1].id) && stacks[1].id === stacks[3].id && ITEM_BY_ID['item/stick.png']) return {id:'item/stick.png', count:4};
+  // 4 planks -> crafting table icon.
+  if (filled.every(Boolean) && stacks.every(s => /_planks\.png$/.test(s.id)) && ITEM_BY_ID['block/crafting_table_front.png']) return {id:'block/crafting_table_front.png', count:1};
+  // Coal/charcoal over stick -> torches.
+  const coalIds = ['item/coal.png','item/charcoal.png'];
+  if (stacks[0] && stacks[2] && !stacks[1] && !stacks[3] && coalIds.includes(stacks[0].id) && stacks[2].id === 'item/stick.png' && ITEM_BY_ID['block/torch.png']) return {id:'block/torch.png', count:4};
+  if (stacks[1] && stacks[3] && !stacks[0] && !stacks[2] && coalIds.includes(stacks[1].id) && stacks[3].id === 'item/stick.png' && ITEM_BY_ID['block/torch.png']) return {id:'block/torch.png', count:4};
+  return null;
+}
+function canTakeCraft(result) {
+  if (!result) return false;
+  if (!cursor) return true;
+  return cursor.id === result.id && cursor.count + result.count <= stackMax(result);
+}
+function consumeCraftInputs() {
+  for (const id of craftIds) {
+    if (slots[id]) { slots[id].count -= 1; slots[id] = cleanStack(slots[id]); }
+  }
+}
+function takeCraftResult(toInventory) {
+  let result = getCraftResult();
+  if (!result) return;
+  if (toInventory) {
+    let safety = 0;
+    while (result && safety++ < 64) {
+      const before = JSON.stringify(slots);
+      let rem = moveIntoTargets(cloneStack(result), inventoryIds);
+      if (rem) break;
+      consumeCraftInputs();
+      result = getCraftResult();
+      if (before === JSON.stringify(slots)) break;
+    }
+  } else if (canTakeCraft(result)) {
+    if (!cursor) cursor = cloneStack(result);
+    else cursor.count += result.count;
+    consumeCraftInputs();
+  } else setStatus('Cursor stack is full.');
+  save(false); render();
+}
+
+function save(show=true) {
+  localStorage.setItem(SAVE_KEY, JSON.stringify({slots, selectedHotbar}));
+  if (show) setStatus('Inventory saved.');
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    initSlots();
+    for (const id of slotIds) {
+      const st = data.slots?.[id];
+      if (st && ITEM_BY_ID[st.id]) slots[id] = {id: st.id, count: Math.max(1, Math.min(st.count, stackMax(st.id)))};
+    }
+    selectedHotbar = data.selectedHotbar ?? 0;
+    return true;
+  } catch { return false; }
+}
+
+function renderCreative() {
+  const q = search.value.trim().toLowerCase();
+  const filtered = ITEMS.filter(i => !q || i.name.toLowerCase().includes(q) || i.id.toLowerCase().includes(q));
+  const shown = filtered.slice(0, 220);
+  creativeGrid.innerHTML = '';
+  creativeCount.textContent = `Showing ${shown.length} of ${filtered.length} matching textures`;
+  for (const item of shown) {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'creative-item';
+    cell.title = `${item.name} (${item.max} max)`;
+    cell.innerHTML = `<img src="${ASSET + iconPath(item)}" alt="${item.name}"><span class="tiny">${item.max}</span>`;
+    cell.addEventListener('click', (e) => {
+      const count = e.shiftKey ? 1 : item.max;
+      if (!cursor) cursor = {id:item.id, count};
+      else if (cursor.id === item.id) cursor.count = Math.min(stackMax(cursor), cursor.count + count);
+      else cursor = {id:item.id, count};
+      setStatus(`Picked up ${item.name}`);
+      render();
+    });
+    creativeGrid.appendChild(cell);
+  }
+}
+
+function updateTooltipFromSlot(slotId) {
+  const st = getStackForRender(slotId);
+  if (!st) { tooltip.style.display='none'; return; }
+  const item = info(st.id);
+  const type = slotDefById[slotId]?.type === 'output' ? 'Crafting result' : item.kind || 'item';
+  tooltip.innerHTML = `${item.name}<br><span style="color:#aaa;font-size:12px">${type} · ${st.count}/${stackMax(st)} · ${item.id}</span>`;
+  tooltip.style.display = 'block';
+}
+function moveTooltip(e) {
+  tooltip.style.left = `${e.clientX + 16}px`;
+  tooltip.style.top = `${e.clientY + 16}px`;
+}
+document.addEventListener('mousemove', e => {
+  cursorEl.style.left = `${e.clientX}px`;
+  cursorEl.style.top = `${e.clientY}px`;
+  moveTooltip(e);
+});
+document.addEventListener('keydown', e => {
+  if (/^[1-9]$/.test(e.key)) {
+    const n = Number(e.key)-1;
+    if (hoveredSlot && !['output'].includes(slotDefById[hoveredSlot]?.type)) {
+      const hot = `hot${n}`;
+      if (hoveredSlot !== hot) {
+        const a = slots[hoveredSlot], b = slots[hot];
+        if ((!b || canPlace(hoveredSlot, b)) && (!a || canPlace(hot, a))) {
+          slots[hoveredSlot] = b; slots[hot] = a; save(false); render();
+        } else flashInvalid(hoveredSlot);
+      }
+    } else { selectedHotbar = n; save(false); render(); }
+  }
+  if (e.key.toLowerCase() === 'q' && cursor) { cursor = null; render(); setStatus('Dropped cursor stack.'); }
+  if (e.key === 'Escape') { cursor = null; render(); }
+});
+
+function clearAll() { slots = Object.fromEntries(slotIds.map(id => [id, null])); cursor = null; save(false); render(); setStatus('Inventory cleared.'); }
+function resetAll() { localStorage.removeItem(SAVE_KEY); cursor = null; initSlots(); save(false); render(); setStatus('Inventory reset.'); }
+
+document.getElementById('saveBtn').addEventListener('click', () => save(true));
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+document.getElementById('clearBtn').addEventListener('click', clearAll);
+search.addEventListener('input', renderCreative);
+window.addEventListener('resize', layout);
+
+createSlotElements();
+if (!load()) initSlots();
+layout();
+renderCreative();
+setStatus('Inventory ready.');
+</script>
+</body>
+</html>
