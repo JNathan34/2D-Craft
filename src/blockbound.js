@@ -289,7 +289,11 @@
   const WORLD_SIZES = ["Small", "Medium", "Large"];
   const TEXTURE_STYLES = ["Classic Pixel", "Smooth Pixel", "High Detail"];
   const TEXTURE_PACKS = ["Imported", "Default"];
-  const SETTINGS_TABS = ["Graphics", "Audio", "Controls", "Gameplay", "Accessibility", "Texture Packs"];
+  const SETTINGS_TABS = ["Graphics", "Audio", "Controls", "Mobile", "Gameplay", "Accessibility", "Texture Packs"];
+  const CONTROL_MODES = ["Auto Detect", "Keyboard + Mouse", "Mobile Touch"];
+  const JOYSTICK_MODES = ["Fixed", "Floating"];
+  const MOBILE_LAYOUTS = ["Right Handed", "Left Handed", "Compact"];
+  const MOBILE_PLACEMENT_MODES = ["Hybrid", "Button Only", "Tap World"];
   const LOADING_TIPS = [
     "Torches keep caves visible.",
     "Cooked food restores more hunger.",
@@ -752,6 +756,25 @@
       showXPBar: true,
       showOffhandSlot: true,
       showEmptyArmorIcons: true,
+      controlMode: "Auto Detect",
+      joystickMode: "Fixed",
+      mobileLayout: "Right Handed",
+      mobileButtonSize: 56,
+      mobileJoystickSize: 86,
+      mobileButtonOpacity: 0.72,
+      mobileHudScale: 1,
+      mobileHotbarScale: 1,
+      mobileTouchSensitivity: 1,
+      mobileTapToMine: true,
+      mobileTapToPlace: true,
+      mobileAutoJump: true,
+      mobileVibration: false,
+      mobilePlacementMode: "Hybrid",
+      mobileMiningMode: "Hybrid",
+      mobileShowHelp: true,
+      mobilePerformanceMode: false,
+      mobileRenderDistance: "Normal",
+      mobileShowRotateWarning: true,
       largerText: false,
       highContrast: false,
       reduceFlashing: false,
@@ -928,6 +951,11 @@
       this.audio = null;
       this.keys = Object.create(null);
       this.mouse = { x: 0, y: 0, wx: 0, wy: 0, down: false, right: false, clicked: false, rightClicked: false };
+      this.touch = this.defaultTouchState();
+      this.lastInputType = this.hasTouchSupport() ? "touchCandidate" : "keyboard";
+      this.viewport = { width: W, height: H, portrait: false, safeBottom: 0 };
+      this.mobileButtonRects = [];
+      this.mobileHudVisible = false;
       this.buttons = [];
       this.notifications = [];
       this.uiHover = null;
@@ -964,6 +992,7 @@
       this.migrateLegacySaveIfNeeded();
       this.savedWorlds = this.loadWorldList();
       this.writeStatus();
+      this.updateViewportInfo();
       this.bindInput();
       setTimeout(() => this.canvas.focus(), 0);
       this.loop = this.loop.bind(this);
@@ -979,7 +1008,18 @@
       if (!TEXTURE_STYLES.includes(this.settings.textureStyle)) this.settings.textureStyle = "Classic Pixel";
       if (!TEXTURE_PACKS.includes(this.settings.texturePack)) this.settings.texturePack = "Imported";
       if (!["Classic Bottom", "Top Left", "Compact"].includes(this.settings.hudPosition)) this.settings.hudPosition = "Classic Bottom";
+      if (!CONTROL_MODES.includes(this.settings.controlMode)) this.settings.controlMode = "Auto Detect";
+      if (!JOYSTICK_MODES.includes(this.settings.joystickMode)) this.settings.joystickMode = "Fixed";
+      if (!MOBILE_LAYOUTS.includes(this.settings.mobileLayout)) this.settings.mobileLayout = "Right Handed";
+      if (!MOBILE_PLACEMENT_MODES.includes(this.settings.mobilePlacementMode)) this.settings.mobilePlacementMode = "Hybrid";
+      if (!["Hybrid", "Button Only", "Tap World"].includes(this.settings.mobileMiningMode)) this.settings.mobileMiningMode = "Hybrid";
       this.settings.hudScale = clamp(Number(this.settings.hudScale) || 1, 0.75, 1.35);
+      this.settings.mobileHudScale = clamp(Number(this.settings.mobileHudScale) || 1, 0.8, 1.3);
+      this.settings.mobileHotbarScale = clamp(Number(this.settings.mobileHotbarScale) || 1, 0.85, 1.25);
+      this.settings.mobileButtonSize = clamp(Number(this.settings.mobileButtonSize) || 56, 46, 76);
+      this.settings.mobileJoystickSize = clamp(Number(this.settings.mobileJoystickSize) || 86, 70, 118);
+      this.settings.mobileButtonOpacity = clamp(Number(this.settings.mobileButtonOpacity) || 0.72, 0.45, 0.95);
+      this.settings.mobileTouchSensitivity = clamp(Number(this.settings.mobileTouchSensitivity) || 1, 0.65, 1.5);
       return this.settings;
     }
 
@@ -1233,9 +1273,13 @@
         this.mouse.x = (event.clientX - rect.left) * W / rect.width;
         this.mouse.y = (event.clientY - rect.top) * H / rect.height;
       };
-      this.canvas.addEventListener("mousemove", updateMouseFromEvent);
+      this.canvas.addEventListener("mousemove", event => {
+        updateMouseFromEvent(event);
+        this.noteInputType("mouse");
+      });
       this.canvas.addEventListener("mousedown", event => {
         updateMouseFromEvent(event);
+        this.noteInputType("mouse");
         this.ensureAudio();
         this.canvas.focus();
         if (event.button === 0) {
@@ -1255,12 +1299,14 @@
       this.canvas.addEventListener("contextmenu", event => event.preventDefault());
       this.canvas.addEventListener("wheel", event => {
         if (!this.player || this.inventoryOpen) return;
+        this.noteInputType("mouse");
         this.selectedHotbar = (this.selectedHotbar + (event.deltaY > 0 ? 1 : 8)) % 9;
         this.playTone(520, 0.025);
         event.preventDefault();
       }, { passive: false });
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
+        this.noteInputType("keyboard");
         this.keys[key] = true;
         this.handleKeyPress(key, event);
         if ([" ", "tab", "escape"].includes(key)) event.preventDefault();
@@ -1268,7 +1314,384 @@
       window.addEventListener("keyup", event => {
         this.keys[event.key.toLowerCase()] = false;
       });
+      this.canvas.addEventListener("touchstart", event => this.handleTouchStart(event), { passive: false });
+      this.canvas.addEventListener("touchmove", event => this.handleTouchMove(event), { passive: false });
+      this.canvas.addEventListener("touchend", event => this.handleTouchEnd(event), { passive: false });
+      this.canvas.addEventListener("touchcancel", event => this.handleTouchEnd(event), { passive: false });
+      window.addEventListener("resize", () => this.updateViewportInfo());
+      window.addEventListener("orientationchange", () => setTimeout(() => this.updateViewportInfo(), 80));
     }
+
+    defaultTouchState() {
+      return {
+        active: false,
+        started: false,
+        activeButtons: Object.create(null),
+        buttons: Object.create(null),
+        joystick: { active: false, id: null, startX: 0, startY: 0, x: 0, y: 0, dx: 0, dy: 0, mag: 0 },
+        worldPointerId: null,
+        actionPointerId: null,
+        worldMining: false,
+        isTouchingUI: false,
+        targetScreen: { x: W / 2, y: H / 2 },
+        targetWorld: { x: 0, y: 0 },
+        placeRepeat: 0,
+        lastTapTime: 0,
+        lastTapSlot: -1,
+        lastInputAt: 0
+      };
+    }
+
+    hasTouchSupport() {
+      return !!(navigator.maxTouchPoints > 0 || navigator.msMaxTouchPoints > 0 || "ontouchstart" in window);
+    }
+
+    detectTouchInput() {
+      return this.hasTouchSupport() || this.lastInputType === "touch" || !!(this.touch && this.touch.started);
+    }
+
+    noteInputType(type) {
+      if (type === "touch") {
+        this.lastInputType = "touch";
+        if (this.touch) this.touch.started = true;
+      } else if (this.settings && this.settings.controlMode !== "Mobile Touch") {
+        this.lastInputType = type || "keyboard";
+      }
+    }
+
+    setControlMode(mode) {
+      if (!CONTROL_MODES.includes(mode)) return false;
+      this.settings.controlMode = mode;
+      if (mode === "Mobile Touch") this.lastInputType = "touch";
+      if (mode === "Keyboard + Mouse") this.lastInputType = "keyboard";
+      this.saveSettings(true);
+      return true;
+    }
+
+    updateControlMode(inputKind) {
+      if (inputKind) this.noteInputType(inputKind);
+      return this.settings.controlMode || "Auto Detect";
+    }
+
+    usingMobileControls() {
+      const mode = this.settings && this.settings.controlMode ? this.settings.controlMode : "Auto Detect";
+      if (mode === "Mobile Touch") return true;
+      if (mode === "Keyboard + Mouse") return false;
+      return this.lastInputType === "touch" || !!(this.touch && (this.touch.active || this.touch.started && this.hasTouchSupport()));
+    }
+
+    updateViewportInfo() {
+      const width = window.innerWidth || W;
+      const height = window.innerHeight || H;
+      this.viewport = {
+        width,
+        height,
+        portrait: height > width,
+        safeBottom: height > width ? 14 : 0
+      };
+    }
+
+    canvasPointFromTouch(touch) {
+      const rect = this.canvas.getBoundingClientRect();
+      const rw = rect.width || W;
+      const rh = rect.height || H;
+      return {
+        x: clamp((touch.clientX - rect.left) * W / rw, 0, W),
+        y: clamp((touch.clientY - rect.top) * H / rh, 0, H)
+      };
+    }
+
+    routeTouchAsClick(point, rightClick) {
+      this.mouse.x = point.x;
+      this.mouse.y = point.y;
+      this.updateMouseWorld();
+      if (rightClick) this.mouse.rightClicked = true;
+      else this.mouse.clicked = true;
+    }
+
+    handleTouchStart(event) {
+      event.preventDefault();
+      this.ensureAudio();
+      this.canvas.focus();
+      this.noteInputType("touch");
+      this.touch.active = true;
+      this.touch.lastInputAt = performance.now();
+      for (const raw of event.changedTouches) {
+        const point = this.canvasPointFromTouch(raw);
+        if (this.state !== "playing" || this.inventoryOpen) {
+          this.routeTouchAsClick(point, false);
+          continue;
+        }
+        const hotbarSlot = this.hotbarSlotAt(point.x, point.y);
+        if (hotbarSlot >= 0) {
+          this.selectMobileHotbarSlot(hotbarSlot);
+          this.touch.activeButtons[raw.identifier] = "hotbar";
+          continue;
+        }
+        const control = this.mobileControlAt(point.x, point.y);
+        if (control) {
+          if (control.action === "joystick") this.startJoystickTouch(raw.identifier, point);
+          else this.pressMobileButton(control.action, raw.identifier, point);
+          continue;
+        }
+        this.startMobileWorldTouch(raw.identifier, point);
+      }
+    }
+
+    handleTouchMove(event) {
+      event.preventDefault();
+      this.noteInputType("touch");
+      this.touch.lastInputAt = performance.now();
+      for (const raw of event.changedTouches) {
+        const point = this.canvasPointFromTouch(raw);
+        if (this.touch.joystick.id === raw.identifier) {
+          this.updateJoystickTouch(point);
+        } else if (this.touch.worldPointerId === raw.identifier) {
+          this.setMobileWorldTarget(point.x, point.y);
+          this.touch.worldMining = this.settings.mobileMiningMode !== "Button Only";
+        } else if (this.touch.activeButtons[raw.identifier]) {
+          const action = this.touch.activeButtons[raw.identifier];
+          if (action !== "hotbar") {
+            const control = this.mobileControlAt(point.x, point.y);
+            this.touch.buttons[action] = !!(control && control.action === action);
+          }
+        } else if (this.state !== "playing" || this.inventoryOpen) {
+          this.mouse.x = point.x;
+          this.mouse.y = point.y;
+        }
+      }
+    }
+
+    handleTouchEnd(event) {
+      event.preventDefault();
+      for (const raw of event.changedTouches) {
+        if (this.touch.joystick.id === raw.identifier) {
+          this.stopJoystickTouch();
+        }
+        if (this.touch.worldPointerId === raw.identifier) {
+          this.touch.worldPointerId = null;
+          this.touch.worldMining = false;
+        }
+        const action = this.touch.activeButtons[raw.identifier];
+        if (action) {
+          if (action !== "hotbar") this.releaseMobileButton(action);
+          delete this.touch.activeButtons[raw.identifier];
+        }
+      }
+      if (event.touches.length === 0) {
+        this.touch.active = false;
+        this.touch.isTouchingUI = false;
+        this.mouse.down = false;
+        this.mouse.right = false;
+      }
+    }
+
+    startJoystickTouch(identifier, point) {
+      const layout = this.mobileControlLayout();
+      const stick = layout.joystick;
+      this.touch.joystick.active = true;
+      this.touch.joystick.id = identifier;
+      this.touch.joystick.startX = this.settings.joystickMode === "Floating" ? point.x : stick.cx;
+      this.touch.joystick.startY = this.settings.joystickMode === "Floating" ? point.y : stick.cy;
+      this.touch.joystick.x = point.x;
+      this.touch.joystick.y = point.y;
+      this.touch.activeButtons[identifier] = "joystick";
+      this.updateJoystickTouch(point);
+    }
+
+    updateJoystickTouch(point) {
+      const stick = this.touch.joystick;
+      const max = Math.max(18, (this.settings.mobileJoystickSize || 86) * 0.42);
+      const dx = point.x - stick.startX;
+      const dy = point.y - stick.startY;
+      const mag = Math.min(1, Math.hypot(dx, dy) / max);
+      const angle = Math.atan2(dy, dx);
+      stick.dx = Math.cos(angle) * mag;
+      stick.dy = Math.sin(angle) * mag;
+      stick.mag = mag;
+      stick.x = stick.startX + Math.cos(angle) * max * mag;
+      stick.y = stick.startY + Math.sin(angle) * max * mag;
+    }
+
+    stopJoystickTouch() {
+      this.touch.joystick = { active: false, id: null, startX: 0, startY: 0, x: 0, y: 0, dx: 0, dy: 0, mag: 0 };
+    }
+
+    mobileMoveAxis() {
+      const stick = this.touch && this.touch.joystick;
+      if (!stick || !stick.active || stick.mag < 0.16) return 0;
+      return clamp(stick.dx, -1, 1);
+    }
+
+    startMobileWorldTouch(identifier, point) {
+      this.touch.worldPointerId = identifier;
+      this.touch.activeButtons[identifier] = "world";
+      this.setMobileWorldTarget(point.x, point.y);
+      const held = this.getSelectedItem();
+      const data = held ? ITEMS[held.id] : null;
+      if (this.settings.mobilePlacementMode === "Tap World" && this.settings.mobileTapToPlace && data && data.place) {
+        this.mouse.rightClicked = true;
+        this.mobileVibrate(12);
+      } else {
+        this.touch.worldMining = this.settings.mobileTapToMine !== false && this.settings.mobileMiningMode !== "Button Only";
+        if (this.touch.worldMining) this.mouse.down = true;
+      }
+    }
+
+    setMobileWorldTarget(screenX, screenY) {
+      this.touch.targetScreen = { x: clamp(screenX, 0, W), y: clamp(screenY, 0, H) };
+      this.mouse.x = this.touch.targetScreen.x;
+      this.mouse.y = this.touch.targetScreen.y;
+      this.updateMouseWorld();
+      this.touch.targetWorld = { x: this.mouse.wx, y: this.mouse.wy };
+    }
+
+    setMobileAimFromPlayerFacing() {
+      if (!this.player) return;
+      const x = clamp(this.player.x + this.player.w / 2 - this.camera.x + this.player.facing * TILE * 2.2, 12, W - 12);
+      const y = clamp(this.player.y + this.player.h / 2 - this.camera.y, 20, H - 20);
+      this.setMobileWorldTarget(x, y);
+    }
+
+    selectMobileHotbarSlot(slot) {
+      this.selectedHotbar = clamp(slot, 0, 8);
+      const now = performance.now();
+      const stack = this.inventory && this.inventory[slot];
+      if (stack && this.touch.lastTapSlot === slot && now - this.touch.lastTapTime < 330) {
+        this.useSelectedItem();
+      }
+      this.touch.lastTapSlot = slot;
+      this.touch.lastTapTime = now;
+      this.playTone(520, 0.03);
+      this.mobileVibrate(8);
+    }
+
+    pressMobileButton(action, identifier, point) {
+      this.touch.buttons[action] = true;
+      this.touch.activeButtons[identifier] = action;
+      this.touch.isTouchingUI = true;
+      if (["attack", "place", "shield", "jump", "sprint", "sneak"].includes(action)) this.setMobileAimFromPlayerFacing();
+      if (action === "place") {
+        this.mouse.rightClicked = true;
+        this.touch.placeRepeat = 0.24;
+      } else if (action === "inventory") {
+        this.toggleInventory();
+        this.releaseMobileButton(action);
+      } else if (action === "interact") {
+        this.interact();
+        this.releaseMobileButton(action);
+      } else if (action === "pause") {
+        this.saveGame(true);
+        this.state = "pause";
+        this.releaseMobileButton(action);
+      } else if (action === "objectives") {
+        this.questOpen = !this.questOpen;
+        this.releaseMobileButton(action);
+      } else if (action === "drop") {
+        this.dropSelected();
+        this.releaseMobileButton(action);
+      } else if (action === "save") {
+        this.saveGame();
+        this.releaseMobileButton(action);
+      }
+      this.playTone(action === "attack" ? 360 : action === "place" ? 260 : 520, 0.025);
+      this.mobileVibrate(action === "attack" ? 10 : 6);
+    }
+
+    releaseMobileButton(action) {
+      if (!this.touch || !this.touch.buttons) return;
+      this.touch.buttons[action] = false;
+      if (action === "attack") this.mouse.down = false;
+      if (action === "shield" && this.shieldBlock) this.shieldBlock.active = false;
+    }
+
+    updateMobileInput(dt) {
+      if (!this.usingMobileControls()) return;
+      if (!this.touch) this.touch = this.defaultTouchState();
+      if (this.state !== "playing" || this.inventoryOpen) {
+        this.touch.worldMining = false;
+        this.mouse.down = this.lastInputType === "touch" ? false : this.mouse.down;
+        return;
+      }
+      if (this.touch.buttons.attack || this.touch.worldMining) {
+        this.mouse.down = true;
+      } else if (this.lastInputType === "touch") {
+        this.mouse.down = false;
+      }
+      if (this.touch.buttons.place) {
+        this.touch.placeRepeat -= dt;
+        if (this.touch.placeRepeat <= 0) {
+          this.setMobileAimFromPlayerFacing();
+          this.mouse.rightClicked = true;
+          this.touch.placeRepeat = 0.24;
+        }
+      }
+    }
+
+    mobileVibrate(ms) {
+      if (!this.settings.mobileVibration || !navigator.vibrate) return;
+      try { navigator.vibrate(ms || 8); } catch (e) {}
+    }
+
+    mobileControlLayout() {
+      const scale = clamp((this.settings.mobileHudScale || 1), 0.8, 1.3);
+      const compact = this.settings.mobileLayout === "Compact";
+      const leftHanded = this.settings.mobileLayout === "Left Handed";
+      const size = Math.round((this.settings.mobileButtonSize || 56) * (compact ? 0.88 : 1) * scale);
+      const gap = Math.round(8 * scale);
+      const joySize = Math.round((this.settings.mobileJoystickSize || 86) * (compact ? 0.86 : 1) * scale);
+      const joyRadius = joySize / 2;
+      const bottom = H - Math.round(58 * scale);
+      const joyCx = leftHanded ? W - 84 : 84;
+      const joyCy = H - Math.round(96 * scale);
+      const actionEdge = leftHanded ? 22 : W - 22 - size;
+      const actionSign = leftHanded ? 1 : -1;
+      const rowY = bottom - size;
+      const buttons = [
+        { action: "attack", label: "Mine", icon: "pick", x: actionEdge, y: rowY, w: size, h: size, primary: true },
+        { action: "jump", label: "Jump", icon: "up", x: actionEdge + actionSign * (size + gap), y: rowY + Math.round(size * 0.32), w: size, h: size },
+        { action: "place", label: "Place", icon: "block", x: actionEdge + actionSign * (size + gap), y: rowY - size - gap, w: size, h: size },
+        { action: "shield", label: "Shield", icon: "shield", x: actionEdge, y: rowY - size - gap, w: size, h: size },
+        { action: "interact", label: "Use", icon: "hand", x: actionEdge + actionSign * (size * 2 + gap * 2), y: rowY - Math.round(size * 0.35), w: size, h: size },
+        { action: "sprint", label: "Run", icon: "dash", x: leftHanded ? W - 22 - size : 22, y: H - size - 26, w: size, h: size },
+        { action: "inventory", label: "Bag", icon: "bag", x: leftHanded ? 22 : W - 22 - size, y: 58, w: size, h: size },
+        { action: "pause", label: "Pause", icon: "pause", x: leftHanded ? 22 + size + gap : W - 22 - size * 2 - gap, y: 58, w: size, h: size },
+        { action: "objectives", label: "Quest", icon: "quest", x: leftHanded ? 22 + (size + gap) * 2 : W - 22 - size * 3 - gap * 2, y: 58, w: size, h: size }
+      ];
+      if (!compact) {
+        buttons.push(
+          { action: "drop", label: "Drop", icon: "drop", x: leftHanded ? 22 + (size + gap) * 3 : W - 22 - size * 4 - gap * 3, y: 58, w: size, h: size },
+          { action: "save", label: "Save", icon: "save", x: leftHanded ? W - 22 - size : 22, y: 58, w: size, h: size }
+        );
+      }
+      return {
+        joystick: { action: "joystick", cx: joyCx, cy: joyCy, r: joyRadius, x: joyCx - joyRadius, y: joyCy - joyRadius, w: joySize, h: joySize },
+        buttons
+      };
+    }
+
+    mobileControlAt(x, y) {
+      if (!this.usingMobileControls()) return null;
+      const layout = this.mobileControlLayout();
+      for (const b of layout.buttons) if (this.pointInRect(x, y, b)) return b;
+      const joy = layout.joystick;
+      if (dist(x, y, joy.cx, joy.cy) <= joy.r * 1.18) return joy;
+      return null;
+    }
+
+    isTouchOverMobileUI(x, y) {
+      return !!(this.mobileControlAt(x, y) || this.hotbarSlotAt(x, y) >= 0);
+    }
+
+    DetectTouchInput() { return this.detectTouchInput(); }
+    SetControlMode(mode) { return this.setControlMode(mode); }
+    UpdateControlMode(inputKind) { return this.updateControlMode(inputKind); }
+    UsingMobileControls() { return this.usingMobileControls(); }
+    MobileControlLayout() { return this.mobileControlLayout(); }
+    MobileControlAt(x, y) { return this.mobileControlAt(x, y); }
+    IsTouchOverMobileUI(x, y) { return this.isTouchOverMobileUI(x, y); }
+    StartMobileWorldTouch(id, point) { return this.startMobileWorldTouch(id, point || { x: W / 2, y: H / 2 }); }
+    UpdateMobileInput(dt) { return this.updateMobileInput(dt || 0.016); }
 
     handleKeyPress(key, event) {
       if (this.state === "mainMenu") {
@@ -2020,6 +2443,7 @@
       }
       if (this.state !== "playing") return;
       this.updateMouseWorld();
+      this.updateMobileInput(dt);
       this.updateTime(dt);
       this.updateBuffs(dt);
       this.updateFurnace(dt);
@@ -2087,6 +2511,8 @@
         selectedRecipeId: this.selectedRecipeId || null,
         furnace: this.furnaceState || this.defaultFurnaceState(),
         selectedHotbar: this.selectedHotbar || 0,
+        controlMode: this.settings.controlMode,
+        mobileControls: this.usingMobileControls(),
         dayNumber: this.dayNumber || 1,
         bossesDefeated: this.bossesDefeated || defaultBosses(),
         objectiveIndex: this.objectiveIndex || 0,
@@ -2174,7 +2600,8 @@
       const canBlock = this.state === "playing" && !this.inventoryOpen && !!shield && this.shieldBlock.cooldown <= 0;
       const wantsMouseBlock = this.mouse.right && !this.selectedItemConsumesRightClick();
       const wantsKeyBlock = this.keys.r || this.keys.control || this.keys.ctrl;
-      const nextActive = !!(canBlock && (wantsMouseBlock || wantsKeyBlock));
+      const wantsMobileBlock = !!(this.touch && this.touch.buttons && this.touch.buttons.shield);
+      const nextActive = !!(canBlock && (wantsMouseBlock || wantsKeyBlock || wantsMobileBlock));
       if (nextActive && !this.shieldBlock.active) {
         this.playTone(260, 0.035, "triangle");
       }
@@ -2224,16 +2651,21 @@
       p.spawnProtection = Math.max(0, (p.spawnProtection || 0) - dt);
       const accel = this.activeBuffs.speed ? 1100 : 840;
       const blocking = this.isBlockingWithShield();
-      const sprint = this.keys.shift && p.stamina > 4 && p.hunger > 3 && !blocking;
+      const mobileAxis = this.mobileMoveAxis();
+      const mobileButtons = this.touch && this.touch.buttons ? this.touch.buttons : {};
+      const mobileMoveLeft = mobileAxis < -0.18;
+      const mobileMoveRight = mobileAxis > 0.18;
+      const mobileSprint = !!mobileButtons.sprint && Math.abs(mobileAxis) > 0.35;
+      const sprint = (this.keys.shift || mobileSprint) && p.stamina > 4 && p.hunger > 3 && !blocking;
       const maxSpeed = (sprint ? 205 : 145) * (this.activeBuffs.speed ? 1.25 : 1) * (blocking ? 0.58 : 1);
-      const left = this.keys.a || this.keys.arrowleft;
-      const right = this.keys.d || this.keys.arrowright;
+      const left = this.keys.a || this.keys.arrowleft || mobileMoveLeft;
+      const right = this.keys.d || this.keys.arrowright || mobileMoveRight;
       if (left) {
-        p.vx -= accel * dt;
+        p.vx -= accel * dt * (mobileMoveLeft && !this.keys.a && !this.keys.arrowleft ? Math.max(0.55, Math.abs(mobileAxis)) : 1);
         p.facing = -1;
       }
       if (right) {
-        p.vx += accel * dt;
+        p.vx += accel * dt * (mobileMoveRight && !this.keys.d && !this.keys.arrowright ? Math.max(0.55, Math.abs(mobileAxis)) : 1);
         p.facing = 1;
       }
       if (!left && !right) {
@@ -2242,7 +2674,8 @@
         else p.vx -= Math.sign(p.vx) * friction * dt;
       }
       p.vx = clamp(p.vx, -maxSpeed, maxSpeed);
-      if ((this.keys[" "] || this.keys.w || this.keys.arrowup) && p.grounded) {
+      const mobileJump = !!mobileButtons.jump || (this.settings.mobileAutoJump && this.touch && this.touch.joystick && this.touch.joystick.active && this.touch.joystick.dy < -0.62);
+      if ((this.keys[" "] || this.keys.w || this.keys.arrowup || mobileJump) && p.grounded) {
         p.vy = -440;
         p.grounded = false;
         p.fallStart = p.y;
@@ -2719,7 +3152,8 @@
     spawnAmbientEnemy() {
       if (!this.player) return;
       if (this.settings.difficulty === "Peaceful" || this.isCreative()) return;
-      if (this.enemies.filter(e => !e.boss).length > 26) return;
+      const mobCap = this.settings.mobilePerformanceMode && this.usingMobileControls() ? 14 : 26;
+      if (this.enemies.filter(e => !e.boss).length > mobCap) return;
       if ((this.player.spawnProtection || 0) > 0) return;
       const px = Math.floor(this.player.x / TILE);
       const side = this.rand() < 0.5 ? -1 : 1;
@@ -3306,7 +3740,8 @@
         vy: -80 - this.rand() * 80,
         age: 0
       });
-      if (this.dropped.length > 180) this.dropped.shift();
+      const cap = this.settings.mobilePerformanceMode && this.usingMobileControls() ? 90 : 180;
+      if (this.dropped.length > cap) this.dropped.shift();
     }
 
     addItemToInventory(id, count, silent) {
@@ -3734,7 +4169,7 @@
     }
 
     hotbarLayout() {
-      const scale = this.hudScale();
+      const scale = clamp(this.hudScale() * (this.usingMobileControls() ? (Number(this.settings.mobileHotbarScale) || 1) : 1), 0.75, 1.45);
       const size = Math.round(44 * scale);
       const y = H - Math.round(56 * scale);
       return { x: Math.round(W / 2 - size * 4.5), y, size, scale };
@@ -4550,6 +4985,7 @@
     }
 
     spawnParticle(x, y, color, size) {
+      if (this.settings.mobilePerformanceMode && this.usingMobileControls() && this.particles.length > 120) return;
       this.particles.push({
         x,
         y,
@@ -4560,7 +4996,8 @@
         color,
         size
       });
-      if (this.particles.length > 220) this.particles.shift();
+      const cap = this.settings.mobilePerformanceMode && this.usingMobileControls() ? 140 : 220;
+      if (this.particles.length > cap) this.particles.shift();
     }
 
     updateParticles(dt) {
@@ -5709,6 +6146,7 @@
       this.drawInteractionPrompt(ctx);
       this.drawNotifications(ctx);
       this.drawBossBar(ctx);
+      this.drawMobileControls(ctx);
       if (this.settings.showCoordinates && this.player) {
         const coordY = this.settings.hudPosition === "Top Left" ? 132 : 108;
         ctx.fillStyle = "rgba(0,0,0,0.5)";
@@ -5724,12 +6162,223 @@
       }
     }
 
+    drawMobileControls(ctx) {
+      if (!this.usingMobileControls() || this.state !== "playing" || this.inventoryOpen) return;
+      const layout = this.mobileControlLayout();
+      const alpha = clamp(Number(this.settings.mobileButtonOpacity) || 0.72, 0.45, 0.95);
+      ctx.save();
+      const stick = this.touch && this.touch.joystick && this.touch.joystick.active ? this.touch.joystick : null;
+      const joy = layout.joystick;
+      const cx = stick && this.settings.joystickMode === "Floating" ? stick.startX : joy.cx;
+      const cy = stick && this.settings.joystickMode === "Floating" ? stick.startY : joy.cy;
+      const knobX = stick ? stick.x : cx;
+      const knobY = stick ? stick.y : cy;
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.fillStyle = "rgba(8,13,24,0.82)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, joy.r, 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = stick ? "#fff0a0" : "#7f92b4";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = stick ? "rgba(255,230,120,0.86)" : "rgba(118,142,178,0.72)";
+      ctx.beginPath();
+      ctx.arc(knobX, knobY, Math.max(14, joy.r * 0.34), 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.52)";
+      ctx.stroke();
+
+      for (const b of layout.buttons) {
+        const pressed = !!(this.touch && this.touch.buttons && this.touch.buttons[b.action]);
+        const enabled = this.mobileButtonEnabled(b.action);
+        this.drawMobileButton(ctx, b, pressed, enabled, alpha);
+      }
+      this.drawMobileAimReticle(ctx);
+      this.drawMobileHelpHints(ctx);
+      ctx.restore();
+    }
+
+    mobileButtonEnabled(action) {
+      if (action === "place") {
+        const held = this.getSelectedItem();
+        const data = held ? ITEMS[held.id] : null;
+        return !!(data && (data.place || data.type === "Food" || data.type === "Consumable"));
+      }
+      if (action === "shield") return !!this.getOffhandShield();
+      return true;
+    }
+
+    drawMobileButton(ctx, b, pressed, enabled, alpha) {
+      ctx.save();
+      ctx.globalAlpha = enabled ? alpha : alpha * 0.42;
+      const radius = Math.min(12, b.w * 0.22);
+      const x = Math.round(b.x + (pressed ? 2 : 0));
+      const y = Math.round(b.y + (pressed ? 2 : 0));
+      ctx.fillStyle = pressed ? "rgba(255,226,102,0.9)" : b.primary ? "rgba(35,48,73,0.93)" : "rgba(13,20,34,0.88)";
+      this.roundRect(ctx, x, y, b.w, b.h, radius);
+      ctx.fill();
+      ctx.strokeStyle = pressed ? "#fff7b0" : enabled ? "#9fb6db" : "#526178";
+      ctx.lineWidth = pressed ? 2 : 1;
+      ctx.stroke();
+      ctx.fillStyle = pressed ? "#1e2638" : "#edf4ff";
+      this.drawMobileButtonIcon(ctx, b.icon, x + b.w / 2, y + b.h / 2 - 3, Math.min(26, b.w * 0.42));
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = pressed ? "#1e2638" : "#dbe8ff";
+      ctx.fillText(b.label, x + b.w / 2, y + b.h - 8);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    drawMobileButtonIcon(ctx, icon, cx, cy, size) {
+      const s = size / 24;
+      ctx.save();
+      ctx.lineWidth = Math.max(2, Math.round(s * 2));
+      ctx.strokeStyle = ctx.fillStyle;
+      if (icon === "pause") {
+        ctx.fillRect(cx - 7 * s, cy - 9 * s, 5 * s, 18 * s);
+        ctx.fillRect(cx + 2 * s, cy - 9 * s, 5 * s, 18 * s);
+      } else if (icon === "up") {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 11 * s);
+        ctx.lineTo(cx - 10 * s, cy + 4 * s);
+        ctx.lineTo(cx - 3 * s, cy + 4 * s);
+        ctx.lineTo(cx - 3 * s, cy + 12 * s);
+        ctx.lineTo(cx + 3 * s, cy + 12 * s);
+        ctx.lineTo(cx + 3 * s, cy + 4 * s);
+        ctx.lineTo(cx + 10 * s, cy + 4 * s);
+        ctx.closePath();
+        ctx.fill();
+      } else if (icon === "block") {
+        ctx.fillRect(cx - 9 * s, cy - 7 * s, 18 * s, 16 * s);
+        ctx.strokeRect(cx - 9 * s, cy - 7 * s, 18 * s, 16 * s);
+        ctx.fillStyle = "rgba(255,255,255,0.25)";
+        ctx.fillRect(cx - 6 * s, cy - 5 * s, 7 * s, 4 * s);
+      } else if (icon === "shield") {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 11 * s);
+        ctx.lineTo(cx + 10 * s, cy - 6 * s);
+        ctx.lineTo(cx + 8 * s, cy + 6 * s);
+        ctx.lineTo(cx, cy + 13 * s);
+        ctx.lineTo(cx - 8 * s, cy + 6 * s);
+        ctx.lineTo(cx - 10 * s, cy - 6 * s);
+        ctx.closePath();
+        ctx.fill();
+      } else if (icon === "bag") {
+        ctx.strokeRect(cx - 9 * s, cy - 5 * s, 18 * s, 15 * s);
+        ctx.beginPath();
+        ctx.arc(cx, cy - 5 * s, 6 * s, Math.PI, 0);
+        ctx.stroke();
+      } else if (icon === "quest") {
+        ctx.fillRect(cx - 8 * s, cy - 10 * s, 16 * s, 20 * s);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fillRect(cx - 5 * s, cy - 5 * s, 10 * s, 2 * s);
+        ctx.fillRect(cx - 5 * s, cy, 7 * s, 2 * s);
+      } else if (icon === "drop") {
+        ctx.beginPath();
+        ctx.arc(cx, cy - 3 * s, 8 * s, 0, TWO_PI);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + 5 * s);
+        ctx.lineTo(cx, cy + 13 * s);
+        ctx.moveTo(cx - 5 * s, cy + 8 * s);
+        ctx.lineTo(cx, cy + 13 * s);
+        ctx.lineTo(cx + 5 * s, cy + 8 * s);
+        ctx.stroke();
+      } else if (icon === "save") {
+        ctx.fillRect(cx - 9 * s, cy - 10 * s, 18 * s, 20 * s);
+        ctx.fillStyle = "rgba(0,0,0,0.38)";
+        ctx.fillRect(cx - 5 * s, cy - 7 * s, 10 * s, 5 * s);
+        ctx.fillRect(cx - 5 * s, cy + 3 * s, 10 * s, 7 * s);
+      } else if (icon === "dash") {
+        ctx.beginPath();
+        ctx.moveTo(cx - 10 * s, cy - 6 * s);
+        ctx.lineTo(cx + 7 * s, cy - 6 * s);
+        ctx.moveTo(cx - 5 * s, cy);
+        ctx.lineTo(cx + 10 * s, cy);
+        ctx.moveTo(cx - 11 * s, cy + 6 * s);
+        ctx.lineTo(cx + 4 * s, cy + 6 * s);
+        ctx.stroke();
+      } else if (icon === "hand") {
+        ctx.fillRect(cx - 6 * s, cy - 8 * s, 5 * s, 16 * s);
+        ctx.fillRect(cx, cy - 10 * s, 5 * s, 18 * s);
+        ctx.fillRect(cx + 6 * s, cy - 5 * s, 5 * s, 12 * s);
+        ctx.fillRect(cx - 7 * s, cy + 5 * s, 16 * s, 8 * s);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx - 9 * s, cy + 10 * s);
+        ctx.lineTo(cx + 9 * s, cy - 8 * s);
+        ctx.moveTo(cx + 3 * s, cy - 10 * s);
+        ctx.lineTo(cx + 11 * s, cy - 2 * s);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawMobileAimReticle(ctx) {
+      if (!this.touch || !this.touch.targetScreen) return;
+      const held = this.getSelectedItem();
+      const sx = this.touch.targetScreen.x;
+      const sy = this.touch.targetScreen.y;
+      if (!held && !this.touch.worldMining && !this.touch.buttons.attack) return;
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.strokeStyle = "#fff0a0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx - 8, sy);
+      ctx.lineTo(sx + 8, sy);
+      ctx.moveTo(sx, sy - 8);
+      ctx.lineTo(sx, sy + 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawMobileHelpHints(ctx) {
+      if (!this.settings.mobileShowHelp) return;
+      if (this.viewport && this.viewport.portrait && this.settings.mobileShowRotateWarning) {
+        ctx.fillStyle = "rgba(6,10,18,0.78)";
+        ctx.fillRect(W / 2 - 145, 116, 290, 34);
+        ctx.strokeStyle = "#ffd86b";
+        ctx.strokeRect(W / 2 - 145, 116, 290, 34);
+        ctx.fillStyle = "#fff7bf";
+        ctx.font = "bold 12px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("Rotate to landscape for the best mobile view", W / 2, 138);
+        ctx.textAlign = "left";
+      }
+      if (this.dayNumber === 1 && performance.now() < 24000) {
+        ctx.fillStyle = "rgba(6,10,18,0.58)";
+        ctx.fillRect(W / 2 - 164, H - 122, 328, 20);
+        ctx.fillStyle = "#e9f2ff";
+        ctx.font = "11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("Hold Mine on blocks, Place with a block selected, tap Bag to craft.", W / 2, H - 108);
+        ctx.textAlign = "left";
+      }
+    }
+
+    roundRect(ctx, x, y, w, h, r) {
+      const radius = Math.min(r || 8, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+    }
+
     drawInteractionPrompt(ctx) {
       if (this.inventoryOpen || this.state !== "playing" || !this.player) return;
       const station = this.nearestStation();
       if (!station) return;
       const label = station.station === "chest" ? "open Chest" : station.station === "portal" ? "activate Portal" : "use " + station.block.name;
-      const text = "Press F to " + label;
+      const text = (this.usingMobileControls() ? "Tap Use to " : "Press F to ") + label;
       ctx.font = "bold 13px monospace";
       const w = ctx.measureText(text).width + 30;
       const x = W / 2 - w / 2;
@@ -7150,8 +7799,10 @@
       ctx.fillStyle = "#fff7bf";
       ctx.font = "bold 26px monospace";
       ctx.fillText("Settings", 120, 88);
+      const tabW = SETTINGS_TABS.length > 6 ? 98 : 112;
+      const tabGap = SETTINGS_TABS.length > 6 ? 8 : 10;
       SETTINGS_TABS.forEach((tab, i) => {
-        this.buttons.push(this.button(120 + i * 122, 108, 112, 28, tab, () => { this.settingsTab = tab; }, this.settingsTab !== tab));
+        this.buttons.push(this.button(120 + i * (tabW + tabGap), 108, tabW, 28, tab, () => { this.settingsTab = tab; }, this.settingsTab !== tab));
       });
       ctx.fillStyle = "#cfe0f7";
       ctx.font = "bold 14px monospace";
@@ -7175,6 +7826,26 @@
         });
       } else if (this.settingsTab === "Controls") {
         this.drawControlsList(ctx, 130, 186);
+      } else if (this.settingsTab === "Mobile") {
+        b(120, y, "Mode " + this.settings.controlMode, () => { this.settings.controlMode = cycleValue(CONTROL_MODES, this.settings.controlMode); if (this.settings.controlMode === "Mobile Touch") this.lastInputType = "touch"; });
+        b(350, y, "Joystick " + this.settings.joystickMode, () => { this.settings.joystickMode = cycleValue(JOYSTICK_MODES, this.settings.joystickMode); });
+        b(580, y, "Layout " + this.settings.mobileLayout, () => { this.settings.mobileLayout = cycleValue(MOBILE_LAYOUTS, this.settings.mobileLayout); });
+        y += 46;
+        b(120, y, "Button Size " + Math.round(this.settings.mobileButtonSize), () => { this.settings.mobileButtonSize = this.settings.mobileButtonSize >= 72 ? 48 : this.settings.mobileButtonSize + 4; });
+        b(350, y, "Stick Size " + Math.round(this.settings.mobileJoystickSize), () => { this.settings.mobileJoystickSize = this.settings.mobileJoystickSize >= 112 ? 72 : this.settings.mobileJoystickSize + 8; });
+        b(580, y, "Opacity " + Math.round(this.settings.mobileButtonOpacity * 100) + "%", () => { this.settings.mobileButtonOpacity = this.settings.mobileButtonOpacity >= 0.9 ? 0.5 : Math.round((this.settings.mobileButtonOpacity + 0.1) * 10) / 10; });
+        y += 46;
+        b(120, y, "Touch Mine " + (this.settings.mobileTapToMine ? "On" : "Off"), () => { this.settings.mobileTapToMine = !this.settings.mobileTapToMine; });
+        b(350, y, "Touch Place " + (this.settings.mobileTapToPlace ? "On" : "Off"), () => { this.settings.mobileTapToPlace = !this.settings.mobileTapToPlace; });
+        b(580, y, "Auto Jump " + (this.settings.mobileAutoJump ? "On" : "Off"), () => { this.settings.mobileAutoJump = !this.settings.mobileAutoJump; });
+        y += 46;
+        b(120, y, "Place " + this.settings.mobilePlacementMode, () => { this.settings.mobilePlacementMode = cycleValue(MOBILE_PLACEMENT_MODES, this.settings.mobilePlacementMode); });
+        b(350, y, "HUD " + this.settings.mobileHudScale.toFixed(1), () => { this.settings.mobileHudScale = this.settings.mobileHudScale >= 1.3 ? 0.8 : Math.round((this.settings.mobileHudScale + 0.1) * 10) / 10; });
+        b(580, y, "Hotbar " + this.settings.mobileHotbarScale.toFixed(1), () => { this.settings.mobileHotbarScale = this.settings.mobileHotbarScale >= 1.2 ? 0.9 : Math.round((this.settings.mobileHotbarScale + 0.1) * 10) / 10; });
+        y += 46;
+        b(120, y, "Mobile Perf " + (this.settings.mobilePerformanceMode ? "On" : "Off"), () => { this.settings.mobilePerformanceMode = !this.settings.mobilePerformanceMode; if (this.settings.mobilePerformanceMode) { this.settings.particles = "Low"; this.settings.lighting = "Simple"; } });
+        b(350, y, "Vibration " + (this.settings.mobileVibration ? "On" : "Off"), () => { this.settings.mobileVibration = !this.settings.mobileVibration; });
+        b(580, y, "Help Hints " + (this.settings.mobileShowHelp ? "On" : "Off"), () => { this.settings.mobileShowHelp = !this.settings.mobileShowHelp; });
       } else if (this.settingsTab === "Gameplay") {
         b(120, y, "Difficulty " + this.settings.difficulty, () => { this.settings.difficulty = cycleValue(DIFFICULTIES, this.settings.difficulty); if (this.worldMeta) this.worldMeta.difficulty = this.settings.difficulty; });
         b(350, y, "Autosave " + this.settings.autoSaveInterval + "s", () => { this.settings.autoSaveInterval = this.settings.autoSaveInterval >= 300 ? 60 : this.settings.autoSaveInterval + 60; });
@@ -7285,7 +7956,13 @@
         "1-9 = Hotbar",
         "Esc = Pause or close panels",
         "Tab = Objectives",
-        "F5 = Quick save"
+        "F5 = Quick save",
+        "Mobile stick = Move",
+        "Mobile Mine = Mine / attack",
+        "Mobile Place = Place / use food",
+        "Mobile Use = Crafting table / furnace / chest",
+        "Mobile Shield = Hold to block",
+        "Double-tap hotbar = Use selected food"
       ];
       lines.forEach((line, i) => {
         ctx.fillStyle = i % 2 ? "#cfe0f7" : "#ffffff";
