@@ -24458,6 +24458,484 @@
     setTimeout(function () { log65("info", "loaded", PATCH65); }, 300);
   })();
 
+  // Patch 66: final multiplayer stability pass.
+  // Keeps large snapshots out of the WebSocket event callback and renders remote players
+  // from a small interpolation buffer so other players move smoothly instead of snapping.
+  (function () {
+    const PATCH66 = "mp-stability-smoothing-2026-06-14";
+    const SNAPSHOT_STALE_MS = 18000;
+    const SNAPSHOT_MAX_CHUNKS = 5000;
+    const SNAPSHOT_CHUNK_SIZE = 9000;
+    const SNAPSHOT_BATCH = 4;
+    const SNAPSHOT_BACKPRESSURE = 320 * 1024;
+    const PLAYER_BOOST_MS = 85;
+    const REMOTE_MAX_AGE = 14000;
+
+    function now66() { return Date.now ? Date.now() : new Date().getTime(); }
+    function perf66() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : now66(); }
+    function clamp66(v, a, b) {
+      v = Number(v);
+      if (!Number.isFinite(v)) v = 0;
+      return Math.max(a, Math.min(b, v));
+    }
+    function lerp66(a, b, t) { return a + (b - a) * t; }
+    function smooth66(t) {
+      t = clamp66(t, 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    function msg66(raw) { return raw && raw.data && typeof raw.data === "object" ? raw.data : raw; }
+    function type66(raw) {
+      const m = msg66(raw);
+      return m && typeof m === "object" ? String(m.type || "") : "";
+    }
+    function state66(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); }
+      catch (e) { return game.multiplayerState || {}; }
+    }
+    function own66(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; }
+      catch (e) { return ""; }
+    }
+    function room66(game) {
+      try {
+        const m = state66(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+    function role66(game) {
+      const m = state66(game);
+      return (m && (m.mode || (m.host ? "host" : "join"))) || "";
+    }
+    function connected66(game) {
+      try {
+        const m = state66(game);
+        const t = game.multiplayerTransport || {};
+        const wsOpen = !!(t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN);
+        return !!(m && m.connected && (wsOpen || t.channel));
+      } catch (e) { return false; }
+    }
+    function log66(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) window.BB_DEBUG.log(level || "log", "Patch66", args.join(" "));
+        else if (typeof console !== "undefined") (console[level] || console.log).apply(console, ["Patch66"].concat(args));
+      } catch (e) {}
+    }
+    function shortProfile66(profile) {
+      profile = profile || {};
+      return {
+        username: String(profile.username || profile.name || "Player").slice(0, 16),
+        skinTone: profile.skinTone || profile.skin || "#f1c27d",
+        hairColor: profile.hairColor || "#6b3f1d",
+        shirtColor: profile.shirtColor || "#4da3ff",
+        pantsColor: profile.pantsColor || "#345",
+        accentColor: profile.accentColor || "#70d6ff",
+        style: profile.style || "Explorer",
+        eyeColor: profile.eyeColor || "#1b2430",
+        accessory: profile.accessory || "none"
+      };
+    }
+    function profile66(game) {
+      try { return shortProfile66(game.ensurePlayerProfile ? game.ensurePlayerProfile() : {}); }
+      catch (e) { return shortProfile66({}); }
+    }
+    function playerPacket66(game) {
+      try {
+        if (game.multiplayerPlayerPacket) return game.multiplayerPlayerPacket();
+      } catch (e) {}
+      const p = game.player || {};
+      return {
+        x: Math.round(Number(p.x) || 0),
+        y: Math.round(Number(p.y) || 0),
+        w: Math.round(Number(p.w) || 22),
+        h: Math.round(Number(p.h) || 42),
+        vx: Math.round(Number(p.vx) || 0),
+        vy: Math.round(Number(p.vy) || 0),
+        facing: (Number(p.facing) || 1) < 0 ? -1 : 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: ""
+      };
+    }
+    function playerSig66(p) {
+      return [
+        Math.round((Number(p.x) || 0) / 2),
+        Math.round((Number(p.y) || 0) / 2),
+        Math.round((Number(p.vx) || 0) / 8),
+        Math.round((Number(p.vy) || 0) / 8),
+        (Number(p.facing) || 1) < 0 ? -1 : 1,
+        p.grounded ? 1 : 0,
+        p.held || "",
+        p.health || 0
+      ].join(":");
+    }
+    function copyPlayer66(p) {
+      p = p || {};
+      return {
+        x: clamp66(p.x, -2000, WORLD_W * TILE + 2000),
+        y: clamp66(p.y, -2000, WORLD_H * TILE + 2000),
+        w: clamp66(p.w || 22, 8, 60),
+        h: clamp66(p.h || 42, 12, 90),
+        vx: clamp66(p.vx, -1000, 1000),
+        vy: clamp66(p.vy, -1400, 1600),
+        facing: (Number(p.facing) || 1) < 0 ? -1 : 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: p.held || "",
+        mode: p.mode || "Survival"
+      };
+    }
+    function snapshotDone66(game) {
+      const m = state66(game);
+      return !!(role66(game) !== "host" && (m.snapshotApplied || game.__bb64SnapshotAppliedOnce || game.__bb66SnapshotAppliedOnce));
+    }
+    function clearSnapshot66(game) {
+      game.__bb66SnapshotChunks = Object.create(null);
+      game.__bb66SnapshotQueue = [];
+      game.__bb66SnapshotBytes = 0;
+    }
+    function queueSnapshot66(game, entry) {
+      if (snapshotDone66(game)) return true;
+      game.__bb66SnapshotQueue = game.__bb66SnapshotQueue || [];
+      game.__bb66SnapshotQueue.length = 0;
+      game.__bb66SnapshotQueue.push(entry);
+      const m = state66(game);
+      m.status = "Downloading world";
+      m.lastAction = "World received. Applying it safely on the next frame...";
+      game.saveMultiplayerState && game.saveMultiplayerState();
+      return true;
+    }
+    function completeChunkedSnapshot66(game, snapshotId) {
+      const pending = game.__bb66SnapshotChunks && game.__bb66SnapshotChunks[snapshotId || "default"];
+      if (!pending || pending.count < pending.total) return true;
+      let text = "";
+      for (let i = 0; i < pending.total; i++) {
+        if (typeof pending.parts[i] !== "string") return true;
+        text += pending.parts[i];
+      }
+      delete game.__bb66SnapshotChunks[snapshotId || "default"];
+      return queueSnapshot66(game, { kind: "text", text, queuedAt: now66(), snapshotId: snapshotId || "default" });
+    }
+    function processSnapshot66(game) {
+      const queue = game.__bb66SnapshotQueue;
+      if (!queue || !queue.length) return false;
+      if (snapshotDone66(game)) {
+        queue.length = 0;
+        clearSnapshot66(game);
+        return false;
+      }
+      const entry = queue.shift();
+      let snapshot = entry && entry.snapshot;
+      const started = perf66();
+      if (!snapshot && entry && typeof entry.text === "string") {
+        try { snapshot = JSON.parse(entry.text); }
+        catch (e) {
+          const m = state66(game);
+          m.status = "Snapshot error";
+          m.lastError = e && e.message ? e.message : String(e);
+          m.lastAction = "The hosted world snapshot could not be read.";
+          game.saveMultiplayerState && game.saveMultiplayerState();
+          log66("error", "snapshot parse failed", m.lastError);
+          return true;
+        }
+      }
+      if (!snapshot || typeof snapshot !== "object") return false;
+      game.multiplayerApplyingRemote = true;
+      try {
+        if (game.applyMultiplayerWorldSnapshot) game.applyMultiplayerWorldSnapshot(snapshot);
+      } finally {
+        game.multiplayerApplyingRemote = false;
+      }
+      const m = state66(game);
+      m.snapshotApplied = true;
+      m.connected = true;
+      m.transport = (game.multiplayerTransport && game.multiplayerTransport.kind) || m.transport || "websocket";
+      m.status = "Joined online";
+      m.lastAction = "World synced. Multiplayer is live.";
+      game.__bb66SnapshotAppliedOnce = true;
+      game.__bb64SnapshotAppliedOnce = true;
+      clearSnapshot66(game);
+      game.saveMultiplayerState && game.saveMultiplayerState();
+      log66("info", "snapshot applied", Math.round(perf66() - started) + "ms");
+      return true;
+    }
+    function updateRemoteSmoothing66(game, dt) {
+      const remotes = game.remotePlayers || {};
+      const n = perf66();
+      for (const id of Object.keys(remotes)) {
+        const r = remotes[id];
+        if (!r || typeof r !== "object") { delete remotes[id]; continue; }
+        if (n - (Number(r.lastSeen) || n) > REMOTE_MAX_AGE) { delete remotes[id]; continue; }
+        const target = copyPlayer66(r.player || {});
+        const sig = playerSig66(target);
+        if (!r.__bb66RenderPlayer) {
+          r.__bb66RenderPlayer = copyPlayer66(target);
+          r.__bb66FromPlayer = copyPlayer66(target);
+          r.__bb66TargetPlayer = copyPlayer66(target);
+          r.__bb66TargetSig = sig;
+          r.__bb66MoveStart = n;
+          r.__bb66MoveDuration = 100;
+          r.__bb66LastTargetAt = n;
+        }
+        if (sig !== r.__bb66TargetSig) {
+          const gap = clamp66(n - (r.__bb66LastTargetAt || n), 70, 180);
+          r.__bb66FromPlayer = copyPlayer66(r.__bb66RenderPlayer || r.player || target);
+          r.__bb66TargetPlayer = copyPlayer66(target);
+          r.__bb66TargetSig = sig;
+          r.__bb66MoveStart = n;
+          r.__bb66MoveDuration = gap;
+          r.__bb66LastTargetAt = n;
+        }
+        const from = r.__bb66FromPlayer || target;
+        const to = r.__bb66TargetPlayer || target;
+        const age = clamp66((n - (Number(r.lastSeen) || n)) / 1000, 0, 0.14);
+        const t = smooth66((n - (r.__bb66MoveStart || n)) / Math.max(45, r.__bb66MoveDuration || 100));
+        const leadX = to.x + to.vx * age;
+        const leadY = to.y + to.vy * age;
+        const out = r.__bb66RenderPlayer || copyPlayer66(to);
+        out.x = lerp66(from.x, leadX, t);
+        out.y = lerp66(from.y, leadY, t);
+        out.w = to.w;
+        out.h = to.h;
+        out.vx = to.vx;
+        out.vy = to.vy;
+        out.facing = to.facing;
+        out.grounded = to.grounded;
+        out.health = to.health;
+        out.held = to.held;
+        out.mode = to.mode;
+        r.__bb66RenderPlayer = out;
+      }
+    }
+    function sendBoostedPlayer66(game) {
+      if (!connected66(game) || !game.player || game.state !== "playing") return;
+      const packet = playerPacket66(game);
+      const moving = Math.abs(packet.vx || 0) > 12 || Math.abs(packet.vy || 0) > 12;
+      if (!moving) return;
+      const n = now66();
+      if (n - (game.__bb66LastBoostPlayerAt || 0) < PLAYER_BOOST_MS) return;
+      const sig = playerSig66(packet);
+      if (sig === game.__bb66LastBoostPlayerSig && n - (game.__bb66LastBoostPlayerAt || 0) < 260) return;
+      game.__bb66LastBoostPlayerAt = n;
+      game.__bb66LastBoostPlayerSig = sig;
+      game.multiplayerSend && game.multiplayerSend({ type: "player", profile: profile66(game), player: packet });
+    }
+    function rawTransportSend66(game, message) {
+      if (!message || game.multiplayerApplyingRemote) return false;
+      const t = game.multiplayerTransport || {};
+      const m = state66(game);
+      const msg = Object.assign({}, message);
+      msg.protocol = msg.protocol || 1;
+      msg.room = msg.room || room66(game) || m.roomCode || m.joinCode || "";
+      msg.clientId = msg.clientId || own66(game);
+      msg.sentAt = msg.sentAt || now66();
+      try {
+        if (t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN) {
+          t.ws.send(JSON.stringify(msg));
+          return true;
+        }
+        if (t.channel) {
+          t.channel.postMessage(msg);
+          return true;
+        }
+      } catch (e) {
+        log66("error", "raw send failed", e && (e.message || e));
+      }
+      return false;
+    }
+    function sendSnapshotChunked66(game, message) {
+      const m = state66(game);
+      if (role66(game) !== "host") return rawTransportSend66(game, message);
+      if (message.full && !(game.__bb59SnapshotAllowUntil && now66() < game.__bb59SnapshotAllowUntil)) {
+        return true;
+      }
+      if (game.__bb66SnapshotSending) return true;
+      const snapshot = Object.assign({}, message);
+      snapshot.protocol = snapshot.protocol || 1;
+      snapshot.room = snapshot.room || room66(game);
+      snapshot.clientId = own66(game);
+      snapshot.sentAt = snapshot.sentAt || now66();
+      let text = "";
+      const started = perf66();
+      try { text = JSON.stringify(snapshot); }
+      catch (e) {
+        m.status = "Snapshot error";
+        m.lastError = e && e.message ? e.message : String(e);
+        m.lastAction = "The hosted world could not be packaged.";
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        log66("error", "snapshot stringify failed", m.lastError);
+        return false;
+      }
+      const target = snapshot.targetClientId || "";
+      if (text.length < SNAPSHOT_CHUNK_SIZE * 2) return rawTransportSend66(game, snapshot);
+      const id = "snap66-" + now66().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+      const total = Math.ceil(text.length / SNAPSHOT_CHUNK_SIZE);
+      let index = 0;
+      game.__bb66SnapshotSending = true;
+      m.status = "Hosting online";
+      m.lastAction = "Sending hosted world: 0/" + total + " chunks.";
+      game.saveMultiplayerState && game.saveMultiplayerState();
+      rawTransportSend66(game, { type: "worldSnapshotStart", snapshotId: id, total, bytes: text.length, worldName: snapshot.worldName || "World", room: snapshot.room, targetClientId: target || undefined });
+      function next() {
+        try {
+          const t = game.multiplayerTransport || {};
+          if (t.ws && (typeof WebSocket === "undefined" || t.ws.readyState !== WebSocket.OPEN)) {
+            game.__bb66SnapshotSending = false;
+            return;
+          }
+          if (t.ws && t.ws.bufferedAmount > SNAPSHOT_BACKPRESSURE) {
+            setTimeout(next, 50);
+            return;
+          }
+          let sent = 0;
+          while (index < total && sent < SNAPSHOT_BATCH) {
+            rawTransportSend66(game, {
+              type: "worldSnapshotChunk",
+              snapshotId: id,
+              index,
+              total,
+              data: text.slice(index * SNAPSHOT_CHUNK_SIZE, (index + 1) * SNAPSHOT_CHUNK_SIZE),
+              room: snapshot.room,
+              targetClientId: target || undefined
+            });
+            index++;
+            sent++;
+          }
+          if (index === 1 || index === total || index % 20 === 0) {
+            m.lastAction = "Sending hosted world: " + index + "/" + total + " chunks.";
+            game.saveMultiplayerState && game.saveMultiplayerState();
+          }
+          if (index < total) {
+            setTimeout(next, 8);
+            return;
+          }
+          rawTransportSend66(game, { type: "worldSnapshotEnd", snapshotId: id, total, room: snapshot.room, targetClientId: target || undefined });
+          game.__bb66SnapshotSending = false;
+          m.status = "Hosting online";
+          m.lastAction = "Hosted world sent in " + Math.max(1, Math.round(perf66() - started)) + "ms. Multiplayer is live.";
+          game.saveMultiplayerState && game.saveMultiplayerState();
+          log66("info", "snapshot sent", "chunks=" + total, target ? "target=" + target.slice(0, 8) : "target=all");
+        } catch (e) {
+          game.__bb66SnapshotSending = false;
+          m.lastError = e && e.message ? e.message : String(e);
+          game.saveMultiplayerState && game.saveMultiplayerState();
+          log66("error", "snapshot send failed", e && (e.stack || e.message));
+        }
+      }
+      setTimeout(next, 0);
+      return true;
+    }
+
+    const oldSend66 = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (message && message.type === "worldSnapshot") return sendSnapshotChunked66(this, message);
+      return oldSend66 ? oldSend66.call(this, message) : rawTransportSend66(this, message);
+    };
+
+    const oldReceive66 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const message = msg66(raw);
+      const type = type66(raw);
+      if (!message || typeof message !== "object") return oldReceive66 ? oldReceive66.call(this, raw) : false;
+      const m = state66(this);
+      const own = own66(this);
+      if (message.room && m.roomCode && message.room !== m.roomCode) return false;
+      if (message.clientId && message.clientId === own && type !== "welcome" && type !== "pong") return false;
+
+      if (type === "worldSnapshot" || type === "worldSnapshotStart" || type === "worldSnapshotChunk" || type === "worldSnapshotEnd") {
+        if (role66(this) === "host") return true;
+        if (snapshotDone66(this)) return true;
+        this.__bb63RemoteQuietUntil = now66() + 1200;
+      }
+
+      if (type === "worldSnapshot") {
+        return queueSnapshot66(this, { kind: "object", snapshot: message, queuedAt: now66() });
+      }
+      if (type === "worldSnapshotStart") {
+        this.__bb66SnapshotChunks = this.__bb66SnapshotChunks || Object.create(null);
+        const id = message.snapshotId || "default";
+        const total = clamp66(Math.floor(Number(message.total) || 1), 1, SNAPSHOT_MAX_CHUNKS);
+        this.__bb66SnapshotChunks[id] = { total, count: 0, parts: [], startedAt: now66(), ended: false };
+        m.status = "Downloading world";
+        m.lastAction = "Downloading hosted world: 0/" + total + " chunks.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        return true;
+      }
+      if (type === "worldSnapshotChunk") {
+        this.__bb66SnapshotChunks = this.__bb66SnapshotChunks || Object.create(null);
+        const id = message.snapshotId || "default";
+        const total = clamp66(Math.floor(Number(message.total) || 1), 1, SNAPSHOT_MAX_CHUNKS);
+        const index = Math.floor(Number(message.index) || 0);
+        if (index < 0 || index >= total || typeof message.data !== "string") return true;
+        const pending = this.__bb66SnapshotChunks[id] || (this.__bb66SnapshotChunks[id] = { total, count: 0, parts: [], startedAt: now66(), ended: false });
+        pending.total = total;
+        if (typeof pending.parts[index] !== "string") pending.count++;
+        pending.parts[index] = message.data;
+        pending.lastAt = now66();
+        if (pending.count === 1 || pending.count === total || pending.count % 24 === 0) {
+          m.status = "Downloading world";
+          m.lastAction = "Downloading hosted world: " + pending.count + "/" + pending.total + " chunks.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+        }
+        if (pending.ended && pending.count >= pending.total) return completeChunkedSnapshot66(this, id);
+        return true;
+      }
+      if (type === "worldSnapshotEnd") {
+        const id = message.snapshotId || "default";
+        const pending = this.__bb66SnapshotChunks && this.__bb66SnapshotChunks[id];
+        if (pending) pending.ended = true;
+        return completeChunkedSnapshot66(this, id);
+      }
+      return oldReceive66 ? oldReceive66.call(this, raw) : false;
+    };
+
+    const oldUpdate66 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      dt = clamp66(dt || 0, 0, 0.05);
+      if (this.__bb66SnapshotChunks) {
+        const n = now66();
+        for (const id of Object.keys(this.__bb66SnapshotChunks)) {
+          const pending = this.__bb66SnapshotChunks[id];
+          if (pending && n - (pending.startedAt || n) > SNAPSHOT_STALE_MS) delete this.__bb66SnapshotChunks[id];
+        }
+      }
+      processSnapshot66(this);
+      const result = oldUpdate66 ? oldUpdate66.call(this, dt) : undefined;
+      sendBoostedPlayer66(this);
+      updateRemoteSmoothing66(this, dt);
+      return result;
+    };
+
+    const oldDrawRemote66 = BlockboundGame.prototype.drawRemotePlayers;
+    BlockboundGame.prototype.drawRemotePlayers = function (ctx) {
+      updateRemoteSmoothing66(this, 0);
+      const remotes = this.remotePlayers || {};
+      const swapped = [];
+      try {
+        for (const id of Object.keys(remotes)) {
+          const r = remotes[id];
+          if (r && r.__bb66RenderPlayer) {
+            swapped.push([r, r.player]);
+            r.player = r.__bb66RenderPlayer;
+          }
+        }
+        return oldDrawRemote66 ? oldDrawRemote66.call(this, ctx) : undefined;
+      } finally {
+        for (const pair of swapped) pair[0].player = pair[1];
+      }
+    };
+
+    const oldDisconnect66 = BlockboundGame.prototype.disconnectMultiplayer;
+    BlockboundGame.prototype.disconnectMultiplayer = function (silent) {
+      clearSnapshot66(this);
+      this.__bb66SnapshotAppliedOnce = false;
+      return oldDisconnect66 ? oldDisconnect66.call(this, silent) : true;
+    };
+
+    setTimeout(function () { log66("info", "loaded", PATCH66); }, 500);
+  })();
+
   function mount(options) {
     const instance = new BlockboundGame(options || {});
     try { window.BlockboundRuntime = window.BlockboundRuntime || {}; window.BlockboundRuntime.instance = instance; } catch (e) {}
