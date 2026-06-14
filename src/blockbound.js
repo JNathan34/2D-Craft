@@ -848,7 +848,7 @@
   };
 
   const DIFFICULTIES = ["Peaceful", "Easy", "Normal", "Hard", "Nightmare"];
-  const GAME_MODES = ["Survival", "Creative", "Adventure"];
+  const GAME_MODES = ["Survival", "Creative"];
   const WORLD_SIZES = ["Small", "Medium", "Large"];
   const START_BIOMES = ["Mixed", "Plains", "Forest", "Desert", "Snow", "Corrupted"];
   const TEXTURE_STYLES = ["Classic Pixel", "Smooth Pixel", "High Detail"];
@@ -2533,7 +2533,7 @@
       const cmd = (parts.shift() || "").toLowerCase();
       const arg = (parts[0] || "").toLowerCase();
       if (cmd === "gamemode" || cmd === "gm") {
-        const map = { s: "Survival", survival: "Survival", "0": "Survival", c: "Creative", creative: "Creative", "1": "Creative", a: "Adventure", adventure: "Adventure", "2": "Adventure" };
+        const map = { s: "Survival", survival: "Survival", "0": "Survival", c: "Creative", creative: "Creative", "1": "Creative" };
         this.setGameMode(map[arg] || "Survival"); return;
       }
       if (cmd === "time") {
@@ -2933,10 +2933,6 @@
 
     isCreative() {
       return this.gameMode() === "Creative";
-    }
-
-    isAdventure() {
-      return this.gameMode() === "Adventure";
     }
 
     keepInventoryEnabled() {
@@ -10072,7 +10068,7 @@
       ctx.font = "bold 15px monospace";
       ctx.textAlign = "center";
       ctx.fillText("Game Mode Switcher", W / 2, y + 24);
-      const modes = (typeof GAME_MODES !== "undefined" && GAME_MODES.length) ? GAME_MODES : ["Survival", "Creative", "Adventure"];
+      const modes = (typeof GAME_MODES !== "undefined" && GAME_MODES.length) ? GAME_MODES : ["Survival", "Creative"];
       const buttonW = Math.floor((w - 44) / modes.length) - 8;
       for (let i = 0; i < modes.length; i++) {
         const bx = x + 22 + i * (buttonW + 12);
@@ -18639,6 +18635,1718 @@
         this.drawHeldItemInHand(ctx, opts.held.id, Math.round(ox + facing * 13 * scale), Math.round(oy + 29 * scale), Math.round(14 * scale), facing);
       }
     };
+  })();
+
+
+  // Patch 47: cleaner container layering, hidden world hotbar in containers, and Survival/Creative-only modes.
+  (function () {
+    const MODES_47 = ["Survival", "Creative"];
+
+    if (Array.isArray(GAME_MODES)) {
+      GAME_MODES.splice(0, GAME_MODES.length, "Survival", "Creative");
+    }
+
+    function rr47(ctx, x, y, w, h, r) {
+      r = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function fillRound47(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.save();
+      rr47(ctx, x, y, w, h, r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function stationItem47(station) {
+      if (station === "table") return "craftingTable";
+      if (station === "furnace") return "furnace";
+      if (station === "blast_furnace") return "blastFurnace";
+      if (station === "smoker") return "smoker";
+      if (station === "enchanting") return "enchantingTable";
+      if (station === "brewing") return "brewingStand";
+      if (station === "chest") return "chest";
+      return station || "craftingTable";
+    }
+
+    function stationAccent47(station) {
+      if (station === "enchanting") return "#c084fc";
+      if (station === "furnace" || station === "blast_furnace" || station === "smoker") return "#ff9b52";
+      if (station === "anvil" || station === "grindstone" || station === "stonecutter") return "#b9c2cf";
+      if (station === "brewing") return "#7dd3fc";
+      if (station === "table") return "#d4a45d";
+      return "#8ec5ff";
+    }
+
+    function normalizeMode47(mode) {
+      return mode === "Creative" ? "Creative" : "Survival";
+    }
+
+    const __bb47DrawHotbar = BlockboundGame.prototype.drawHotbar;
+    BlockboundGame.prototype.drawHotbar = function (ctx) {
+      if (this.inventoryOpen || this.chestOpen || (this.usingStationGui && this.usingStationGui())) return;
+      return __bb47DrawHotbar.call(this, ctx);
+    };
+
+    const __bb47HotbarSlotAt = BlockboundGame.prototype.hotbarSlotAt;
+    BlockboundGame.prototype.hotbarSlotAt = function (mx, my) {
+      if (this.inventoryOpen || this.chestOpen || (this.usingStationGui && this.usingStationGui())) return -1;
+      return __bb47HotbarSlotAt.call(this, mx, my);
+    };
+
+    BlockboundGame.prototype.gameMode = function () {
+      const meta = this.worldMeta || {};
+      const mode = normalizeMode47(meta.gameMode);
+      if (this.worldMeta && this.worldMeta.gameMode !== mode) this.worldMeta.gameMode = mode;
+      return mode;
+    };
+
+    BlockboundGame.prototype.setGameMode = function (mode) {
+      if (!MODES_47.includes(mode)) {
+        this.addNotification("Use Survival or Creative mode");
+        return false;
+      }
+      this.worldMeta = this.worldMeta || {};
+      this.worldMeta.gameMode = mode;
+      if (mode === "Creative") {
+        this.worldMeta.cheats = true;
+        if (this.player) {
+          this.player.health = this.player.maxHealth;
+          this.player.hunger = 100;
+        }
+      } else {
+        this.creativeFlying = false;
+      }
+      this.addNotification("Game mode set to " + mode);
+      this.saveGame(true);
+      return true;
+    };
+
+    BlockboundGame.prototype.cycleGamemodeSwitcher = function (dir) {
+      const current = MODES_47.indexOf(this.gameMode());
+      const base = current >= 0 ? current : 0;
+      const next = (base + (dir || 1) + MODES_47.length) % MODES_47.length;
+      this.gamemodeSwitcher = { open: true, timer: 2.25, selected: next };
+      this.setGameMode(MODES_47[next]);
+      this.playTone(MODES_47[next] === "Creative" ? 720 : 520, 0.04);
+    };
+
+    const __bb47RunChatInput = BlockboundGame.prototype.runChatInput;
+    BlockboundGame.prototype.runChatInput = function (text) {
+      const msg = String(text || "").trim();
+      if (!/^\/(gamemode|gm)(\s|$)/i.test(msg)) return __bb47RunChatInput.call(this, text);
+      if (!msg) return;
+      this.chatHistory = this.chatHistory || [];
+      this.chatHistory.push(msg);
+      if (this.chatHistory.length > 6) this.chatHistory.shift();
+      const parts = msg.slice(1).split(/\s+/);
+      parts.shift();
+      const arg = (parts[0] || "").toLowerCase();
+      const map = { s: "Survival", survival: "Survival", "0": "Survival", c: "Creative", creative: "Creative", "1": "Creative" };
+      if (!map[arg]) {
+        this.addNotification("Use /gamemode survival or /gamemode creative");
+        return;
+      }
+      this.setGameMode(map[arg]);
+    };
+
+    BlockboundGame.prototype.drawGamemodeSwitcher = function (ctx) {
+      const sw = this.gamemodeSwitcher;
+      if (!sw || !sw.open || sw.timer <= 0) return;
+      const x = Math.round(W / 2 - 190);
+      const y = 54;
+      const w = 380;
+      const h = 108;
+      fillRound47(ctx, x + 7, y + 8, w, h, 14, "rgba(0,0,0,0.36)", null);
+      fillRound47(ctx, x, y, w, h, 14, "rgba(8,13,24,0.96)", "rgba(220,232,248,0.46)");
+      ctx.fillStyle = "#fff7bf";
+      ctx.font = "bold 16px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Game Mode", W / 2, y + 25);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "10px monospace";
+      ctx.fillText("Survival and Creative only", W / 2, y + 43);
+      for (let i = 0; i < MODES_47.length; i++) {
+        const mode = MODES_47[i];
+        const selected = this.gameMode() === mode;
+        const bx = x + 26 + i * 170;
+        const by = y + 56;
+        fillRound47(ctx, bx + 3, by + 4, 148, 34, 8, "rgba(0,0,0,0.28)", null);
+        fillRound47(ctx, bx, by, 148, 34, 8, selected ? "rgba(47,141,37,0.94)" : "rgba(20,28,43,0.96)", selected ? "#fff6b3" : "rgba(120,144,176,0.42)");
+        ctx.fillStyle = selected ? "#fff7bf" : "#dbe7f6";
+        ctx.font = "bold 13px monospace";
+        ctx.fillText((mode === "Creative" ? "Tools  " : "Hearts ") + mode, bx + 74, by + 22);
+      }
+      ctx.textAlign = "left";
+    };
+
+    BlockboundGame.prototype.stationWorkSectionRect = function (layout) {
+      const p = layout.stationPanel || layout.panel;
+      const work = layout.work || { x: p.x + 30, y: p.y + 70, w: p.w - 60 };
+      const inventoryTop = layout.mainSlots && layout.mainSlots[0] ? layout.mainSlots[0].y - 34 : p.y + p.h - 166;
+      const y = Math.max(work.y, p.y + 66);
+      const h = clamp(inventoryTop - y, 156, 188);
+      return { x: work.x - 4, y, w: work.w + 8, h };
+    };
+
+    BlockboundGame.prototype.drawStationWorkPanel = function (ctx, layout) {
+      const p = layout.stationPanel;
+      const station = this.stationContext;
+      const accent = stationAccent47(station);
+      this.drawContainerPanel(ctx, p.x, p.y, p.w, p.h, stationLabel(station), accent, stationItem47(station));
+      this.drawStationClose(ctx, layout);
+      const section = this.stationWorkSectionRect(layout);
+      this.drawContainerSection(ctx, section.x, section.y, section.w, section.h, "Station", accent);
+      if (station === "table") this.drawCraftingTableGui(ctx, layout);
+      else if (this.isFurnaceStation && this.isFurnaceStation()) this.drawFurnaceStationGui(ctx, layout);
+      else if (station === "anvil") this.drawAnvilGui(ctx, layout);
+      else if (station === "grindstone") this.drawGrindstoneGui(ctx, layout);
+      else if (station === "stonecutter") this.drawStonecutterGui(ctx, layout);
+      else if (station === "enchanting") this.drawEnchantingGui(ctx, layout);
+      else if (station === "brewing" && this.drawBrewingGui) this.drawBrewingGui(ctx, layout);
+      else this.drawGenericStationGui(ctx, layout);
+      this.drawStationInventoryRows(ctx, layout);
+    };
+
+    BlockboundGame.prototype.stationFlameRect = function (layout, map) {
+      if (!map || !map.input || !map.fuel) return { x: 0, y: 0, w: 0, h: 0 };
+      const w = 22;
+      const h = 24;
+      const inputBottom = map.input.y + map.input.size;
+      const gap = Math.max(0, map.fuel.y - inputBottom);
+      return {
+        x: map.input.x + Math.round((map.input.size - w) / 2),
+        y: inputBottom + Math.max(2, Math.round((gap - h) / 2)),
+        w,
+        h
+      };
+    };
+
+    BlockboundGame.prototype.drawFuelFlame = function (ctx, x, y, pct, active) {
+      pct = clamp(pct || 0, 0, 1);
+      fillRound47(ctx, x, y, 22, 24, 7, "rgba(0,0,0,0.34)", "rgba(255,155,82,0.26)");
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(x + 8, y + 5, 6, 14);
+      if (pct <= 0) return;
+      const h = Math.max(3, Math.floor(15 * pct));
+      const flicker = active ? Math.sin(performance.now() / 90) * 1.1 : 0;
+      ctx.fillStyle = "#ff7a2a";
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + 20);
+      ctx.quadraticCurveTo(x + 8, y + 11 - h * 0.22, x + 11, y + 20 - h);
+      ctx.quadraticCurveTo(x + 18, y + 13 - flicker, x + 16, y + 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffe27a";
+      ctx.beginPath();
+      ctx.moveTo(x + 9, y + 20);
+      ctx.quadraticCurveTo(x + 12, y + 14 - flicker, x + 13, y + 20 - h * 0.6);
+      ctx.quadraticCurveTo(x + 16, y + 16, x + 14, y + 20);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    BlockboundGame.prototype.drawFurnaceStationGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      const burnPct = this.furnaceFuelRatio(s);
+      const smeltPct = s ? clamp(s.progress || 0, 0, 1) : 0;
+      this.drawContainerSection(ctx, w.x + 28, w.y + 14, 104, 160, "Input", "#ffbd7a");
+      this.drawContainerSection(ctx, w.x + 308, w.y + 48, 112, 92, "Output", "#7be989");
+      this.drawInventorySlotRef(ctx, { kind: "station", station: this.stationContext, slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: this.stationContext, slot: "fuel" }, map.fuel.x, map.fuel.y, map.fuel.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: this.stationContext, slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      const flame = this.stationFlameRect(layout, map);
+      this.drawFuelFlame(ctx, flame.x, flame.y, burnPct, smeltPct > 0);
+      this.drawStationArrow(ctx, map.input.x + 92, map.input.y + 50, 128, smeltPct);
+      if (s && s.smeltFlash > 0) {
+        fillRound47(ctx, map.output.x - 6, map.output.y - 6, map.output.size + 8, map.output.size + 8, 8, "rgba(255,216,90," + (0.14 + s.smeltFlash * 0.55).toFixed(3) + ")", null);
+      }
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "11px monospace";
+      ctx.fillText(burnPct > 0 ? "Burning fuel" : "Fuel slot", map.fuel.x - 6, map.fuel.y + 63);
+      ctx.fillText(smeltPct > 0 ? "Smelting " + Math.round(smeltPct * 100) + "%" : "Waiting for input", w.x + 190, w.y + 112);
+    };
+  })();
+
+
+  // Patch 48: recipe/creative book spacing so header controls, tabs, labels, and grids do not overlap.
+  (function () {
+    function rr48(ctx, x, y, w, h, r) {
+      r = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function fillRound48(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.save();
+      rr48(ctx, x, y, w, h, r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function stationRecipeBook48(game) {
+      return !!(game.usingStationGui && game.usingStationGui() && game.stationUsesRecipeBook && game.stationUsesRecipeBook());
+    }
+
+    function recipePanel48(game) {
+      const layout = game.inventoryLayout();
+      return stationRecipeBook48(game) ? layout.stationRecipe : layout.recipe;
+    }
+
+    BlockboundGame.prototype.recipeToggleRect = function () {
+      const p = recipePanel48(this);
+      if (!p || p.w <= 0) return { x: 0, y: 0, w: 0, h: 0 };
+      if (stationRecipeBook48(this)) return { x: p.x + p.w - 110, y: p.y + 62, w: 92, h: 24 };
+      return { x: p.x + p.w - 132, y: p.y + 62, w: 108, h: 28 };
+    };
+
+    BlockboundGame.prototype.recipeCategoryLabelY = function () {
+      const p = recipePanel48(this);
+      return p ? p.y + (stationRecipeBook48(this) ? 126 : 144) : 0;
+    };
+
+    BlockboundGame.prototype.recipeTabLayout = function () {
+      if (stationRecipeBook48(this)) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 8, y: p.y + 94, size: 24, gap: 3 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 24, y: p.y + 96, size: 32, gap: 7 };
+    };
+
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (stationRecipeBook48(this)) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 14, y: p.y + 136, cols: 5, rows: 5, size: 38, gap: 6 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 28, y: p.y + 154, cols: 7, rows: 5, size: 42, gap: 8 };
+    };
+
+    BlockboundGame.prototype.recipeDetailLayout = function () {
+      if (stationRecipeBook48(this)) {
+        const p = this.inventoryLayout().stationPanel;
+        return { x: p.x + 340, y: p.y + 76, w: 240, h: 190 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 24, y: p.y + p.h - 52, w: p.w - 48, h: 40 };
+    };
+
+    BlockboundGame.prototype.craftableToggleAt = function (mx, my) {
+      if (this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return false;
+      const b = this.recipeToggleRect();
+      return this.pointInBox(mx, my, b.x, b.y, b.w, b.h);
+    };
+
+    BlockboundGame.prototype.drawCraftableToggle = function (ctx) {
+      const b = this.recipeToggleRect();
+      if (!b.w) return;
+      this.drawUiButton(ctx, b.x, b.y, b.w, b.h, this.showCraftableOnly ? "Craftable" : "Show All", true, this.pointInRect(this.mouse.x, this.mouse.y, b));
+    };
+
+    BlockboundGame.prototype.drawRecipeTabs = function (ctx) {
+      const tabLayout = this.recipeTabLayout();
+      for (let i = 0; i < RECIPE_CATEGORIES.length; i++) {
+        const tab = RECIPE_CATEGORIES[i];
+        const x = tabLayout.x + i * (tabLayout.size + tabLayout.gap);
+        const selected = this.recipeCategory === tab.id;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, tabLayout.y, tabLayout.size, tabLayout.size);
+        fillRound48(ctx, x + 2, tabLayout.y + 3, tabLayout.size, tabLayout.size, 7, "rgba(0,0,0,0.32)", null);
+        fillRound48(ctx, x, tabLayout.y, tabLayout.size, tabLayout.size, 7, selected ? "rgba(246,211,101,0.92)" : hover ? "rgba(112,214,255,0.20)" : "rgba(18,25,40,0.92)", selected ? "#fff4a8" : hover ? "#8ec5ff" : "rgba(150,172,205,0.28)");
+        const iconPad = Math.max(5, Math.floor(tabLayout.size * 0.22));
+        this.drawCategoryIcon(ctx, tab.id, x + iconPad, tabLayout.y + iconPad, tabLayout.size - iconPad * 2, selected ? "#111827" : "#dbe7f6");
+      }
+    };
+
+    BlockboundGame.prototype.drawRecipeBook = function (ctx) {
+      const recipePanel = this.inventoryLayout().recipe;
+      if (!recipePanel || recipePanel.w <= 0) return;
+      this.drawContainerPanel(ctx, recipePanel.x, recipePanel.y, recipePanel.w, recipePanel.h, "Crafting", "#f6d365", "book");
+      const toggle = this.recipeToggleRect();
+      fillRound48(ctx, toggle.x - 6, toggle.y - 5, toggle.w + 12, toggle.h + 10, 11, "rgba(10,16,27,0.95)", null);
+      this.drawCraftableToggle(ctx);
+      this.drawRecipeTabs(ctx);
+
+      const currentTab = RECIPE_CATEGORIES.find(v => v.id === (this.recipeCategory || "all")) || RECIPE_CATEGORIES[0];
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "11px monospace";
+      ctx.fillText(currentTab.label + " recipes", recipePanel.x + 28, this.recipeCategoryLabelY());
+
+      const list = this.visibleRecipes();
+      const g = this.recipeGridLayout();
+      const rowH = g.size + g.gap;
+      const maxRows = Math.max(0, Math.ceil(list.length / Math.max(1, g.cols)) - g.rows);
+      this.recipeScrollTarget = clamp(Number(this.recipeScrollTarget) || 0, 0, maxRows);
+      const current = Number(this.recipeScroll) || 0;
+      this.recipeScroll = current + (this.recipeScrollTarget - current) * 0.35;
+      if (Math.abs(this.recipeScroll - this.recipeScrollTarget) < 0.01) this.recipeScroll = this.recipeScrollTarget;
+      const startRow = Math.max(0, Math.floor(this.recipeScroll) - 1);
+      const endRow = Math.ceil(this.recipeScroll) + g.rows + 1;
+      const clipY = g.y - 4;
+      const clipH = g.rows * rowH - g.gap + 8;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(g.x - 5, clipY, g.cols * rowH + 10, clipH);
+      ctx.clip();
+      for (let row = startRow; row <= endRow; row++) {
+        for (let col = 0; col < g.cols; col++) {
+          const idx = row * g.cols + col;
+          const r = list[idx];
+          if (!r) continue;
+          const x = g.x + col * rowH;
+          const y = g.y + (row - this.recipeScroll) * rowH;
+          this.drawRecipeTile(ctx, r, x, y, g.size);
+        }
+      }
+      ctx.restore();
+      if (!list.length) {
+        ctx.fillStyle = "#8fa2bd";
+        ctx.font = "bold 14px monospace";
+        ctx.fillText("No recipes yet", g.x + 14, g.y + 50);
+      }
+      if (maxRows > 0) {
+        const barX = g.x + g.cols * rowH + 5;
+        const barY = g.y;
+        const barH = g.rows * rowH - g.gap;
+        fillRound48(ctx, barX, barY, 7, barH, 4, "rgba(255,255,255,0.09)", "rgba(255,255,255,0.12)");
+        const thumbH = Math.max(26, barH * (g.rows / (g.rows + maxRows)));
+        const thumbY = barY + (barH - thumbH) * (maxRows ? this.recipeScrollTarget / maxRows : 0);
+        fillRound48(ctx, barX + 2, thumbY + 2, 3, thumbH - 4, 2, "#8ec5ff", null);
+      }
+      this.drawRecipeBookFooter(ctx, recipePanel);
+    };
+  })();
+
+
+  // Patch 49: survival inventory section spacing so Character, Backpack, and Hotbar panels do not overlap.
+  (function () {
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const slot = 34;
+      const gap = 36;
+      const panel = { x: 42, y: 44, w: 424, h: 462 };
+      const recipe = { x: 496, y: 44, w: 424, h: 462 };
+      const gridX = panel.x + 34;
+      const mainY = panel.y + 280;
+      const hotbarY = panel.y + 412;
+      const mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) mainSlots.push({ x: gridX + c * gap, y: mainY + r * gap, size: slot, index: 9 + r * 9 + c });
+      }
+      const hotbarSlots = [];
+      for (let c = 0; c < 9; c++) hotbarSlots.push({ x: gridX + c * gap, y: hotbarY, size: slot, index: c });
+      return {
+        panel,
+        mc: { x: panel.x, y: panel.y, w: panel.w, h: panel.h, scale: 1, slot },
+        inv: { x: gridX, y: mainY, cols: 9, rows: 4, size: slot },
+        mainSlots,
+        hotbarSlots,
+        chest: { x: 548, y: 156, cols: 9, rows: 3, size: 36 },
+        armor: { x: panel.x + 34, y: panel.y + 88, size: slot, gap: 38 },
+        offhand: { x: panel.x + 228, y: panel.y + 172, size: slot },
+        crafting: { x: panel.x + 266, y: panel.y + 104, size: slot, gap: 38 },
+        craftingOutput: { x: panel.x + 354, y: panel.y + 124, size: 36 },
+        preview: { x: panel.x + 98, y: panel.y + 82, w: 118, h: 146 },
+        recipe
+      };
+    };
+
+    BlockboundGame.prototype.survivalInventorySectionRects = function (layout) {
+      layout = layout || this.inventoryLayout();
+      const mc = layout.mc;
+      const main = layout.mainSlots[0];
+      const hot = layout.hotbarSlots[0];
+      const charY = mc.y + 64;
+      const backpackY = main.y - 28;
+      const hotbarY = hot.y - 24;
+      return {
+        character: { x: mc.x + 24, y: charY, w: mc.w - 48, h: Math.max(168, backpackY - charY - 4) },
+        backpack: { x: main.x - 10, y: backpackY, w: 342, h: Math.max(126, hotbarY - backpackY - 2) },
+        hotbar: { x: hot.x - 10, y: hotbarY, w: 342, h: 58 }
+      };
+    };
+
+    const __bb49DrawContainerSection = BlockboundGame.prototype.drawContainerSection;
+    BlockboundGame.prototype.drawMinecraftInventoryPanel = function (ctx, layout) {
+      const mc = layout.mc;
+      const sections = this.survivalInventorySectionRects(layout);
+      this.drawContainerPanel(ctx, mc.x, mc.y, mc.w, mc.h, "Inventory", "#8ec5ff", "chest");
+      __bb49DrawContainerSection.call(this, ctx, sections.character.x, sections.character.y, sections.character.w, sections.character.h, "Character", "#8ec5ff");
+      __bb49DrawContainerSection.call(this, ctx, sections.backpack.x, sections.backpack.y, sections.backpack.w, sections.backpack.h, "Backpack", "#cfe0f7");
+      __bb49DrawContainerSection.call(this, ctx, sections.hotbar.x, sections.hotbar.y, sections.hotbar.w, sections.hotbar.h, "Hotbar", "#f6d365");
+
+      this.drawPlayerPreview(ctx);
+      this.drawArmorSlots(ctx);
+      this.drawCraftingSlots(ctx);
+
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    };
+  })();
+
+
+  // Patch 50: make the crafting table station menu a balanced 50/50 recipe/work split.
+  (function () {
+    function tableRecipeBook50(game) {
+      return !!(game.usingStationGui && game.usingStationGui() && game.stationContext === "table");
+    }
+
+    function rectRight50(rect) {
+      return rect.x + rect.w;
+    }
+
+    const __bb50StationInventoryLayout = BlockboundGame.prototype.stationInventoryLayout;
+    BlockboundGame.prototype.stationInventoryLayout = function () {
+      if (this.stationContext !== "table") return __bb50StationInventoryLayout.call(this);
+
+      const recipePanel = { x: 42, y: 44, w: 424, h: 462 };
+      const panel = { x: 496, y: 44, w: 424, h: 462 };
+      const slot = 34;
+      const gap = 36;
+      const invX = panel.x + Math.round((panel.w - (8 * gap + slot)) / 2);
+      const mainY = panel.y + 284;
+      const hotbarY = mainY + 140;
+      const mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) mainSlots.push({ x: invX + c * gap, y: mainY + r * gap, size: slot, index: 9 + r * 9 + c });
+      }
+      const hotbarSlots = [];
+      for (let c = 0; c < 9; c++) hotbarSlots.push({ x: invX + c * gap, y: hotbarY, size: slot, index: c });
+
+      const craft = { x: panel.x + 48, y: panel.y + 132, size: slot, gap: 38 };
+      return {
+        panel,
+        stationPanel: panel,
+        stationRecipe: recipePanel,
+        mc: { x: panel.x, y: panel.y, w: panel.w, h: panel.h, scale: 1, slot },
+        inv: { x: invX, y: mainY, cols: 9, rows: 4, size: slot },
+        mainSlots,
+        hotbarSlots,
+        chest: { x: 548, y: 156, cols: 9, rows: 3, size: 36 },
+        armor: { x: panel.x + 28, y: panel.y + 86, size: slot, gap: 38 },
+        offhand: { x: panel.x + 86, y: panel.y + 154, size: slot },
+        crafting: craft,
+        craftingArrow: { x: panel.x + 184, y: craft.y + 42, w: 36 },
+        craftingOutput: { x: panel.x + 244, y: craft.y + 38, size: 36 },
+        recipeDetail: { x: panel.x + 286, y: panel.y + 106, w: 112, h: 108 },
+        preview: { x: panel.x + 32, y: panel.y + 92, w: 72, h: 112 },
+        recipe: recipePanel,
+        closeButton: { x: panel.x + panel.w - 34, y: panel.y + 10, w: 24, h: 24 },
+        work: { x: panel.x + 30, y: panel.y + 78, w: panel.w - 60, h: 172 },
+        craftOne: { x: panel.x + 236, y: panel.y + 222, w: 82, h: 28 },
+        craftMax: { x: panel.x + 326, y: panel.y + 222, w: 74, h: 28 }
+      };
+    };
+
+    const __bb50RecipeToggleRect = BlockboundGame.prototype.recipeToggleRect;
+    BlockboundGame.prototype.recipeToggleRect = function () {
+      if (tableRecipeBook50(this)) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + p.w - 132, y: p.y + 62, w: 108, h: 28 };
+      }
+      return __bb50RecipeToggleRect.call(this);
+    };
+
+    const __bb50RecipeCategoryLabelY = BlockboundGame.prototype.recipeCategoryLabelY;
+    BlockboundGame.prototype.recipeCategoryLabelY = function () {
+      if (tableRecipeBook50(this)) return this.inventoryLayout().stationRecipe.y + 144;
+      return __bb50RecipeCategoryLabelY.call(this);
+    };
+
+    const __bb50RecipeTabLayout = BlockboundGame.prototype.recipeTabLayout;
+    BlockboundGame.prototype.recipeTabLayout = function () {
+      if (tableRecipeBook50(this)) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 24, y: p.y + 96, size: 32, gap: 7 };
+      }
+      return __bb50RecipeTabLayout.call(this);
+    };
+
+    const __bb50RecipeGridLayout = BlockboundGame.prototype.recipeGridLayout;
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (tableRecipeBook50(this)) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 28, y: p.y + 154, cols: 7, rows: 4, size: 42, gap: 8 };
+      }
+      return __bb50RecipeGridLayout.call(this);
+    };
+
+    const __bb50RecipeDetailLayout = BlockboundGame.prototype.recipeDetailLayout;
+    BlockboundGame.prototype.recipeDetailLayout = function () {
+      if (tableRecipeBook50(this)) {
+        const layout = this.inventoryLayout();
+        return layout.recipeDetail || { x: layout.stationPanel.x + 286, y: layout.stationPanel.y + 106, w: 112, h: 108 };
+      }
+      return __bb50RecipeDetailLayout.call(this);
+    };
+
+    const __bb50CraftButtonAt = BlockboundGame.prototype.craftButtonAt;
+    BlockboundGame.prototype.craftButtonAt = function (mx, my) {
+      if (tableRecipeBook50(this)) {
+        if (!this.selectedRecipeId) return null;
+        const layout = this.inventoryLayout();
+        if (this.pointInRect(mx, my, layout.craftOne)) return "one";
+        if (this.pointInRect(mx, my, layout.craftMax)) return "max";
+        return null;
+      }
+      return __bb50CraftButtonAt.call(this, mx, my);
+    };
+
+    const __bb50DrawCraftingTableGui = BlockboundGame.prototype.drawCraftingTableGui;
+    BlockboundGame.prototype.drawCraftingTableGui = function (ctx, layout) {
+      if (!tableRecipeBook50(this) || !layout.craftingArrow) return __bb50DrawCraftingTableGui.call(this, ctx, layout);
+
+      const c = layout.crafting;
+      ctx.fillStyle = "#dbe7f6";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("3 x 3 Crafting", c.x, c.y - 16);
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          this.drawInventorySlotRef(ctx, { kind: "craft", index: row * 3 + col }, c.x + col * c.gap, c.y + row * c.gap, c.size, false);
+        }
+      }
+      this.drawStationArrow(ctx, layout.craftingArrow.x, layout.craftingArrow.y, layout.craftingArrow.w);
+      const out = layout.craftingOutput;
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      this.drawStationSelectedRecipe(ctx, layout, layout.recipeDetail.y);
+    };
+
+    const __bb50DrawStationSelectedRecipe = BlockboundGame.prototype.drawStationSelectedRecipe;
+    BlockboundGame.prototype.drawStationSelectedRecipe = function (ctx, layout, yBase) {
+      if (!tableRecipeBook50(this) || !layout.recipeDetail) return __bb50DrawStationSelectedRecipe.call(this, ctx, layout, yBase);
+
+      const box = layout.recipeDetail;
+      const r = this.selectedRecipe();
+      const state = r ? this.recipeUiState(r) : null;
+      const can = state && state.key === "craftable";
+      const max = r ? this.maxCraftableRecipe(r) : 0;
+      this.drawPixelPanel(ctx, box.x, box.y, box.w, box.h, "rgba(9,14,25,0.84)", "#5d6f8a");
+      if (!r) {
+        ctx.fillStyle = "#9fb0c8";
+        ctx.font = "10px monospace";
+        this.wrapText(ctx, "Pick a recipe.", box.x + 10, box.y + 24, box.w - 20, 12);
+        return;
+      }
+
+      const item = ITEMS[r.output[0]] || {};
+      this.drawItemIcon(ctx, r.output[0], box.x + 10, box.y + 10, 24);
+      ctx.fillStyle = RARITY_COLORS[item.rarity] || "#ffffff";
+      ctx.font = "bold 10px monospace";
+      this.wrapText(ctx, item.name || r.name || r.output[0], box.x + 40, box.y + 18, box.w - 48, 11);
+      ctx.fillStyle = state.color;
+      ctx.font = "9px monospace";
+      ctx.fillText(state.label, box.x + 10, box.y + 48);
+
+      const rows = this.recipeIngredientRows(r);
+      for (let i = 0; i < Math.min(rows.length, 2); i++) {
+        const row = rows[i];
+        const have = row.fuel ? this.availableFuelUnits() : this.countAvailableForRecipe(row.id);
+        const yy = box.y + 68 + i * 16;
+        this.drawItemIcon(ctx, row.id, box.x + 10, yy - 11, 13);
+        ctx.fillStyle = have >= row.need ? "#7be989" : "#ff7d87";
+        ctx.font = "8px monospace";
+        ctx.fillText(String(have) + "/" + row.need + " " + ((ITEMS[row.id] || {}).name || row.id).slice(0, 8), box.x + 28, yy);
+      }
+      if (rows.length > 2) {
+        ctx.fillStyle = "#aebbd0";
+        ctx.font = "8px monospace";
+        ctx.fillText("+" + (rows.length - 2) + " more", box.x + 28, box.y + 100);
+      }
+
+      this.drawUiButton(ctx, layout.craftOne.x, layout.craftOne.y, layout.craftOne.w, layout.craftOne.h, "Craft", !!can, this.pointInRect(this.mouse.x, this.mouse.y, layout.craftOne));
+      this.drawUiButton(ctx, layout.craftMax.x, layout.craftMax.y, layout.craftMax.w, layout.craftMax.h, max > 1 ? "Max " + max : "Max", max > 0, this.pointInRect(this.mouse.x, this.mouse.y, layout.craftMax));
+    };
+
+    const __bb50DrawStationInventoryRows = BlockboundGame.prototype.drawStationInventoryRows;
+    BlockboundGame.prototype.drawStationInventoryRows = function (ctx, layout) {
+      if (!tableRecipeBook50(this)) return __bb50DrawStationInventoryRows.call(this, ctx, layout);
+      const main = layout.mainSlots[0];
+      const hot = layout.hotbarSlots[0];
+      this.drawContainerSection(ctx, main.x - 10, main.y - 28, 342, 142, "Backpack", "#cfe0f7");
+      this.drawContainerSection(ctx, hot.x - 10, hot.y - 24, 342, 58, "Hotbar", "#f6d365");
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    };
+
+    BlockboundGame.prototype.craftingTablePanelRects = function (layout) {
+      layout = layout || this.inventoryLayout();
+      const recipe = layout.stationRecipe;
+      const panel = layout.stationPanel;
+      const craft = layout.crafting;
+      const grid = this.recipeGridLayout();
+      const drawnRows = grid.rows + 1;
+      return {
+        recipe,
+        panel,
+        craftGrid: { x: craft.x, y: craft.y, w: 2 * craft.gap + craft.size, h: 2 * craft.gap + craft.size },
+        arrow: layout.craftingArrow ? { x: layout.craftingArrow.x, y: layout.craftingArrow.y, w: layout.craftingArrow.w + 18, h: 28 } : null,
+        output: { x: layout.craftingOutput.x, y: layout.craftingOutput.y, w: layout.craftingOutput.size, h: layout.craftingOutput.size },
+        detail: layout.recipeDetail,
+        craftOne: layout.craftOne,
+        craftMax: layout.craftMax,
+        recipeGrid: { x: grid.x, y: grid.y, w: grid.cols * (grid.size + grid.gap) - grid.gap, h: drawnRows * (grid.size + grid.gap) - grid.gap },
+        recipeTabs: (() => {
+          const tabs = this.recipeTabLayout();
+          return { x: tabs.x, y: tabs.y, w: RECIPE_CATEGORIES.length * (tabs.size + tabs.gap) - tabs.gap, h: tabs.size };
+        })(),
+        recipeToggle: this.recipeToggleRect(),
+        right: rectRight50
+      };
+    };
+  })();
+
+
+  // Patch 51: align survival inventory sections and controls to one uniform grid.
+  (function () {
+    function rr51(ctx, x, y, w, h, r) {
+      r = Math.min(r || 8, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function fillRound51(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.save();
+      rr51(ctx, x, y, w, h, r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const slot = 34;
+      const gap = 36;
+      const panel = { x: 42, y: 44, w: 424, h: 462 };
+      const recipe = { x: 496, y: 44, w: 424, h: 462 };
+      const sectionX = panel.x + 24;
+      const sectionW = panel.w - 48;
+      const gridW = 8 * gap + slot;
+      const gridX = sectionX + Math.round((sectionW - gridW) / 2);
+      const mainY = panel.y + 274;
+      const hotbarY = panel.y + 408;
+      const charY = panel.y + 64;
+      const mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) mainSlots.push({ x: gridX + c * gap, y: mainY + r * gap, size: slot, index: 9 + r * 9 + c });
+      }
+      const hotbarSlots = [];
+      for (let c = 0; c < 9; c++) hotbarSlots.push({ x: gridX + c * gap, y: hotbarY, size: slot, index: c });
+      const crafting = { x: sectionX + 232, y: charY + 36, size: slot, gap };
+      const craftingOutput = { x: sectionX + sectionW - 42, y: crafting.y + 20, size: slot };
+      return {
+        panel,
+        mc: { x: panel.x, y: panel.y, w: panel.w, h: panel.h, scale: 1, slot },
+        inv: { x: gridX, y: mainY, cols: 9, rows: 4, size: slot },
+        mainSlots,
+        hotbarSlots,
+        chest: { x: 548, y: 156, cols: 9, rows: 3, size: 36 },
+        armor: { x: sectionX + 16, y: charY + 18, size: slot, gap: 38 },
+        offhand: { x: sectionX + 192, y: charY + 132, size: slot },
+        crafting,
+        craftingOutput,
+        craftingFrame: { x: crafting.x - 16, y: crafting.y - 34, w: sectionX + sectionW - (crafting.x - 16) - 2, h: 128 },
+        preview: { x: sectionX + 82, y: charY + 18, w: 104, h: 148 },
+        recipe
+      };
+    };
+
+    BlockboundGame.prototype.survivalInventorySectionRects = function (layout) {
+      layout = layout || this.inventoryLayout();
+      const mc = layout.mc;
+      const sectionX = mc.x + 24;
+      const sectionW = mc.w - 48;
+      const charY = mc.y + 64;
+      const backpackY = layout.mainSlots[0].y - 28;
+      const hotbarY = layout.hotbarSlots[0].y - 24;
+      return {
+        character: { x: sectionX, y: charY, w: sectionW, h: Math.max(168, backpackY - charY - 6) },
+        backpack: { x: sectionX, y: backpackY, w: sectionW, h: Math.max(126, hotbarY - backpackY - 4) },
+        hotbar: { x: sectionX, y: hotbarY, w: sectionW, h: 58 }
+      };
+    };
+
+    const __bb51DrawCraftingSlots = BlockboundGame.prototype.drawCraftingSlots;
+    BlockboundGame.prototype.drawCraftingSlots = function (ctx) {
+      const layout = this.inventoryLayout();
+      if (this.usingStationGui && this.usingStationGui()) return __bb51DrawCraftingSlots.call(this, ctx);
+      if (!layout.craftingFrame) return __bb51DrawCraftingSlots.call(this, ctx);
+
+      const frame = layout.craftingFrame;
+      const c = layout.crafting;
+      const out = layout.craftingOutput;
+      fillRound51(ctx, frame.x, frame.y, frame.w, frame.h, 12, "rgba(0,0,0,0.18)", "rgba(255,255,255,0.08)");
+      ctx.fillStyle = "#dbe7f6";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText("2 x 2 Crafting", frame.x + 10, frame.y + 24);
+      for (let i = 0; i < 4; i++) {
+        const x = c.x + (i % 2) * c.gap;
+        const y = c.y + Math.floor(i / 2) * c.gap;
+        this.drawInventorySlotRef(ctx, { kind: "craft", index: i }, x, y, c.size, false);
+      }
+      const output = this.craftingGridOutput();
+      ctx.strokeStyle = output ? "#f6d365" : "rgba(205,220,240,0.38)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(c.x + c.gap * 2 + 5, out.y + out.size / 2);
+      ctx.lineTo(out.x - 12, out.y + out.size / 2);
+      ctx.lineTo(out.x - 20, out.y + out.size / 2 - 7);
+      ctx.moveTo(out.x - 12, out.y + out.size / 2);
+      ctx.lineTo(out.x - 20, out.y + out.size / 2 + 7);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      ctx.fillStyle = output ? "#7be989" : "#8191aa";
+      ctx.font = "10px monospace";
+      ctx.fillText(output ? "Take result" : "Basic recipes", frame.x + 10, frame.y + frame.h - 12);
+    };
+
+    BlockboundGame.prototype.survivalInventoryAlignmentRects = function (layout) {
+      layout = layout || this.inventoryLayout();
+      const sections = this.survivalInventorySectionRects(layout);
+      const craft = layout.crafting;
+      const craftGrid = { x: craft.x, y: craft.y, w: craft.gap + craft.size, h: craft.gap + craft.size };
+      return {
+        sections,
+        preview: layout.preview,
+        armorColumn: { x: layout.armor.x, y: layout.armor.y, w: layout.armor.size, h: layout.armor.gap * 3 + layout.armor.size },
+        offhand: { x: layout.offhand.x, y: layout.offhand.y, w: layout.offhand.size, h: layout.offhand.size },
+        craftingFrame: layout.craftingFrame,
+        craftGrid,
+        craftOutput: { x: layout.craftingOutput.x, y: layout.craftingOutput.y, w: layout.craftingOutput.size, h: layout.craftingOutput.size },
+        backpackSlots: { x: layout.mainSlots[0].x, y: layout.mainSlots[0].y, w: 8 * 36 + 34, h: 2 * 36 + 34 },
+        hotbarSlots: { x: layout.hotbarSlots[0].x, y: layout.hotbarSlots[0].y, w: 8 * 36 + 34, h: layout.hotbarSlots[0].size }
+      };
+    };
+  })();
+
+
+  // Patch 52: clearer background wall lighting and depth.
+  (function () {
+    BlockboundGame.prototype.wallVisualSettings = function () {
+      return {
+        textureAlpha: 1,
+        colorAlpha: 1,
+        coolShadeAlpha: 0.36,
+        innerShadeAlpha: 0.20,
+        seamAlpha: 0.18,
+        exposedEdgeAlpha: 0.32,
+        frontContactAlpha: 0.42
+      };
+    };
+
+    BlockboundGame.prototype.drawWallBlock = function (ctx, id, x, y, tx, ty) {
+      const b = BLOCKS[id];
+      if (!b) return;
+      const style = this.wallVisualSettings();
+      const sameWall = (nx, ny) => this.inWorld(nx, ny) && this.getWallBlock(nx, ny) === id;
+      const foregroundId = Number.isFinite(tx) && Number.isFinite(ty) && this.inWorld(tx, ty) ? this.getBlock(tx, ty) : BLOCK.AIR;
+      const foreground = BLOCKS[foregroundId];
+      const foregroundSolid = !!(foreground && foreground.solid);
+
+      ctx.save();
+      const importedTexture = this.textureFor("block." + id);
+      const texture = importedTexture || (this.blockTextures && this.blockTextures[id]);
+      ctx.fillStyle = b.color || "#6b7280";
+      ctx.globalAlpha *= style.colorAlpha;
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = b.edge || "rgba(0,0,0,0.22)";
+      ctx.fillRect(x, y + TILE - 5, TILE, 5);
+      if (texture) {
+        if (importedTexture) this.drawTextureImage(ctx, texture, x, y, TILE, TILE, style.textureAlpha);
+        else {
+          ctx.globalAlpha *= style.textureAlpha;
+          ctx.drawImage(texture, x, y);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Pull walls visually behind the play layer without making them transparent.
+      ctx.fillStyle = "rgba(4,8,15," + style.coolShadeAlpha + ")";
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = "rgba(0,0,0," + style.innerShadeAlpha + ")";
+      ctx.fillRect(x + 2, y + 2, TILE - 4, 2);
+      ctx.fillRect(x + 2, y + 2, 2, TILE - 4);
+      ctx.fillStyle = "rgba(255,255,255,0.045)";
+      ctx.fillRect(x + 5, y + 5, TILE - 10, 1);
+      ctx.fillRect(x + 5, y + 5, 1, TILE - 10);
+
+      // Soft seams make wall sheets readable without turning each tile into a foreground border.
+      ctx.fillStyle = "rgba(0,0,0," + style.seamAlpha + ")";
+      if (!sameWall(tx - 1, ty)) ctx.fillRect(x, y, 2, TILE);
+      else ctx.fillRect(x, y, 1, TILE);
+      if (!sameWall(tx, ty - 1)) ctx.fillRect(x, y, TILE, 2);
+      else ctx.fillRect(x, y, TILE, 1);
+      ctx.fillStyle = "rgba(255,255,255,0.055)";
+      if (!sameWall(tx + 1, ty)) ctx.fillRect(x + TILE - 1, y + 2, 1, TILE - 4);
+      if (!sameWall(tx, ty + 1)) ctx.fillRect(x + 2, y + TILE - 1, TILE - 4, 1);
+
+      if (Number.isFinite(tx) && Number.isFinite(ty)) {
+        const exposedRight = !sameWall(tx + 1, ty);
+        const exposedBottom = !sameWall(tx, ty + 1);
+        if (exposedRight || exposedBottom) {
+          ctx.fillStyle = "rgba(0,0,0," + style.exposedEdgeAlpha + ")";
+          if (exposedRight) ctx.fillRect(x + TILE - 3, y, 3, TILE);
+          if (exposedBottom) ctx.fillRect(x, y + TILE - 3, TILE, 3);
+        }
+        if (foregroundSolid) {
+          ctx.fillStyle = "rgba(0,0,0," + style.frontContactAlpha + ")";
+          ctx.fillRect(x, y + TILE - 5, TILE, 5);
+          ctx.fillStyle = "rgba(0,0,0,0.22)";
+          ctx.fillRect(x, y, TILE, TILE);
+        }
+      }
+
+      ctx.restore();
+    };
+  })();
+
+
+  // Patch 53: playable room-code multiplayer with a Cloudflare Worker relay and local preview fallback.
+  (function () {
+    const MP_LOCAL_PREFIX = "blockbound-survival-room-";
+    const MP_SESSION_KEY = "blockbound-survival-client-id-v1";
+    const MP_PROTOCOL = 1;
+
+    function mpNow() {
+      return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    }
+
+    function mpClone(value) {
+      try {
+        if (typeof cloneSaveValue === "function") return cloneSaveValue(value);
+      } catch (e) {}
+      try {
+        return JSON.parse(JSON.stringify(value));
+      } catch (e) {
+        return value;
+      }
+    }
+
+    function mpId() {
+      try {
+        if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+      } catch (e) {}
+      return "mp-" + Math.random().toString(36).slice(2) + "-" + Date.now().toString(36);
+    }
+
+    function isLocalPreviewHost() {
+      try {
+        return location.protocol === "file:" || ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function shortProfile(profile) {
+      const p = profile || {};
+      return {
+        username: String(p.username || "Player").slice(0, 16),
+        skinTone: p.skinTone,
+        hairColor: p.hairColor,
+        shirtColor: p.shirtColor,
+        pantsColor: p.pantsColor,
+        accentColor: p.accentColor,
+        style: p.style || "Explorer"
+      };
+    }
+
+    const __bb53DefaultMultiplayerState = BlockboundGame.prototype.defaultMultiplayerState;
+    BlockboundGame.prototype.defaultMultiplayerState = function () {
+      const base = __bb53DefaultMultiplayerState ? __bb53DefaultMultiplayerState.call(this) : {};
+      return Object.assign(base, {
+        connected: false,
+        transport: "offline",
+        players: 0,
+        latency: 0,
+        host: false,
+        clientId: "",
+        snapshotApplied: false,
+        lastError: ""
+      });
+    };
+
+    BlockboundGame.prototype.ensureMultiplayerClientId = function () {
+      if (this.multiplayerClientId) return this.multiplayerClientId;
+      try {
+        const stored = sessionStorage.getItem(MP_SESSION_KEY);
+        if (stored) {
+          this.multiplayerClientId = stored;
+          return stored;
+        }
+        const id = mpId();
+        sessionStorage.setItem(MP_SESSION_KEY, id);
+        this.multiplayerClientId = id;
+        return id;
+      } catch (e) {
+        this.multiplayerClientId = this.multiplayerClientId || mpId();
+        return this.multiplayerClientId;
+      }
+    };
+
+    BlockboundGame.prototype.multiplayerEndpointSetting = function () {
+      const m = this.ensureMultiplayerState();
+      return String(m.endpoint || (typeof window !== "undefined" && window.BLOCKBOUND_MULTIPLAYER_URL) || "").trim();
+    };
+
+    BlockboundGame.prototype.multiplayerUseLocalRelay = function () {
+      const setting = this.multiplayerEndpointSetting().toLowerCase();
+      return setting === "local" || !setting && isLocalPreviewHost() || typeof WebSocket === "undefined";
+    };
+
+    BlockboundGame.prototype.multiplayerWebSocketUrl = function (code) {
+      if (this.multiplayerUseLocalRelay()) return "";
+      const setting = this.multiplayerEndpointSetting();
+      const raw = setting || "/api/multiplayer";
+      let url;
+      try {
+        url = new URL(raw, location.href);
+      } catch (e) {
+        return "";
+      }
+      if (url.protocol === "http:") url.protocol = "ws:";
+      else if (url.protocol === "https:") url.protocol = "wss:";
+      else if (url.protocol !== "ws:" && url.protocol !== "wss:") return "";
+      url.searchParams.set("room", code);
+      return url.toString();
+    };
+
+    BlockboundGame.prototype.multiplayerSetStatus = function (status, detail) {
+      const m = this.ensureMultiplayerState();
+      m.status = status || m.status || "Offline";
+      if (detail !== undefined) m.lastAction = detail;
+      m.players = Object.keys(this.remotePlayers || {}).length + (m.connected ? 1 : 0);
+      this.saveMultiplayerState();
+    };
+
+    BlockboundGame.prototype.multiplayerCloseTransport = function () {
+      if (this.multiplayerReconnectTimer) {
+        clearTimeout(this.multiplayerReconnectTimer);
+        this.multiplayerReconnectTimer = null;
+      }
+      if (this.multiplayerTransport) {
+        this.multiplayerTransport.closedByUs = true;
+        try {
+          if (this.multiplayerTransport.ws) this.multiplayerTransport.ws.close();
+          if (this.multiplayerTransport.channel) this.multiplayerTransport.channel.close();
+        } catch (e) {}
+      }
+      this.multiplayerTransport = null;
+    };
+
+    BlockboundGame.prototype.ensureMultiplayerWorld = function (role, code) {
+      if (this.player && Array.isArray(this.world)) return false;
+      const name = (role === "host" ? "Hosted Room " : "Joined Room ") + code;
+      this.newGame("multiplayer-" + code, {
+        name,
+        seed: "multiplayer-" + code,
+        gameMode: "Survival",
+        difficulty: this.settings.difficulty || "Normal",
+        startingChest: role === "host"
+      });
+      this.currentWorldId = "multiplayer-" + code.toLowerCase();
+      if (this.worldMeta) {
+        this.worldMeta.id = this.currentWorldId;
+        this.worldMeta.name = name;
+        this.worldMeta.multiplayerRoom = code;
+      }
+      return true;
+    };
+
+    BlockboundGame.prototype.multiplayerHelloMessage = function () {
+      const m = this.ensureMultiplayerState();
+      const p = this.player || {};
+      return {
+        type: "hello",
+        protocol: MP_PROTOCOL,
+        clientId: this.ensureMultiplayerClientId(),
+        room: m.roomCode,
+        host: m.mode === "host",
+        profile: shortProfile(this.ensurePlayerProfile()),
+        player: this.multiplayerPlayerPacket()
+      };
+    };
+
+    BlockboundGame.prototype.multiplayerPlayerPacket = function () {
+      const p = this.player || {};
+      const held = this.getSelectedItem ? this.getSelectedItem() : null;
+      return {
+        x: Math.round(Number(p.x) || 0),
+        y: Math.round(Number(p.y) || 0),
+        w: Math.round(Number(p.w) || 22),
+        h: Math.round(Number(p.h) || 42),
+        vx: Math.round(Number(p.vx) || 0),
+        vy: Math.round(Number(p.vy) || 0),
+        facing: p.facing || 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: held && held.id ? held.id : "",
+        mode: this.gameMode ? this.gameMode() : "Survival"
+      };
+    };
+
+    BlockboundGame.prototype.multiplayerWorldSnapshot = function () {
+      this.ensureWallLayer();
+      return {
+        type: "worldSnapshot",
+        protocol: MP_PROTOCOL,
+        clientId: this.ensureMultiplayerClientId(),
+        worldName: this.worldMeta && this.worldMeta.name || "Multiplayer World",
+        seed: this.seed || 0,
+        worldOptions: mpClone(this.worldOptions || {}),
+        worldMeta: mpClone(this.worldMeta || {}),
+        spawnPoint: mpClone(this.spawnPoint || null),
+        surface: mpClone(this.surface || []),
+        world: this.encodeSaveLayer ? this.encodeSaveLayer(this.world) : mpClone(this.world || []),
+        walls: this.encodeSaveLayer ? this.encodeSaveLayer(this.worldWalls || []) : mpClone(this.worldWalls || []),
+        chests: mpClone(this.chests || {}),
+        tombstones: mpClone(this.tombstones || {}),
+        doorStates: mpClone(this.doorStates || {}),
+        fluidLevels: mpClone(this.fluidLevels || {}),
+        dayTime: this.dayTime || 75,
+        dayNumber: this.dayNumber || 1,
+        weather: this.weather || "Clear",
+        weatherTimer: this.weatherTimer || 90,
+        objectiveIndex: this.objectiveIndex || 0,
+        bossesDefeated: mpClone(this.bossesDefeated || {}),
+        knownMaterials: mpClone(this.knownMaterials || {}),
+        sentAt: Date.now()
+      };
+    };
+
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      if (!snapshot || snapshot.type !== "worldSnapshot") return false;
+      const keepPlayer = this.player ? Object.assign({}, this.player) : null;
+      const world = this.decodeSaveLayer ? this.decodeSaveLayer(snapshot.world) : snapshot.world;
+      const walls = this.decodeSaveLayer ? this.decodeSaveLayer(snapshot.walls) : snapshot.walls;
+      if (!Array.isArray(world) || !Array.isArray(snapshot.surface)) return false;
+      this.seed = snapshot.seed || this.seed || 1;
+      this.rand = randFrom(this.seed || 1);
+      this.world = world;
+      this.surface = mpClone(snapshot.surface || []);
+      this.worldWalls = Array.isArray(walls) ? walls : [];
+      this.chests = mpClone(snapshot.chests || {});
+      this.tombstones = mpClone(snapshot.tombstones || {});
+      this.doorStates = mpClone(snapshot.doorStates || {});
+      this.fluidLevels = mpClone(snapshot.fluidLevels || {});
+      this.fluidAges = {};
+      this.ensureWorldDimensions();
+      this.ensureWallLayer();
+      this.spawnPoint = mpClone(snapshot.spawnPoint || this.spawnPoint || null);
+      this.worldOptions = Object.assign({}, this.worldOptions || {}, snapshot.worldOptions || {});
+      this.worldMeta = Object.assign({}, this.worldMeta || {}, snapshot.worldMeta || {}, {
+        name: snapshot.worldName || (snapshot.worldMeta && snapshot.worldMeta.name) || "Multiplayer World",
+        multiplayerRoom: this.ensureMultiplayerState().roomCode
+      });
+      if (keepPlayer) this.player = Object.assign(this.player || {}, keepPlayer);
+      if (this.player && !this.ensureMultiplayerState().snapshotApplied && this.spawnPoint) {
+        const offset = (Math.abs(hashSeed(this.ensureMultiplayerClientId())) % 5) - 2;
+        this.player.x = clamp(this.spawnPoint.x + offset * TILE, 0, WORLD_W * TILE - this.player.w);
+        this.player.y = this.spawnPoint.y;
+        this.player.vx = 0;
+        this.player.vy = 0;
+      }
+      this.dayTime = snapshot.dayTime || this.dayTime || 75;
+      this.dayNumber = snapshot.dayNumber || this.dayNumber || 1;
+      this.weather = snapshot.weather || this.weather || "Clear";
+      this.weatherTimer = snapshot.weatherTimer || this.weatherTimer || 90;
+      this.objectiveIndex = snapshot.objectiveIndex || 0;
+      this.bossesDefeated = Object.assign(defaultBosses(), snapshot.bossesDefeated || {});
+      this.knownMaterials = Object.assign({}, snapshot.knownMaterials || this.knownMaterials || {});
+      this.state = "playing";
+      this.menuMode = "main";
+      this.inventoryOpen = false;
+      this.ensureMultiplayerState().snapshotApplied = true;
+      this.multiplayerSetStatus("Joined room", "World synced from host.");
+      if (this.player) this.unstuckPlayer();
+      return true;
+    };
+
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (!message || this.multiplayerApplyingRemote) return false;
+      const m = this.ensureMultiplayerState();
+      const transport = this.multiplayerTransport;
+      if (!transport || !m.connected) return false;
+      message.protocol = MP_PROTOCOL;
+      message.room = m.roomCode;
+      message.clientId = this.ensureMultiplayerClientId();
+      message.sentAt = message.sentAt || Date.now();
+      try {
+        if (transport.ws && transport.ws.readyState === WebSocket.OPEN) {
+          transport.ws.send(JSON.stringify(message));
+          return true;
+        }
+        if (transport.channel) {
+          transport.channel.postMessage(message);
+          return true;
+        }
+      } catch (e) {
+        m.lastError = e && e.message ? e.message : String(e);
+      }
+      return false;
+    };
+
+    BlockboundGame.prototype.multiplayerOpenLocalRelay = function (role, code, reason) {
+      this.multiplayerCloseTransport();
+      this.remotePlayers = {};
+      const m = this.ensureMultiplayerState();
+      m.mode = role;
+      m.roomCode = code;
+      m.joinCode = code;
+      m.connected = true;
+      m.transport = "local";
+      m.host = role === "host";
+      m.clientId = this.ensureMultiplayerClientId();
+      m.status = role === "host" ? "Hosting locally" : "Joined locally";
+      m.lastAction = reason || "Local preview fallback is active. Open another tab on this same browser to test.";
+      const channel = new BroadcastChannel(MP_LOCAL_PREFIX + code);
+      this.multiplayerTransport = { kind: "local", channel, role, roomCode: code, closedByUs: false };
+      channel.onmessage = event => this.receiveMultiplayerMessage(event.data);
+      this.saveMultiplayerState();
+      this.multiplayerSend(this.multiplayerHelloMessage());
+      if (role === "host") this.multiplayerSend(this.multiplayerWorldSnapshot());
+      else this.multiplayerSend({ type: "requestSnapshot" });
+      this.addNotification(m.status + ": " + code);
+      return true;
+    };
+
+    BlockboundGame.prototype.multiplayerOpenWebSocket = function (role, code) {
+      const url = this.multiplayerWebSocketUrl(code);
+      if (!url) return this.multiplayerOpenLocalRelay(role, code);
+      this.multiplayerCloseTransport();
+      this.remotePlayers = {};
+      const m = this.ensureMultiplayerState();
+      m.mode = role;
+      m.roomCode = code;
+      m.joinCode = code;
+      m.connected = false;
+      m.transport = "connecting";
+      m.host = role === "host";
+      m.clientId = this.ensureMultiplayerClientId();
+      m.status = "Connecting";
+      m.lastAction = "Opening multiplayer relay...";
+      this.saveMultiplayerState();
+
+      let opened = false;
+      const ws = new WebSocket(url);
+      this.multiplayerTransport = { kind: "websocket", ws, role, roomCode: code, closedByUs: false };
+      this.multiplayerReconnectTimer = setTimeout(() => {
+        if (!opened && this.multiplayerTransport && this.multiplayerTransport.ws === ws) {
+          try { ws.close(); } catch (e) {}
+          this.multiplayerOpenLocalRelay(role, code, "Relay was not available, so local preview fallback is active.");
+        }
+      }, 2400);
+      ws.onopen = () => {
+        opened = true;
+        if (this.multiplayerReconnectTimer) {
+          clearTimeout(this.multiplayerReconnectTimer);
+          this.multiplayerReconnectTimer = null;
+        }
+        m.connected = true;
+        m.transport = "websocket";
+        m.status = role === "host" ? "Hosting online" : "Joined online";
+        m.lastAction = "Connected through the multiplayer relay.";
+        this.saveMultiplayerState();
+        this.multiplayerSend(this.multiplayerHelloMessage());
+        if (role === "host") this.multiplayerSend(this.multiplayerWorldSnapshot());
+        else this.multiplayerSend({ type: "requestSnapshot" });
+        this.addNotification(m.status + ": " + code);
+      };
+      ws.onmessage = event => {
+        try {
+          this.receiveMultiplayerMessage(JSON.parse(event.data));
+        } catch (e) {}
+      };
+      ws.onerror = () => {
+        m.lastError = "Relay connection failed";
+      };
+      ws.onclose = () => {
+        if (this.multiplayerTransport && this.multiplayerTransport.ws === ws && !this.multiplayerTransport.closedByUs) {
+          if (!opened) this.multiplayerOpenLocalRelay(role, code, "Relay failed, so local preview fallback is active.");
+          else {
+            m.connected = false;
+            m.transport = "offline";
+            m.status = "Disconnected";
+            m.lastAction = "Connection to the room relay closed.";
+            this.saveMultiplayerState();
+            this.addNotification("Multiplayer disconnected");
+          }
+        }
+      };
+      return true;
+    };
+
+    BlockboundGame.prototype.startMultiplayerSession = function (role, code) {
+      code = this.normalizeRoomCode(code);
+      if (code.length < 4) return false;
+      this.ensurePlayerProfile();
+      this.ensureMultiplayerWorld(role, code);
+      this.state = "playing";
+      this.menuMode = "main";
+      this.inventoryOpen = false;
+      this.questOpen = false;
+      this.ensureMultiplayerState().snapshotApplied = role === "host";
+      if (this.multiplayerUseLocalRelay()) return this.multiplayerOpenLocalRelay(role, code);
+      return this.multiplayerOpenWebSocket(role, code);
+    };
+
+    BlockboundGame.prototype.hostRoomCode = function () {
+      const m = this.ensureMultiplayerState();
+      const code = this.generateRoomCode();
+      m.mode = "host";
+      m.host = true;
+      m.roomCode = code;
+      m.joinCode = code;
+      m.status = "Starting room";
+      m.lastAction = "Creating shared world...";
+      this.saveMultiplayerState();
+      this.playTone(760, 0.06);
+      this.startMultiplayerSession("host", code);
+      return code;
+    };
+
+    BlockboundGame.prototype.joinRoomCode = function (code) {
+      const m = this.ensureMultiplayerState();
+      const next = this.normalizeRoomCode(code || m.joinCode);
+      if (next.length < 4) {
+        m.status = "Enter a longer code";
+        m.lastAction = "Room codes need at least 4 characters.";
+        this.playTone(120, 0.04);
+        this.saveMultiplayerState();
+        return false;
+      }
+      m.mode = "join";
+      m.host = false;
+      m.roomCode = next;
+      m.joinCode = next;
+      m.status = "Joining room";
+      m.lastAction = "Waiting for the host world...";
+      this.saveMultiplayerState();
+      this.playTone(650, 0.05);
+      this.startMultiplayerSession("join", next);
+      return true;
+    };
+
+    BlockboundGame.prototype.disconnectMultiplayer = function (silent) {
+      this.multiplayerSend({ type: "leave" });
+      this.multiplayerCloseTransport();
+      this.remotePlayers = {};
+      const m = this.ensureMultiplayerState();
+      m.connected = false;
+      m.transport = "offline";
+      m.host = false;
+      m.status = "Offline";
+      m.lastAction = "Disconnected from multiplayer.";
+      this.saveMultiplayerState();
+      if (!silent) this.addNotification("Multiplayer disconnected");
+      return true;
+    };
+
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (!msg || msg.protocol && msg.protocol !== MP_PROTOCOL) return false;
+      const ownId = this.ensureMultiplayerClientId();
+      if (msg.clientId === ownId) return false;
+      const m = this.ensureMultiplayerState();
+      if (msg.room && m.roomCode && msg.room !== m.roomCode) return false;
+      if (msg.type === "welcome") {
+        if (msg.clientId && msg.clientId !== ownId) return false;
+        m.connected = true;
+        m.transport = this.multiplayerTransport && this.multiplayerTransport.kind || m.transport;
+        this.saveMultiplayerState();
+        return true;
+      }
+      if (msg.type === "hello" || msg.type === "player") {
+        const id = msg.clientId;
+        if (!id) return false;
+        this.remotePlayers = this.remotePlayers || {};
+        const player = msg.player || {};
+        this.remotePlayers[id] = Object.assign(this.remotePlayers[id] || {}, {
+          id,
+          profile: shortProfile(msg.profile || (this.remotePlayers[id] && this.remotePlayers[id].profile)),
+          player,
+          lastSeen: mpNow(),
+          lastPacket: msg.sentAt || Date.now()
+        });
+        m.players = Object.keys(this.remotePlayers).length + (m.connected ? 1 : 0);
+        if (msg.type === "hello" && m.mode === "host") this.multiplayerSend(this.multiplayerWorldSnapshot());
+        return true;
+      }
+      if (msg.type === "requestSnapshot") {
+        if (m.mode === "host") this.multiplayerSend(this.multiplayerWorldSnapshot());
+        return true;
+      }
+      if (msg.type === "worldSnapshot") {
+        this.multiplayerApplyingRemote = true;
+        try {
+          return this.applyMultiplayerWorldSnapshot(msg);
+        } finally {
+          this.multiplayerApplyingRemote = false;
+        }
+      }
+      if (msg.type === "worldPatch") {
+        this.multiplayerApplyingRemote = true;
+        try {
+          this.applyMultiplayerWorldPatch(msg);
+        } finally {
+          this.multiplayerApplyingRemote = false;
+        }
+        return true;
+      }
+      if (msg.type === "clock" && m.mode !== "host") {
+        this.dayTime = msg.dayTime || this.dayTime;
+        this.dayNumber = msg.dayNumber || this.dayNumber;
+        this.weather = msg.weather || this.weather;
+        this.weatherTimer = msg.weatherTimer || this.weatherTimer;
+        return true;
+      }
+      if (msg.type === "chat") {
+        const name = msg.profile && msg.profile.username ? msg.profile.username : "Player";
+        this.chatHistory = this.chatHistory || [];
+        this.chatHistory.push("<" + name + "> " + String(msg.text || "").slice(0, 96));
+        if (this.chatHistory.length > 6) this.chatHistory.shift();
+        return true;
+      }
+      if (msg.type === "leave" && msg.clientId) {
+        if (this.remotePlayers) delete this.remotePlayers[msg.clientId];
+        m.players = Object.keys(this.remotePlayers || {}).length + (m.connected ? 1 : 0);
+        return true;
+      }
+      if (msg.type === "hostChanged") {
+        m.host = msg.hostId === ownId;
+        m.mode = m.host ? "host" : "join";
+        m.status = m.host ? "Hosting online" : "Joined online";
+        this.saveMultiplayerState();
+        return true;
+      }
+      return false;
+    };
+
+    BlockboundGame.prototype.captureMultiplayerTiles = function (tx, ty, radius) {
+      const out = [];
+      const r = Math.max(0, Math.floor(radius || 0));
+      this.ensureWallLayer();
+      for (let y = ty - r; y <= ty + r; y++) {
+        for (let x = tx - r; x <= tx + r; x++) {
+          if (!this.inWorld(x, y)) continue;
+          const id = this.getBlock(x, y);
+          out.push({ layer: "world", x, y, id, fluid: this.isFluidId(id) ? this.fluidLevelAt(x, y) : null });
+          out.push({ layer: "wall", x, y, id: this.getWallBlock(x, y) });
+        }
+      }
+      return out;
+    };
+
+    BlockboundGame.prototype.diffMultiplayerTiles = function (before) {
+      const changes = [];
+      for (const old of before || []) {
+        const currentId = old.layer === "wall" ? this.getWallBlock(old.x, old.y) : this.getBlock(old.x, old.y);
+        const currentFluid = old.layer === "world" && this.isFluidId(currentId) ? this.fluidLevelAt(old.x, old.y) : null;
+        if (currentId !== old.id || currentFluid !== old.fluid) changes.push({ layer: old.layer, x: old.x, y: old.y, id: currentId, fluid: currentFluid });
+      }
+      return changes;
+    };
+
+    BlockboundGame.prototype.sendMultiplayerTileDiff = function (before) {
+      if (!this.multiplayerIsConnected()) return false;
+      const changes = this.diffMultiplayerTiles(before);
+      if (!changes.length) return false;
+      return this.multiplayerSend({ type: "worldPatch", changes, doorStates: mpClone(this.doorStates || {}) });
+    };
+
+    BlockboundGame.prototype.applyMultiplayerWorldPatch = function (patch) {
+      if (!patch || !Array.isArray(patch.changes)) return false;
+      this.ensureWallLayer();
+      for (const c of patch.changes) {
+        const x = Math.floor(Number(c.x));
+        const y = Math.floor(Number(c.y));
+        const id = Math.floor(Number(c.id) || 0);
+        if (!this.inWorld(x, y)) continue;
+        if (c.layer === "wall") this.setWallBlock(x, y, id);
+        else if (this.isFluidId(id)) this.setFluidBlock(x, y, id, c.fluid === null || c.fluid === undefined ? 0 : c.fluid);
+        else this.setBlock(x, y, id);
+      }
+      if (patch.doorStates) this.doorStates = mpClone(patch.doorStates);
+      return true;
+    };
+
+    BlockboundGame.prototype.multiplayerIsConnected = function () {
+      const m = this.multiplayerState || {};
+      return !!(m.connected && this.multiplayerTransport);
+    };
+
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      const m = this.ensureMultiplayerState();
+      if (!this.multiplayerIsConnected() || !this.player || this.state !== "playing") return;
+      this.multiplayerPlayerTimer = (this.multiplayerPlayerTimer || 0) + dt;
+      if (this.multiplayerPlayerTimer >= 0.1) {
+        this.multiplayerPlayerTimer = 0;
+        this.multiplayerSend({ type: "player", profile: shortProfile(this.ensurePlayerProfile()), player: this.multiplayerPlayerPacket() });
+      }
+      if (m.mode === "host") {
+        this.multiplayerClockTimer = (this.multiplayerClockTimer || 0) + dt;
+        if (this.multiplayerClockTimer >= 2.5) {
+          this.multiplayerClockTimer = 0;
+          this.multiplayerSend({ type: "clock", dayTime: this.dayTime, dayNumber: this.dayNumber, weather: this.weather, weatherTimer: this.weatherTimer });
+        }
+      }
+      const now = mpNow();
+      for (const id of Object.keys(this.remotePlayers || {})) {
+        if (now - (this.remotePlayers[id].lastSeen || 0) > 9000) delete this.remotePlayers[id];
+      }
+      m.players = Object.keys(this.remotePlayers || {}).length + 1;
+    };
+
+    BlockboundGame.prototype.drawRemotePlayers = function (ctx) {
+      const remotes = Object.values(this.remotePlayers || {});
+      if (!remotes.length) return;
+      for (const r of remotes) {
+        const p = r.player || {};
+        const profile = this.normalizePlayerProfile ? this.normalizePlayerProfile(r.profile || {}) : shortProfile(r.profile);
+        const scale = Math.max(0.85, Math.min(1.2, (p.h || 42) / 42));
+        const x = (p.x || 0) + ((p.w || 22) - 24 * scale) / 2;
+        const y = (p.y || 0) + ((p.h || 42) - 42 * scale);
+        const moving = Math.abs(p.vx || 0) > 20;
+        this.drawProfileAvatar(ctx, profile, x, y, scale, { name: true, running: moving });
+        if (p.held && ITEMS[p.held]) {
+          this.drawHeldItemInHand(ctx, p.held, Math.round(x + ((p.facing || 1) > 0 ? 23 : 1) * scale), Math.round(y + 25 * scale), Math.round(14 * scale), p.facing || 1);
+        }
+      }
+    };
+
+    BlockboundGame.prototype.drawMultiplayerHud = function (ctx) {
+      const m = this.multiplayerState;
+      if (!m || !m.connected || this.state !== "playing") return;
+      const count = Object.keys(this.remotePlayers || {}).length + 1;
+      ctx.save();
+      ctx.fillStyle = "rgba(4,8,16,0.62)";
+      ctx.fillRect(W - 170, 18, 150, 34);
+      ctx.strokeStyle = m.transport === "websocket" ? "#7be989" : "#f6d365";
+      ctx.strokeRect(W - 170.5, 18.5, 149, 33);
+      ctx.fillStyle = "#eaf2ff";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText((m.mode === "host" ? "Hosting " : "Room ") + (m.roomCode || ""), W - 160, 32);
+      ctx.fillStyle = m.transport === "websocket" ? "#7be989" : "#f6d365";
+      ctx.fillText(count + " player" + (count === 1 ? "" : "s") + " | " + (m.transport || "offline"), W - 160, 46);
+      ctx.restore();
+    };
+
+    const __bb53Update = BlockboundGame.prototype.update;
+    BlockboundGame.prototype.update = function (dt) {
+      const result = __bb53Update.call(this, dt);
+      this.updateMultiplayer(dt || 0);
+      return result;
+    };
+
+    const __bb53DrawPlayer = BlockboundGame.prototype.drawPlayer;
+    BlockboundGame.prototype.drawPlayer = function (ctx) {
+      this.drawRemotePlayers(ctx);
+      return __bb53DrawPlayer.call(this, ctx);
+    };
+
+    const __bb53DrawUI = BlockboundGame.prototype.drawUI;
+    BlockboundGame.prototype.drawUI = function (ctx) {
+      __bb53DrawUI.call(this, ctx);
+      this.drawMultiplayerHud(ctx);
+    };
+
+    const __bb53PlaceBlock = BlockboundGame.prototype.placeBlock;
+    BlockboundGame.prototype.placeBlock = function (blockID, tx, ty) {
+      const before = this.multiplayerApplyingRemote ? null : this.captureMultiplayerTiles(tx, ty, 1);
+      const ok = __bb53PlaceBlock.call(this, blockID, tx, ty);
+      if (ok && before) this.sendMultiplayerTileDiff(before);
+      return ok;
+    };
+
+    const __bb53PlaceWall = BlockboundGame.prototype.placeWall;
+    BlockboundGame.prototype.placeWall = function (blockID, tx, ty) {
+      const before = this.multiplayerApplyingRemote ? null : this.captureMultiplayerTiles(tx, ty, 0);
+      const ok = __bb53PlaceWall.call(this, blockID, tx, ty);
+      if (ok && before) this.sendMultiplayerTileDiff(before);
+      return ok;
+    };
+
+    const __bb53MineBlock = BlockboundGame.prototype.mineBlock;
+    BlockboundGame.prototype.mineBlock = function (tx, ty) {
+      const before = this.multiplayerApplyingRemote ? null : this.captureMultiplayerTiles(tx, ty, 1);
+      const ok = __bb53MineBlock.call(this, tx, ty);
+      if (ok && before) this.sendMultiplayerTileDiff(before);
+      return ok;
+    };
+
+    const __bb53MineWall = BlockboundGame.prototype.mineWall;
+    BlockboundGame.prototype.mineWall = function (tx, ty) {
+      const before = this.multiplayerApplyingRemote ? null : this.captureMultiplayerTiles(tx, ty, 0);
+      const ok = __bb53MineWall.call(this, tx, ty);
+      if (ok && before) this.sendMultiplayerTileDiff(before);
+      return ok;
+    };
+
+    const __bb53UseBucketAt = BlockboundGame.prototype.useBucketAt;
+    BlockboundGame.prototype.useBucketAt = function (tx, ty, itemId, data) {
+      const before = this.multiplayerApplyingRemote ? null : this.captureMultiplayerTiles(tx, ty, 1);
+      const ok = __bb53UseBucketAt.call(this, tx, ty, itemId, data);
+      if (ok && before) this.sendMultiplayerTileDiff(before);
+      return ok;
+    };
+
+    const __bb53SetDoorOpenAt = BlockboundGame.prototype.setDoorOpenAt;
+    BlockboundGame.prototype.setDoorOpenAt = function (x, y, open) {
+      const ok = __bb53SetDoorOpenAt.call(this, x, y, open);
+      if (ok && !this.multiplayerApplyingRemote && this.multiplayerIsConnected()) this.multiplayerSend({ type: "worldPatch", changes: [], doorStates: mpClone(this.doorStates || {}) });
+      return ok;
+    };
+
+    const __bb53RunChatInput = BlockboundGame.prototype.runChatInput;
+    BlockboundGame.prototype.runChatInput = function (text) {
+      const msg = String(text || "").trim();
+      const result = __bb53RunChatInput.call(this, text);
+      if (msg && !msg.startsWith("/") && this.multiplayerIsConnected()) {
+        this.multiplayerSend({ type: "chat", profile: shortProfile(this.ensurePlayerProfile()), text: msg.slice(0, 96) });
+      }
+      return result;
+    };
+
+    BlockboundGame.prototype.drawMultiplayerMenu = function (ctx) {
+      const p = this.ensurePlayerProfile();
+      const m = this.ensureMultiplayerState();
+      const transport = m.transport || "offline";
+      const players = Object.keys(this.remotePlayers || {}).length + (m.connected ? 1 : 0);
+      this.drawMenuBackdrop(ctx);
+      this.buttons = [];
+      this.drawPixelPanel(ctx, 80, 48, 800, 444, "rgba(12,18,31,0.92)", "rgba(180,210,255,0.34)");
+      this.drawModernText(ctx, "Multiplayer Codes", 120, 98, "#fff7bf", "bold 28px monospace");
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      this.wrapText(ctx, "Host a room or join a friend's code. Online play uses the Cloudflare Worker relay; local preview uses a same-browser test room.", 120, 124, 690, 16);
+
+      this.drawPixelPanel(ctx, 120, 174, 280, 230, "rgba(20,29,46,0.88)", "rgba(112,214,255,0.22)");
+      this.drawProfileAvatar(ctx, p, 156, 248, 2.45, { name: true, running: true });
+      this.drawModernText(ctx, "Player", 246, 226, "#8fa2bd", "bold 11px monospace");
+      this.drawModernText(ctx, p.username, 246, 252, "#ffffff", "bold 18px monospace");
+      this.drawModernPill(ctx, 246, 270, 112, 26, p.style, true, p.accentColor);
+      const profileBtn = this.button(246, 316, 114, 30, "Edit Profile", () => { this.menuMode = "profile"; }, true);
+      this.buttons.push(profileBtn);
+
+      this.drawPixelPanel(ctx, 430, 174, 392, 230, "rgba(20,29,46,0.88)", "rgba(112,214,255,0.22)");
+      ctx.fillStyle = "#8fa2bd";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText("ROOM CODE", 464, 212);
+      const code = m.roomCode || "------";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 34px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(code, 626, 258);
+      ctx.textAlign = "left";
+      ctx.fillStyle = m.connected ? "#7be989" : "#f6d365";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("Status: " + (m.status || "Offline"), 464, 292);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "12px monospace";
+      this.wrapText(ctx, (m.lastAction || "Create a room code, or enter a friend's code below.") + (m.connected ? " Players: " + players + " via " + transport + "." : ""), 464, 314, 320, 15);
+
+      const input = { x: 464, y: 356, w: 166, h: 36 };
+      const focus = this.profileEditingField === "roomCode";
+      ctx.save();
+      ctx.fillStyle = focus ? "rgba(112,214,255,0.18)" : "rgba(255,255,255,0.07)";
+      ctx.strokeStyle = focus ? "#70d6ff" : "rgba(255,255,255,0.18)";
+      ctx.lineWidth = 1.5;
+      if (typeof Path2D !== "undefined") {
+        ctx.fillRect(input.x, input.y, input.w, input.h);
+        ctx.strokeRect(input.x, input.y, input.w, input.h);
+      } else {
+        ctx.fillRect(input.x, input.y, input.w, input.h);
+        ctx.strokeRect(input.x, input.y, input.w, input.h);
+      }
+      ctx.restore();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText((m.joinCode || "") + (focus && Math.floor(performance.now() / 420) % 2 === 0 ? "_" : ""), input.x + 14, input.y + 24);
+      const inputBtn = this.button(input.x, input.y, input.w, input.h, "roomCode", () => { this.profileEditingField = "roomCode"; }, true);
+      inputBtn.customDraw = true;
+      this.buttons.push(inputBtn);
+      this.buttons.push(this.button(644, 356, 72, 36, "Join", () => this.joinRoomCode(), true));
+      this.buttons.push(this.button(724, 356, 82, 36, "Copy Invite", () => this.copyRoomInvite(), true));
+      this.buttons.push(this.button(160, 422, 140, 36, "Host Room", () => this.hostRoomCode(), true));
+      this.buttons[this.buttons.length - 1].primary = true;
+      this.buttons.push(this.button(320, 422, 140, 36, "Join Code", () => this.joinRoomCode(), true));
+      this.buttons[this.buttons.length - 1].primary = true;
+      this.buttons.push(this.button(502, 422, 118, 36, "Disconnect", () => this.disconnectMultiplayer(), m.connected));
+      this.buttons.push(this.button(680, 422, 112, 36, "Back", () => { this.profileEditingField = ""; this.menuMode = "main"; }, true));
+      this.drawButtons(ctx);
+    };
+
+    const __bb53WriteStatus = BlockboundGame.prototype.writeStatus;
+    BlockboundGame.prototype.writeStatus = function () {
+      __bb53WriteStatus.call(this);
+      if (!this.statusEl) return;
+      try {
+        const data = JSON.parse(this.statusEl.textContent || "{}");
+        const m = this.ensureMultiplayerState();
+        data.multiplayer = Object.assign(data.multiplayer || {}, {
+          connected: !!m.connected,
+          mode: m.mode,
+          roomCode: m.roomCode,
+          status: m.status,
+          transport: m.transport,
+          players: Object.keys(this.remotePlayers || {}).length + (m.connected ? 1 : 0)
+        });
+        this.statusEl.textContent = JSON.stringify(data);
+      } catch (e) {}
+    };
+
+    BlockboundGame.prototype.CreateRoomCode = function () { return this.hostRoomCode(); };
+    BlockboundGame.prototype.JoinRoomCode = function (code) { return this.joinRoomCode(code); };
+    BlockboundGame.prototype.DisconnectMultiplayer = function () { return this.disconnectMultiplayer(); };
+    BlockboundGame.prototype.MultiplayerWorldSnapshot = function () { return this.multiplayerWorldSnapshot(); };
+    BlockboundGame.prototype.ApplyMultiplayerWorldSnapshot = function (snapshot) { return this.applyMultiplayerWorldSnapshot(snapshot); };
   })();
 
 

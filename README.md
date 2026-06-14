@@ -67,6 +67,14 @@ Worlds can be created, loaded, renamed, duplicated, deleted with confirmation, e
 
 The Create World menu now uses a Bedrock-style layout with a top back bar, left preview/sidebar tabs, a green Create button, and right-side settings panels. It supports name, seed, game mode, difficulty, world size, structures, starting chest, keep inventory, cheats, and texture pack. The pause menu includes save, world settings, controls, graphics, audio, export, and return-to-menu confirmation.
 
+## Multiplayer
+
+Room-code multiplayer now has a working client and relay. Local preview uses a same-browser fallback for quick testing; deployed internet play uses the Cloudflare Worker in `worker/multiplayer-worker.js`.
+
+- Host Room starts a shared world and gives a code.
+- Join Code connects to that code, receives the host world, shows remote players, and syncs mined/placed blocks and background walls.
+- Deploy the Worker with the config in `worker/wrangler.toml`, then route `/api/multiplayer` to it or set `window.BLOCKBOUND_MULTIPLAYER_URL` before loading `src/blockbound.js`.
+
 ## Verification
 
 - Runtime self-test: open `tools/selftest.html`

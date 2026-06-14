@@ -75,6 +75,32 @@
       return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
     }
 
+    function rectInside(inner, outer) {
+      return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+    }
+
+    function averageLuma(ctx, x, y, w, h) {
+      const data = ctx.getImageData(x, y, w, h).data;
+      let total = 0;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        total += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+        count++;
+      }
+      return count ? total / count : 0;
+    }
+
+    function averageAlpha(ctx, x, y, w, h) {
+      const data = ctx.getImageData(x, y, w, h).data;
+      let total = 0;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        total += data[i + 3];
+        count++;
+      }
+      return count ? total / count : 0;
+    }
+
     if (new URLSearchParams(location.search).has("cleanup")) {
       cleanupSelfTestWorlds();
     } else {
@@ -96,6 +122,25 @@
         results.push(assert("texture pack only targets items and blocks", textureKeys.length > 40 && textureKeys.every(key => key.startsWith("item.") || key.startsWith("block."))));
         results.push(assert("texture pack does not replace gui chrome", !game.textureFor("ui.button") && !game.textureFor("ui.slot") && !game.textureFor("ui.inventoryPanel")));
         results.push(assert("texture pack skips extracted gui fallback", triedTexturePaths.every(path => path.indexOf("imported_inventory_gui/") === -1)));
+        const grassCandidates = (game.importedTextures && game.importedTextures.tried && game.importedTextures.tried["block." + window.BlockboundRuntime.BLOCK.GRASS]) || [];
+        results.push(assert("grass block uses provided sprite first", grassCandidates[0] === "textures/block/grass_block_top.png" && grassCandidates[1] === "textures/block/grass_block_side.png"));
+        const wallStyle = game.wallVisualSettings();
+        results.push(assert("background wall style is opaque and recessed", wallStyle.textureAlpha >= 0.95 && wallStyle.colorAlpha >= 0.95 && wallStyle.coolShadeAlpha >= 0.25 && wallStyle.exposedEdgeAlpha >= 0.3));
+        assertDraws(results, "background wall draws cleanly", () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 64;
+          canvas.height = 32;
+          const wallCtx = canvas.getContext("2d");
+          game.drawBlock(wallCtx, window.BlockboundRuntime.BLOCK.STONE, 0, 0);
+          game.ensureWallLayer();
+          game.worldWalls[1][1] = window.BlockboundRuntime.BLOCK.STONE;
+          game.drawWallBlock(wallCtx, window.BlockboundRuntime.BLOCK.STONE, 32, 0, 1, 1);
+          const foregroundLuma = averageLuma(wallCtx, 4, 4, 24, 24);
+          const wallLuma = averageLuma(wallCtx, 36, 4, 24, 24);
+          const wallAlpha = averageAlpha(wallCtx, 36, 4, 24, 24);
+          if (!(wallLuma < foregroundLuma * 0.88)) throw new Error("wall luma " + wallLuma.toFixed(1) + " foreground " + foregroundLuma.toFixed(1));
+          if (!(wallAlpha > 252)) throw new Error("wall alpha " + wallAlpha.toFixed(1));
+        });
         game.state = "mainMenu";
         game.menuMode = "main";
         game.drawMainMenu(game.ctx);
@@ -121,11 +166,33 @@
         results.push(assert("empty username finalizes on submit", game.playerProfile.username === "Player"));
         const hostedCode = game.CreateRoomCode();
         results.push(assert("room code hosts six safe characters", /^[A-Z0-9]{6}$/.test(hostedCode)));
+        results.push(assert("multiplayer host starts playable room", game.state === "playing" && game.multiplayerState.connected && game.multiplayerState.mode === "host" && ["local", "websocket"].includes(game.multiplayerState.transport)));
+        const mpSnapshot = game.MultiplayerWorldSnapshot();
+        results.push(assert("multiplayer snapshot contains world layers", mpSnapshot && mpSnapshot.type === "worldSnapshot" && mpSnapshot.world && mpSnapshot.walls && Array.isArray(mpSnapshot.surface)));
+        const patchX = Math.floor(game.player.x / 32) + 3;
+        const patchY = Math.floor(game.player.y / 32);
+        game.applyMultiplayerWorldPatch({ type: "worldPatch", changes: [{ layer: "world", x: patchX, y: patchY, id: window.BlockboundRuntime.BLOCK.STONE, fluid: null }] });
+        results.push(assert("multiplayer world patch applies block changes", game.getBlock(patchX, patchY) === window.BlockboundRuntime.BLOCK.STONE));
+        game.receiveMultiplayerMessage({ type: "player", protocol: 1, room: hostedCode, clientId: "friend-selftest", profile: { username: "Friend", skinTone: "#d79b72", hairColor: "#2b1a12", shirtColor: "#10b981", pantsColor: "#1f2937", accentColor: "#70d6ff", style: "Builder" }, player: { x: game.player.x + 48, y: game.player.y, w: 22, h: 42, vx: 0, vy: 0, facing: 1, grounded: true, health: 100, held: "woodenPickaxe" } });
+        results.push(assert("multiplayer stores remote players", !!(game.remotePlayers && game.remotePlayers["friend-selftest"])));
+        assertDraws(results, "multiplayer remote player draws", () => game.drawRemotePlayers(game.ctx));
         game.menuMode = "multiplayer";
         game.drawMainMenu(game.ctx);
         const multiplayerButtons = game.buttons.map(b => b.text);
-        results.push(assert("multiplayer code menu has core actions", ["Host Room", "Join Code", "Copy Invite", "Back"].every(label => multiplayerButtons.includes(label))));
+        results.push(assert("multiplayer code menu has core actions", ["Host Room", "Join Code", "Copy Invite", "Disconnect", "Back"].every(label => multiplayerButtons.includes(label))));
         results.push(assert("room code join normalizes input", game.JoinRoomCode("abc123") && game.multiplayerState.roomCode === "ABC123" && game.multiplayerState.mode === "join"));
+        game.DisconnectMultiplayer();
+        game.worldMeta.gameMode = "Survival";
+        const unsupportedModeSet = game.setGameMode("Builder");
+        results.push(assert("unsupported game modes are rejected", unsupportedModeSet === false && game.gameMode() === "Survival"));
+        game.worldMeta.gameMode = "Builder";
+        results.push(assert("old unsupported modes normalize to survival", game.gameMode() === "Survival" && game.worldMeta.gameMode === "Survival"));
+        game.worldMeta.cheats = true;
+        game.setGameMode("Survival");
+        game.cycleGamemodeSwitcher(1);
+        const switchedCreative = game.gameMode() === "Creative";
+        game.cycleGamemodeSwitcher(1);
+        results.push(assert("gamemode switcher only cycles survival creative", switchedCreative && game.gameMode() === "Survival"));
         game.state = "pause";
         game.drawPause(game.ctx);
         const pauseButtons = game.buttons.map(b => b.text);
@@ -155,6 +222,29 @@
           game.stationSlots.furnace.fuel = { id: "coal", count: 1 };
           game.drawStationInventory(game.ctx);
         });
+        const stationLayout = game.inventoryLayout();
+        const stationSection = game.stationWorkSectionRect(stationLayout);
+        results.push(assert("station work panel clears title bar", stationSection.y >= stationLayout.stationPanel.y + 66));
+        const furnaceMap = game.stationSlotRects(stationLayout);
+        const flame = game.stationFlameRect(stationLayout, furnaceMap);
+        const asRect = slot => ({ x: slot.x, y: slot.y, w: slot.size, h: slot.size });
+        results.push(assert("furnace flame does not overlap slots", !rectsOverlap(flame, asRect(furnaceMap.input)) && !rectsOverlap(flame, asRect(furnaceMap.fuel))));
+        const worldHotbar = game.hotbarLayout();
+        results.push(assert("world hotbar is inactive while container open", game.hotbarSlotAt(worldHotbar.x + 8, worldHotbar.y + 8) === -1));
+        game.stationContext = "table";
+        game.recipeCategory = "all";
+        game.recipeScroll = 0;
+        game.recipeScrollTarget = 0;
+        game.selectedRecipeId = "planks";
+        const tableLayout = game.inventoryLayout();
+        const tableRects = game.craftingTablePanelRects(tableLayout);
+        results.push(assert("crafting table uses 50/50 panels", tableRects.recipe.w === tableRects.panel.w && tableRects.recipe.h === tableRects.panel.h && tableRects.recipe.x + tableRects.recipe.w < tableRects.panel.x));
+        results.push(assert("crafting table recipe half contains controls", rectInside(tableRects.recipeGrid, tableRects.recipe) && rectInside(tableRects.recipeTabs, tableRects.recipe) && rectInside(tableRects.recipeToggle, tableRects.recipe)));
+        results.push(assert("crafting table work half contains controls", rectInside(tableRects.craftGrid, tableRects.panel) && rectInside(tableRects.output, tableRects.panel) && rectInside(tableRects.detail, tableRects.panel) && rectInside(tableRects.craftOne, tableRects.panel) && rectInside(tableRects.craftMax, tableRects.panel)));
+        results.push(assert("crafting table right controls do not overlap", !rectsOverlap(tableRects.craftGrid, tableRects.output) && !rectsOverlap(tableRects.output, tableRects.detail) && !rectsOverlap(tableRects.detail, tableRects.craftOne) && !rectsOverlap(tableRects.craftOne, tableRects.craftMax)));
+        assertDraws(results, "50/50 crafting table gui draws", () => {
+          game.drawStationInventory(game.ctx);
+        });
         assertDraws(results, "modern enchanting gui draws", () => {
           game.stationContext = "enchanting";
           game.stationSlots.enchanting.input = { id: "ironSword", count: 1 };
@@ -180,15 +270,31 @@
         });
         const survivalLayout = game.inventoryLayout();
         const craft = survivalLayout.crafting;
-        const craftBox = { x: craft.x - 16, y: craft.y - 34, w: 132, h: 126 };
-        const backpackBox = { x: survivalLayout.mainSlots[0].x - 10, y: survivalLayout.mainSlots[0].y - 28, w: 342, h: 134 };
-        const hotbarBox = { x: survivalLayout.hotbarSlots[0].x - 10, y: survivalLayout.hotbarSlots[0].y - 24, w: 342, h: 58 };
-        results.push(assert("survival inventory sections do not overlap", !rectsOverlap(survivalLayout.preview, backpackBox) && !rectsOverlap(craftBox, backpackBox) && !rectsOverlap(craftBox, hotbarBox)));
+        const craftBox = survivalLayout.craftingFrame || { x: craft.x - 16, y: craft.y - 34, w: 132, h: 126 };
+        const sections = game.survivalInventorySectionRects(survivalLayout);
+        results.push(assert("survival inventory sections do not overlap", !rectsOverlap(sections.character, sections.backpack) && !rectsOverlap(sections.backpack, sections.hotbar) && !rectsOverlap(craftBox, sections.backpack) && !rectsOverlap(craftBox, sections.hotbar)));
+        const backpackSlotsBox = { x: survivalLayout.mainSlots[0].x, y: survivalLayout.mainSlots[0].y, w: 9 * 36 - 2, h: 3 * 36 - 2 };
+        const hotbarSlotsBox = { x: survivalLayout.hotbarSlots[0].x, y: survivalLayout.hotbarSlots[0].y, w: 9 * 36 - 2, h: 34 };
+        results.push(assert("survival inventory slots stay inside sections", sections.backpack.y < backpackSlotsBox.y && sections.backpack.y + sections.backpack.h >= backpackSlotsBox.y + backpackSlotsBox.h && sections.hotbar.y < hotbarSlotsBox.y && sections.hotbar.y + sections.hotbar.h >= hotbarSlotsBox.y + hotbarSlotsBox.h));
+        const align = game.survivalInventoryAlignmentRects(survivalLayout);
+        results.push(assert("survival inventory sections share edges", sections.character.x === sections.backpack.x && sections.backpack.x === sections.hotbar.x && sections.character.w === sections.backpack.w && sections.backpack.w === sections.hotbar.w));
+        results.push(assert("survival top controls stay inside character section", rectInside(align.preview, sections.character) && rectInside(align.armorColumn, sections.character) && rectInside(align.offhand, sections.character) && rectInside(align.craftingFrame, sections.character)));
+        results.push(assert("survival top controls do not overlap", !rectsOverlap(align.armorColumn, align.preview) && !rectsOverlap(align.preview, align.offhand) && !rectsOverlap(align.offhand, align.craftingFrame)));
+        results.push(assert("survival slot rows are centered evenly", align.backpackSlots.x === align.hotbarSlots.x && align.backpackSlots.w === align.hotbarSlots.w && rectInside(align.backpackSlots, sections.backpack) && rectInside(align.hotbarSlots, sections.hotbar)));
         const recipeGrid = game.recipeGridLayout();
         const recipePanel = survivalLayout.recipe;
         const gridRight = recipeGrid.x + recipeGrid.cols * (recipeGrid.size + recipeGrid.gap) - recipeGrid.gap;
         const gridBottom = recipeGrid.y + recipeGrid.rows * (recipeGrid.size + recipeGrid.gap) - recipeGrid.gap;
         results.push(assert("survival recipe grid stays inside panel", gridRight <= recipePanel.x + recipePanel.w - 24 && gridBottom <= recipePanel.y + recipePanel.h - 60));
+        const recipeToggle = game.recipeToggleRect();
+        const recipeHeader = { x: recipePanel.x + 10, y: recipePanel.y + 10, w: recipePanel.w - 20, h: 42 };
+        const recipeTabs = game.recipeTabLayout();
+        const tabBand = { x: recipeTabs.x, y: recipeTabs.y, w: 9 * recipeTabs.size + 8 * recipeTabs.gap, h: recipeTabs.size };
+        const labelBand = { x: recipePanel.x + 24, y: game.recipeCategoryLabelY() - 12, w: recipePanel.w - 48, h: 16 };
+        const gridBand = { x: recipeGrid.x, y: recipeGrid.y, w: gridRight - recipeGrid.x, h: gridBottom - recipeGrid.y };
+        results.push(assert("recipe toggle clears title header", !rectsOverlap(recipeToggle, recipeHeader)));
+        results.push(assert("recipe tabs clear toggle", !rectsOverlap(tabBand, recipeToggle)));
+        results.push(assert("recipe label clears tabs and grid", !rectsOverlap(labelBand, tabBand) && !rectsOverlap(labelBand, gridBand)));
         const firstRecipe = game.visibleRecipes()[0];
         results.push(assert("survival recipe hitbox matches visible tile", !firstRecipe || game.recipeAt(recipeGrid.x + recipeGrid.size / 2, recipeGrid.y + recipeGrid.size / 2) === firstRecipe.id));
         game.inventoryOpen = false;

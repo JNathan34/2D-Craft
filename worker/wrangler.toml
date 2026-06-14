@@ -1,0 +1,11 @@
+name = "blockbound-multiplayer"
+main = "multiplayer-worker.js"
+compatibility_date = "2026-06-14"
+
+[[durable_objects.bindings]]
+name = "BLOCKBOUND_ROOMS"
+class_name = "BlockboundRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BlockboundRoom"]
