@@ -324,12 +324,3 @@ Flow:
 3. Second player opens Multiplayer -> enters code -> Join Room.
 
 The game now uses the Cloudflare Worker relay URL directly and sends a full compressed world snapshot when hosting, so joiners receive the actual hosted world instead of a separate local room world. Live block, chest, door, fluid, time, and weather patches are then relayed after joining.
-
-## Patch 58 debug build
-
-This build includes a temporary in-game debug console at the bottom-left of the page.
-
-- Press F2 to hide/show it.
-- Click Copy logs after reproducing a multiplayer issue.
-- It logs JavaScript errors, WebSocket open/close/error events, multiplayer messages, and snapshot progress.
-- Hosted world snapshots are now sent gradually instead of all at once to reduce freezes.

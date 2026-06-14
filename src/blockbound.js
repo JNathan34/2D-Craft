@@ -21878,6 +21878,446 @@
     }
   })();
 
+
+  // Patch 59: force reliable WebSocket handshake, request-based snapshots, and freeze guard.
+  // The previous builds could open the WebSocket but fail to register with the relay because
+  // some hello/request messages were attempted while the multiplayer state was still "connecting".
+  // This patch sends the relay handshake directly through the open socket, handles welcome messages
+  // before older filters can drop them, and only sends large world snapshots when a joiner asks.
+  (function () {
+    const PATCH59 = "relay-handshake-2026-06-14";
+    const SNAPSHOT_CHUNK_SIZE = 8000;
+    const SNAPSHOT_BATCH = 4;
+    const SNAPSHOT_BACKPRESSURE = 700000;
+    const SNAPSHOT_MIN_GAP = 2500;
+
+    function dbg(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) {
+          window.BB_DEBUG.log(level || "log", "Patch59", args.join(" "));
+        } else if (typeof console !== "undefined") {
+          (console[level] || console.log).apply(console, ["Patch59"].concat(args));
+        }
+      } catch (e) {}
+    }
+
+    function clone(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function stateOf(game) {
+      return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {});
+    }
+
+    function ownId(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; } catch (e) { return ""; }
+    }
+
+    function roomOf(game) {
+      try {
+        const m = stateOf(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+
+    function profileOf(game) {
+      try {
+        const p = game.ensurePlayerProfile ? game.ensurePlayerProfile() : {};
+        return {
+          username: String(p.username || "Player").slice(0, 16),
+          skinTone: p.skinTone,
+          hairColor: p.hairColor,
+          shirtColor: p.shirtColor,
+          pantsColor: p.pantsColor,
+          accentColor: p.accentColor,
+          style: p.style || "Explorer"
+        };
+      } catch (e) { return { username: "Player", style: "Explorer" }; }
+    }
+
+    function playerPacket(game) {
+      try { if (game.multiplayerPlayerPacket) return game.multiplayerPlayerPacket(); } catch (e) {}
+      const p = game.player || {};
+      return {
+        x: Math.round(Number(p.x) || 0),
+        y: Math.round(Number(p.y) || 0),
+        w: Math.round(Number(p.w) || 22),
+        h: Math.round(Number(p.h) || 42),
+        vx: Math.round(Number(p.vx) || 0),
+        vy: Math.round(Number(p.vy) || 0),
+        facing: p.facing || 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: "",
+        mode: game.gameMode ? game.gameMode() : "Survival"
+      };
+    }
+
+    function normalizeMessage(game, message) {
+      const m = stateOf(game);
+      const msg = Object.assign({}, message || {});
+      msg.protocol = msg.protocol || 1;
+      msg.room = game.normalizeRoomCode ? game.normalizeRoomCode(msg.room || m.roomCode || m.joinCode) : String(msg.room || m.roomCode || m.joinCode || "").toUpperCase();
+      msg.clientId = msg.clientId || ownId(game);
+      msg.sentAt = msg.sentAt || Date.now();
+      return msg;
+    }
+
+    function rawSend(game, message) {
+      if (!message || game.multiplayerApplyingRemote) return false;
+      const msg = normalizeMessage(game, message);
+      const t = game.multiplayerTransport || {};
+      try {
+        if (t.ws && t.ws.readyState === WebSocket.OPEN) {
+          const text = typeof msg === "string" ? msg : JSON.stringify(msg);
+          t.ws.send(text);
+          if (msg.type !== "player" && msg.type !== "clock" && msg.type !== "worldSnapshotChunk") dbg("log", "sent", msg.type, "room=" + (msg.room || "?"), "bytes=" + text.length);
+          return true;
+        }
+        if (t.channel) {
+          t.channel.postMessage(msg);
+          if (msg.type !== "player" && msg.type !== "clock") dbg("log", "sent-local", msg.type, "room=" + (msg.room || "?"));
+          return true;
+        }
+      } catch (e) {
+        const m = stateOf(game);
+        m.lastError = e && e.message ? e.message : String(e);
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        dbg("error", "send failed", msg.type || "?", m.lastError);
+      }
+      if (msg.type !== "player" && msg.type !== "clock") dbg("warn", "send skipped", msg.type || "?", "ready=" + (t.ws ? t.ws.readyState : "none"));
+      return false;
+    }
+
+    function sendHello(game, role, code) {
+      const msg = {
+        type: "hello",
+        protocol: 1,
+        room: code || roomOf(game),
+        clientId: ownId(game),
+        host: role === "host" || stateOf(game).mode === "host",
+        profile: profileOf(game),
+        player: playerPacket(game)
+      };
+      return rawSend(game, msg);
+    }
+
+    function prepareFullSnapshot(game) {
+      try {
+        if (game.multiplayerWorldSnapshot) return normalizeMessage(game, game.multiplayerWorldSnapshot());
+      } catch (e) { dbg("error", "snapshot builder crashed", e && (e.stack || e.message)); }
+      return normalizeMessage(game, {
+        type: "worldSnapshot",
+        lite: true,
+        changes: Object.values(game.multiplayerChangedTiles || {}),
+        chests: clone(game.chests || {}),
+        tombstones: clone(game.tombstones || {}),
+        doorStates: clone(game.doorStates || {}),
+        fluidLevels: clone(game.fluidLevels || {}),
+        dayTime: game.dayTime || 75,
+        dayNumber: game.dayNumber || 1,
+        weather: game.weather || "Clear",
+        weatherTimer: game.weatherTimer || 90
+      });
+    }
+
+    function sendSnapshotChunked(game, reason) {
+      const m = stateOf(game);
+      if (!m || m.mode !== "host") return false;
+      const now = Date.now();
+      if (game.__bb59SnapshotSending) {
+        dbg("warn", "snapshot skipped", "already sending");
+        return true;
+      }
+      if (game.__bb59LastSnapshotAt && now - game.__bb59LastSnapshotAt < SNAPSHOT_MIN_GAP) {
+        dbg("warn", "snapshot skipped", "too soon");
+        return true;
+      }
+      const snapshot = prepareFullSnapshot(game);
+      let text = "";
+      const started = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+      try { text = JSON.stringify(snapshot); } catch (e) {
+        m.status = "Snapshot error";
+        m.lastError = e && e.message ? e.message : String(e);
+        m.lastAction = "The hosted world could not be packaged.";
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        dbg("error", "snapshot stringify failed", m.lastError);
+        return false;
+      }
+      const took = Math.round(((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - started);
+      dbg("info", "snapshot ready", "reason=" + (reason || "request"), "bytes=" + text.length, "ms=" + took);
+      game.__bb59LastSnapshotAt = now;
+
+      if (text.length < SNAPSHOT_CHUNK_SIZE * 2) {
+        return rawSend(game, snapshot);
+      }
+
+      const id = "snap59-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+      const total = Math.ceil(text.length / SNAPSHOT_CHUNK_SIZE);
+      game.__bb59SnapshotSending = true;
+      m.status = "Hosting online";
+      m.lastAction = "Sending hosted world: 0/" + total + " chunks.";
+      game.saveMultiplayerState && game.saveMultiplayerState();
+      rawSend(game, { type: "worldSnapshotStart", snapshotId: id, total, bytes: text.length, worldName: snapshot.worldName || "World", room: snapshot.room });
+      let index = 0;
+      function next() {
+        try {
+          const ws = game.multiplayerTransport && game.multiplayerTransport.ws;
+          if (!ws || ws.readyState !== WebSocket.OPEN) {
+            game.__bb59SnapshotSending = false;
+            dbg("warn", "snapshot stopped", "socket closed");
+            return;
+          }
+          if (ws.bufferedAmount > SNAPSHOT_BACKPRESSURE) {
+            setTimeout(next, 60);
+            return;
+          }
+          let sent = 0;
+          while (index < total && sent < SNAPSHOT_BATCH) {
+            rawSend(game, {
+              type: "worldSnapshotChunk",
+              snapshotId: id,
+              index,
+              total,
+              data: text.slice(index * SNAPSHOT_CHUNK_SIZE, (index + 1) * SNAPSHOT_CHUNK_SIZE),
+              room: snapshot.room
+            });
+            index++;
+            sent++;
+          }
+          if (index === 1 || index === total || index % 12 === 0) {
+            m.lastAction = "Sending hosted world: " + index + "/" + total + " chunks.";
+            game.saveMultiplayerState && game.saveMultiplayerState();
+          }
+          if (index < total) return setTimeout(next, 10);
+          rawSend(game, { type: "worldSnapshotEnd", snapshotId: id, total, room: snapshot.room });
+          game.__bb59SnapshotSending = false;
+          m.status = "Hosting online";
+          m.lastAction = "Hosted world sent. Blocks, chests and weather are live.";
+          game.saveMultiplayerState && game.saveMultiplayerState();
+          dbg("info", "snapshot sent", "chunks=" + total);
+        } catch (e) {
+          game.__bb59SnapshotSending = false;
+          m.lastError = e && e.message ? e.message : String(e);
+          game.saveMultiplayerState && game.saveMultiplayerState();
+          dbg("error", "snapshot send crashed", e && (e.stack || e.message));
+        }
+      }
+      setTimeout(next, 0);
+      return true;
+    }
+
+    const __bb59OldSend = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (!message) return false;
+      const m = stateOf(this);
+      const type = message.type || "unknown";
+
+      // Huge snapshots are only allowed when a joiner asks for them. This stops the one-minute freeze
+      // caused by older patches resending the entire world on a timer.
+      if (type === "worldSnapshot" && message.full) {
+        const allowed = m.mode === "host" && this.__bb59SnapshotAllowUntil && Date.now() < this.__bb59SnapshotAllowUntil;
+        if (!allowed) {
+          dbg("warn", "blocked automatic full snapshot", "mode=" + (m.mode || "?"), "connected=" + !!m.connected);
+          return true;
+        }
+        return sendSnapshotChunked(this, "allowed");
+      }
+
+      // While connecting/opening, send directly through the actual socket. This avoids the old
+      // connected=false guard swallowing hello/requestSnapshot messages.
+      const t = this.multiplayerTransport || {};
+      if (t.ws || t.channel) return rawSend(this, message);
+      return __bb59OldSend ? __bb59OldSend.call(this, message) : false;
+    };
+
+    const __bb59OldReceive = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (!msg || typeof msg !== "object") return __bb59OldReceive ? __bb59OldReceive.call(this, raw) : false;
+      const m = stateOf(this);
+      const id = ownId(this);
+      const type = msg.type || "unknown";
+      if (type !== "player" && type !== "clock" && type !== "worldSnapshotChunk") dbg("log", "recv", type, "from=" + String(msg.clientId || "?").slice(0, 8), "room=" + (msg.room || ""));
+
+      // Welcome comes back with our own clientId. Older filters dropped it as "own message".
+      if (type === "welcome") {
+        m.connected = true;
+        m.transport = this.multiplayerTransport && this.multiplayerTransport.kind || "websocket";
+        m.players = Math.max(1, Number(msg.peers || 1));
+        m.host = msg.hostId ? msg.hostId === id : !!m.host;
+        m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+        m.lastAction = "Relay registered. Room " + (msg.room || m.roomCode || "") + " has " + m.players + " player" + (m.players === 1 ? "" : "s") + ".";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        return true;
+      }
+
+      if (msg.clientId && msg.clientId === id) return false;
+      if (msg.room && m.roomCode && msg.room !== m.roomCode) return false;
+
+      if (type === "hello") {
+        const peerId = msg.clientId;
+        if (peerId) {
+          this.remotePlayers = this.remotePlayers || {};
+          this.remotePlayers[peerId] = Object.assign(this.remotePlayers[peerId] || {}, {
+            id: peerId,
+            profile: msg.profile || (this.remotePlayers[peerId] && this.remotePlayers[peerId].profile) || { username: "Player" },
+            player: msg.player || {},
+            lastSeen: (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(),
+            lastPacket: msg.sentAt || Date.now()
+          });
+        }
+        m.players = Object.keys(this.remotePlayers || {}).length + (m.connected ? 1 : 0);
+        m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        if (m.mode === "host") {
+          this.__bb59SnapshotAllowUntil = Date.now() + 8000;
+          setTimeout(() => sendSnapshotChunked(this, "peer-hello"), 200);
+        }
+        return true;
+      }
+
+      if (type === "requestSnapshot") {
+        if (m.mode === "host") {
+          this.__bb59SnapshotAllowUntil = Date.now() + 8000;
+          setTimeout(() => sendSnapshotChunked(this, "requestSnapshot"), 50);
+        }
+        return true;
+      }
+
+      return __bb59OldReceive ? __bb59OldReceive.call(this, raw) : false;
+    };
+
+    const __bb59OldOpenWs = BlockboundGame.prototype.multiplayerOpenWebSocket;
+    BlockboundGame.prototype.multiplayerOpenWebSocket = function (role, code) {
+      const url = this.multiplayerWebSocketUrl ? this.multiplayerWebSocketUrl(code) : "";
+      dbg("info", "open", "role=" + role, "room=" + code, "url=" + url);
+      if (!url) return this.multiplayerOpenLocalRelay ? this.multiplayerOpenLocalRelay(role, code, "No Worker URL was available.") : false;
+
+      this.multiplayerCloseTransport && this.multiplayerCloseTransport();
+      this.remotePlayers = {};
+      const m = stateOf(this);
+      m.mode = role;
+      m.roomCode = code;
+      m.joinCode = code;
+      m.connected = false;
+      m.transport = "connecting";
+      m.host = role === "host";
+      m.clientId = ownId(this);
+      m.status = "Connecting to relay";
+      m.lastAction = "Opening Cloudflare relay...";
+      m.lastError = "";
+      this.saveMultiplayerState && this.saveMultiplayerState();
+
+      let ws;
+      let opened = false;
+      try { ws = new WebSocket(url); }
+      catch (e) {
+        m.status = "Relay blocked";
+        m.transport = "offline";
+        m.lastError = e && e.message ? e.message : String(e);
+        m.lastAction = "The browser blocked the Worker WebSocket.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        dbg("error", "new WebSocket failed", m.lastError);
+        return false;
+      }
+
+      const game = this;
+      this.multiplayerTransport = { kind: "websocket", ws, role, roomCode: code, closedByUs: false };
+
+      function markOpen() {
+        if (opened) return;
+        opened = true;
+        if (game.multiplayerReconnectTimer) {
+          clearTimeout(game.multiplayerReconnectTimer);
+          game.multiplayerReconnectTimer = null;
+        }
+        const sm = stateOf(game);
+        sm.connected = true;
+        sm.transport = "websocket";
+        sm.status = role === "host" ? "Hosting online" : "Joined online";
+        sm.lastAction = role === "host" ? "Relay socket open. Waiting for players..." : "Relay socket open. Asking host for world...";
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        dbg("info", "socket open", "room=" + code, "id=" + sm.clientId);
+        sendHello(game, role, code);
+        if (role !== "host") rawSend(game, { type: "requestSnapshot", room: code });
+        game.addNotification && game.addNotification(sm.status + ": " + code);
+      }
+
+      ws.onopen = markOpen;
+      ws.addEventListener && ws.addEventListener("open", markOpen);
+      ws.onmessage = function (event) {
+        try { game.receiveMultiplayerMessage(JSON.parse(event.data)); }
+        catch (e) { dbg("error", "message parse failed", e && e.message); }
+      };
+      ws.onerror = function () {
+        const sm = stateOf(game);
+        sm.lastError = "Relay WebSocket error";
+        if (!opened) {
+          sm.connected = false;
+          sm.transport = "offline";
+          sm.status = "Relay error";
+          sm.lastAction = "The Worker WebSocket errored before it opened.";
+        }
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        dbg("error", "socket error", "room=" + code, "state=" + ws.readyState);
+      };
+      ws.onclose = function (event) {
+        if (!game.multiplayerTransport || game.multiplayerTransport.ws !== ws || game.multiplayerTransport.closedByUs) return;
+        const sm = stateOf(game);
+        sm.connected = false;
+        sm.transport = "offline";
+        sm.status = opened ? "Disconnected" : "Relay closed";
+        sm.lastAction = opened ? "Connection to the room relay closed." : "Relay closed before opening. Code " + ((event && event.code) || "?") + ".";
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        dbg("warn", "socket close", "code=" + ((event && event.code) || "?"), "clean=" + !!(event && event.wasClean));
+      };
+      this.multiplayerReconnectTimer = setTimeout(function () {
+        if (!opened && game.multiplayerTransport && game.multiplayerTransport.ws === ws) {
+          const sm = stateOf(game);
+          sm.connected = false;
+          sm.transport = "offline";
+          sm.status = "Relay timeout";
+          sm.lastAction = "The socket did not open in time. The test page may still be worth checking.";
+          game.saveMultiplayerState && game.saveMultiplayerState();
+          try { ws.close(); } catch (e) {}
+          dbg("warn", "socket timeout", "room=" + code);
+        }
+      }, 10000);
+      return true;
+    };
+
+    const __bb59OldUpdateMultiplayer = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      try {
+        const out = __bb59OldUpdateMultiplayer ? __bb59OldUpdateMultiplayer.call(this, Math.min(Number(dt) || 0, 0.05)) : undefined;
+        // Extra hello pulse for cases where the Worker missed the first one.
+        const m = stateOf(this);
+        if (m && m.connected && this.multiplayerTransport && this.multiplayerTransport.ws && this.multiplayerTransport.ws.readyState === WebSocket.OPEN) {
+          this.__bb59HelloTimer = (this.__bb59HelloTimer || 0) + (dt || 0);
+          if (this.__bb59HelloTimer > 3 && Object.keys(this.remotePlayers || {}).length === 0) {
+            this.__bb59HelloTimer = 0;
+            sendHello(this, m.mode || "join", m.roomCode || m.joinCode);
+            if (m.mode !== "host" && !m.snapshotApplied) rawSend(this, { type: "requestSnapshot" });
+          }
+        }
+        return out;
+      } catch (e) {
+        dbg("error", "updateMultiplayer crashed", e && (e.stack || e.message));
+        const m = stateOf(this);
+        m.status = "Multiplayer error";
+        m.lastError = e && e.message ? e.message : String(e);
+        m.lastAction = "Copy the debug logs.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+      }
+    };
+
+    dbg("info", "loaded", PATCH59);
+  })();
+
   function mount(options) {
     return new BlockboundGame(options || {});
   }
