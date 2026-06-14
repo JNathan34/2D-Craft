@@ -8,6 +8,9 @@
 </head>
 <body>
   <main id="game-root" aria-label="Blockbound Survival game"></main>
+  <script>
+    window.BLOCKBOUND_MULTIPLAYER_URL = "https://blockbound-multiplayer.jacobnathan1718.workers.dev/api/multiplayer";
+  </script>
   <script src="src/blockbound.js"></script>
   <script>
     window.BlockboundRuntime.mount({ host: document.getElementById("game-root") });
