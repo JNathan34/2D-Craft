@@ -19554,6 +19554,7 @@
     const MP_LOCAL_PREFIX = "blockbound-survival-room-";
     const MP_SESSION_KEY = "blockbound-survival-client-id-v1";
     const MP_PROTOCOL = 1;
+    const MP_DEFAULT_ENDPOINT = "https://blockbound-multiplayer.jacobnathan1718.workers.dev/api/multiplayer";
 
     function mpNow() {
       return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
@@ -19614,26 +19615,17 @@
     };
 
     BlockboundGame.prototype.ensureMultiplayerClientId = function () {
+      // Use a fresh in-memory id each page load. Some browsers copy sessionStorage
+      // when a tab is duplicated, which made two test players look like the same player.
       if (this.multiplayerClientId) return this.multiplayerClientId;
-      try {
-        const stored = sessionStorage.getItem(MP_SESSION_KEY);
-        if (stored) {
-          this.multiplayerClientId = stored;
-          return stored;
-        }
-        const id = mpId();
-        sessionStorage.setItem(MP_SESSION_KEY, id);
-        this.multiplayerClientId = id;
-        return id;
-      } catch (e) {
-        this.multiplayerClientId = this.multiplayerClientId || mpId();
-        return this.multiplayerClientId;
-      }
+      this.multiplayerClientId = mpId();
+      try { sessionStorage.setItem(MP_SESSION_KEY, this.multiplayerClientId); } catch (e) {}
+      return this.multiplayerClientId;
     };
 
     BlockboundGame.prototype.multiplayerEndpointSetting = function () {
       const m = this.ensureMultiplayerState();
-      return String(m.endpoint || (typeof window !== "undefined" && window.BLOCKBOUND_MULTIPLAYER_URL) || "").trim();
+      return String(m.endpoint || (typeof window !== "undefined" && window.BLOCKBOUND_MULTIPLAYER_URL) || MP_DEFAULT_ENDPOINT || "").trim();
     };
 
     BlockboundGame.prototype.multiplayerUseLocalRelay = function () {
@@ -19875,14 +19867,23 @@
       this.saveMultiplayerState();
 
       let opened = false;
-      const ws = new WebSocket(url);
+      let failedBeforeOpen = false;
+      let ws;
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        m.lastError = e && e.message ? e.message : String(e);
+        this.saveMultiplayerState();
+        return this.multiplayerOpenLocalRelay(role, code, "Browser blocked the relay, so local preview fallback is active.");
+      }
       this.multiplayerTransport = { kind: "websocket", ws, role, roomCode: code, closedByUs: false };
       this.multiplayerReconnectTimer = setTimeout(() => {
         if (!opened && this.multiplayerTransport && this.multiplayerTransport.ws === ws) {
+          failedBeforeOpen = true;
           try { ws.close(); } catch (e) {}
-          this.multiplayerOpenLocalRelay(role, code, "Relay was not available, so local preview fallback is active.");
+          this.multiplayerOpenLocalRelay(role, code, "Relay did not answer in time, so local preview fallback is active.");
         }
-      }, 2400);
+      }, 8000);
       ws.onopen = () => {
         opened = true;
         if (this.multiplayerReconnectTimer) {
@@ -19906,6 +19907,12 @@
       };
       ws.onerror = () => {
         m.lastError = "Relay connection failed";
+        this.saveMultiplayerState();
+        if (!opened && !failedBeforeOpen && this.multiplayerTransport && this.multiplayerTransport.ws === ws) {
+          failedBeforeOpen = true;
+          try { ws.close(); } catch (e) {}
+          this.multiplayerOpenLocalRelay(role, code, "Relay connection failed, so local preview fallback is active.");
+        }
       };
       ws.onclose = () => {
         if (this.multiplayerTransport && this.multiplayerTransport.ws === ws && !this.multiplayerTransport.closedByUs) {
@@ -20265,7 +20272,8 @@
       this.drawModernText(ctx, "Multiplayer Codes", 120, 98, "#fff7bf", "bold 28px monospace");
       ctx.fillStyle = "#aebbd0";
       ctx.font = "12px monospace";
-      this.wrapText(ctx, "Host a room or join a friend's code. Online play uses the Cloudflare Worker relay; local preview uses a same-browser test room.", 120, 124, 690, 16);
+      const endpointHost = (() => { try { return new URL(this.multiplayerEndpointSetting(), location.href).host; } catch (e) { return "not set"; } })();
+      this.wrapText(ctx, "Host a room or join a friend's code. Online play uses the Cloudflare Worker relay; local preview uses a same-browser test room. Relay: " + endpointHost, 120, 124, 690, 16);
 
       this.drawPixelPanel(ctx, 120, 174, 280, 230, "rgba(20,29,46,0.88)", "rgba(112,214,255,0.22)");
       this.drawProfileAvatar(ctx, p, 156, 248, 2.45, { name: true, running: true });

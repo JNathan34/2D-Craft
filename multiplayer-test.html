@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Blockbound Multiplayer Test</title><style>body{font-family:monospace;background:#0b1020;color:#eef;padding:30px}pre{background:#111a2e;padding:16px;border:1px solid #335;border-radius:8px}</style></head><body>
+<h1>Blockbound Multiplayer Worker Test</h1>
+<p>This checks the Cloudflare Worker WebSocket directly.</p>
+<pre id="log">Starting...</pre>
+<script>
+const log=document.getElementById('log');
+function add(t){ log.textContent += "\n" + t; }
+const room='TEST' + Math.floor(Math.random()*999);
+const url='wss://blockbound-multiplayer.jacobnathan1718.workers.dev/api/multiplayer?room='+room;
+log.textContent='Opening '+url;
+const ws=new WebSocket(url);
+ws.onopen=()=>{ add('✅ WebSocket opened'); ws.send(JSON.stringify({type:'hello',protocol:1,clientId:'test-'+Date.now(),room,host:true,profile:{username:'Tester'},player:{x:0,y:0}})); };
+ws.onmessage=e=>add('Message: '+e.data);
+ws.onerror=()=>add('❌ WebSocket error');
+ws.onclose=e=>add('Closed code='+e.code+' reason='+e.reason);
+setTimeout(()=>{ if(ws.readyState===1){ add('✅ Still connected after 5 seconds'); ws.close(); } else add('State after 5 seconds: '+ws.readyState); },5000);
+</script></body></html>
