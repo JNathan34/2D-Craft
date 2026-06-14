@@ -21529,6 +21529,355 @@
     };
   })();
 
+
+  // Patch 58: temporary in-game debug console and safer multiplayer snapshot sending.
+  (function () {
+    const PATCH58 = "debug-console-2026-06-14";
+    const DEBUG_LIMIT = 420;
+    const SNAPSHOT_CHUNK_SIZE = 8000;
+    const SNAPSHOT_BATCH_PER_TICK = 3;
+    const SNAPSHOT_THROTTLE_MS = 60000;
+
+    function safeText(value) {
+      try {
+        if (value instanceof Error) return (value.stack || value.message || String(value));
+        if (typeof value === "string") return value;
+        return JSON.stringify(value);
+      } catch (e) {
+        try { return String(value); } catch (_) { return "[unprintable]"; }
+      }
+    }
+
+    function nowStamp() {
+      try { return new Date().toLocaleTimeString(); } catch (e) { return String(Date.now()); }
+    }
+
+    function ensureDebugConsole() {
+      if (typeof window === "undefined" || typeof document === "undefined") return null;
+      if (window.__bbDebugConsoleReady) return window.__bbDebugConsole;
+      window.__bbDebugConsoleReady = true;
+      const state = window.__bbDebugConsole || { logs: [], visible: true };
+      window.__bbDebugConsole = state;
+
+      const root = document.createElement("div");
+      root.id = "bb-debug-console";
+      root.style.cssText = [
+        "position:fixed",
+        "left:10px",
+        "bottom:10px",
+        "width:min(760px,calc(100vw - 20px))",
+        "max-height:240px",
+        "z-index:999999",
+        "font:12px Consolas,monospace",
+        "color:#eaf2ff",
+        "background:rgba(4,8,16,.88)",
+        "border:2px solid rgba(112,214,255,.75)",
+        "box-shadow:0 8px 28px rgba(0,0,0,.45)",
+        "border-radius:8px",
+        "overflow:hidden"
+      ].join(";");
+
+      const bar = document.createElement("div");
+      bar.style.cssText = "display:flex;align-items:center;gap:8px;padding:7px 9px;background:rgba(112,214,255,.12);border-bottom:1px solid rgba(112,214,255,.35)";
+      const title = document.createElement("strong");
+      title.textContent = "Blockbound Debug Console";
+      title.style.cssText = "color:#fff7bf;margin-right:auto";
+      const count = document.createElement("span");
+      count.textContent = "0 logs";
+      count.style.cssText = "color:#9fb0c8";
+      const copy = document.createElement("button");
+      copy.textContent = "Copy logs";
+      copy.style.cssText = "font:12px Consolas,monospace;padding:4px 8px;background:#19324d;color:#eaf2ff;border:1px solid #70d6ff;border-radius:4px";
+      const clear = document.createElement("button");
+      clear.textContent = "Clear";
+      clear.style.cssText = copy.style.cssText;
+      const hide = document.createElement("button");
+      hide.textContent = "Hide F2";
+      hide.style.cssText = copy.style.cssText;
+      bar.append(title, count, copy, clear, hide);
+
+      const body = document.createElement("pre");
+      body.style.cssText = "margin:0;padding:8px 10px;max-height:190px;overflow:auto;white-space:pre-wrap;line-height:1.35";
+      body.textContent = "Debug console ready. Reproduce the multiplayer problem, then press Copy logs and paste them to ChatGPT.\n";
+      root.append(bar, body);
+      document.body.appendChild(root);
+
+      function render() {
+        count.textContent = state.logs.length + " logs";
+        body.textContent = state.logs.slice(-120).map(l => "[" + l.time + "] " + l.level.toUpperCase() + " " + l.text).join("\n") || "No logs yet.";
+        body.scrollTop = body.scrollHeight;
+      }
+      state.render = render;
+      state.root = root;
+      state.body = body;
+      state.copyText = function () {
+        return state.logs.map(l => "[" + l.time + "] " + l.level.toUpperCase() + " " + l.text).join("\n");
+      };
+      state.toggle = function () {
+        state.visible = !state.visible;
+        root.style.display = state.visible ? "block" : "none";
+      };
+      copy.onclick = async function () {
+        const text = state.copyText();
+        try {
+          await navigator.clipboard.writeText(text);
+          bbDebug("info", "Copied debug logs to clipboard.");
+        } catch (e) {
+          bbDebug("warn", "Could not copy automatically. Select the console text manually.", e && e.message);
+        }
+      };
+      clear.onclick = function () { state.logs = []; render(); };
+      hide.onclick = function () { state.toggle(); };
+      window.addEventListener("keydown", function (event) {
+        if (event.key === "F2") { event.preventDefault(); state.toggle(); }
+      });
+      render();
+      return state;
+    }
+
+    function bbDebug(level) {
+      try {
+        const state = ensureDebugConsole();
+        const args = Array.prototype.slice.call(arguments, 1);
+        const text = args.map(safeText).join(" ").slice(0, 4000);
+        if (state) {
+          state.logs.push({ time: nowStamp(), level: level || "log", text });
+          if (state.logs.length > DEBUG_LIMIT) state.logs.splice(0, state.logs.length - DEBUG_LIMIT);
+          if (state.render) state.render();
+        }
+      } catch (e) {}
+    }
+
+    if (typeof window !== "undefined") {
+      window.BB_DEBUG = window.BB_DEBUG || {};
+      window.BB_DEBUG.log = bbDebug;
+      window.BB_DEBUG.copy = function () {
+        const state = ensureDebugConsole();
+        return state && state.copyText ? state.copyText() : "";
+      };
+      const startConsole = function () {
+        ensureDebugConsole();
+        bbDebug("info", "Patch 58 loaded", PATCH58, "URL", location.href);
+        try { bbDebug("info", "Worker endpoint", window.BLOCKBOUND_MULTIPLAYER_URL || "not set"); } catch (e) {}
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startConsole);
+      else startConsole();
+
+      if (!window.__bbDebugWrappedConsole) {
+        window.__bbDebugWrappedConsole = true;
+        ["error", "warn"].forEach(function (name) {
+          const original = console[name];
+          console[name] = function () {
+            try { bbDebug(name, Array.prototype.slice.call(arguments).map(safeText).join(" ")); } catch (e) {}
+            return original.apply(console, arguments);
+          };
+        });
+        window.addEventListener("error", function (event) {
+          bbDebug("error", "window.error", event.message || "", (event.filename || "") + ":" + (event.lineno || "") + ":" + (event.colno || ""), event.error && (event.error.stack || event.error.message));
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          bbDebug("error", "unhandledrejection", event.reason && (event.reason.stack || event.reason.message) || safeText(event.reason));
+        });
+      }
+    }
+
+    function p58OwnId(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; } catch (e) { return ""; }
+    }
+
+    function p58Room(game) {
+      try {
+        const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {});
+        const raw = (m && (m.roomCode || m.joinCode)) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+
+    function p58AttachWsDebug(game, role, code, url) {
+      setTimeout(function () {
+        try {
+          const transport = game.multiplayerTransport;
+          const ws = transport && transport.ws;
+          if (!ws || ws.__bb58DebugAttached) return;
+          ws.__bb58DebugAttached = true;
+          bbDebug("info", "WS attach", "role=" + role, "room=" + code, "state=" + ws.readyState, url || "");
+          ws.addEventListener("open", function () { bbDebug("info", "WS open", "room=" + code, "state=" + ws.readyState); });
+          ws.addEventListener("message", function (event) {
+            let type = "unknown";
+            try { type = JSON.parse(event.data).type || "unknown"; } catch (e) {}
+            bbDebug("log", "WS message", type, "bytes=" + (event.data ? String(event.data).length : 0));
+          });
+          ws.addEventListener("error", function () { bbDebug("error", "WS error", "room=" + code, "state=" + ws.readyState); });
+          ws.addEventListener("close", function (event) { bbDebug("warn", "WS close", "room=" + code, "code=" + event.code, "reason=" + (event.reason || ""), "clean=" + event.wasClean); });
+        } catch (e) { bbDebug("error", "attach ws debug failed", e && e.message); }
+      }, 0);
+    }
+
+    const __bb58OpenWs = BlockboundGame.prototype.multiplayerOpenWebSocket;
+    BlockboundGame.prototype.multiplayerOpenWebSocket = function (role, code) {
+      let url = "";
+      try { url = this.multiplayerWebSocketUrl ? this.multiplayerWebSocketUrl(code) : ""; } catch (e) { bbDebug("error", "multiplayerWebSocketUrl failed", e && e.message); }
+      bbDebug("info", "Open relay", "role=" + role, "room=" + code, "url=" + url);
+      const result = __bb58OpenWs ? __bb58OpenWs.call(this, role, code) : false;
+      p58AttachWsDebug(this, role, code, url);
+      return result;
+    };
+
+    const __bb58Receive = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (msg && msg.type) {
+        bbDebug("log", "MP recv", msg.type, "from=" + String(msg.clientId || "?").slice(0, 8), "room=" + (msg.room || ""));
+      }
+      return __bb58Receive ? __bb58Receive.call(this, raw) : false;
+    };
+
+    const __bb58SendPrevious = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (!message) return false;
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : (this.multiplayerState || {});
+      const type = message.type || "unknown";
+      if (type !== "player") bbDebug("log", "MP send", type, "connected=" + !!(m && m.connected), "transport=" + ((m && m.transport) || "?"));
+
+      if (type === "worldSnapshot" && message.full) {
+        const peerCount = Object.keys(this.remotePlayers || {}).length;
+        // The host does not need to send a giant saved-world snapshot until a second player exists.
+        if ((m && m.mode === "host") && peerCount < 1) {
+          bbDebug("info", "Snapshot skipped", "no peers yet; will send when a joiner requests it");
+          return true;
+        }
+        if (this.__bb58SnapshotSending) {
+          bbDebug("warn", "Snapshot skipped", "snapshot already sending");
+          return true;
+        }
+        const now = Date.now();
+        if (this.__bb58LastSnapshotAt && now - this.__bb58LastSnapshotAt < SNAPSHOT_THROTTLE_MS) {
+          bbDebug("warn", "Snapshot throttled", Math.round((SNAPSHOT_THROTTLE_MS - (now - this.__bb58LastSnapshotAt)) / 1000) + "s left");
+          return true;
+        }
+
+        const snapshot = p58CloneForSend(message);
+        snapshot.protocol = snapshot.protocol || 1;
+        snapshot.room = snapshot.room || p58Room(this);
+        snapshot.clientId = p58OwnId(this);
+        snapshot.sentAt = snapshot.sentAt || Date.now();
+        let text = "";
+        const started = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+        try { text = JSON.stringify(snapshot); } catch (e) {
+          bbDebug("error", "Snapshot stringify failed", e && (e.stack || e.message));
+          if (m) {
+            m.status = "Snapshot error";
+            m.lastError = e && e.message ? e.message : String(e);
+            this.saveMultiplayerState && this.saveMultiplayerState();
+          }
+          return false;
+        }
+        const took = Math.round(((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - started);
+        bbDebug("info", "Snapshot packaged", "bytes=" + text.length, "ms=" + took);
+
+        if (text.length < SNAPSHOT_CHUNK_SIZE * 2) return __bb58SendPrevious.call(this, snapshot);
+
+        const id = "snap-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+        const total = Math.ceil(text.length / SNAPSHOT_CHUNK_SIZE);
+        this.__bb58SnapshotSending = true;
+        this.__bb58LastSnapshotAt = now;
+        if (m) {
+          m.lastAction = "Sending hosted world: 0/" + total + " chunks.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+        }
+        __bb58SendPrevious.call(this, {
+          type: "worldSnapshotStart",
+          snapshotId: id,
+          total,
+          bytes: text.length,
+          worldName: snapshot.worldName || "World",
+          room: snapshot.room,
+          sentAt: Date.now()
+        });
+        let index = 0;
+        const game = this;
+        function sendNext() {
+          try {
+            const ws = game.multiplayerTransport && game.multiplayerTransport.ws;
+            if (ws && ws.bufferedAmount > 700000) {
+              bbDebug("warn", "WS backpressure", "buffered=" + ws.bufferedAmount);
+              setTimeout(sendNext, 50);
+              return;
+            }
+            let batch = 0;
+            while (index < total && batch < SNAPSHOT_BATCH_PER_TICK) {
+              __bb58SendPrevious.call(game, {
+                type: "worldSnapshotChunk",
+                snapshotId: id,
+                index,
+                total,
+                data: text.slice(index * SNAPSHOT_CHUNK_SIZE, (index + 1) * SNAPSHOT_CHUNK_SIZE),
+                room: snapshot.room,
+                sentAt: Date.now()
+              });
+              index++;
+              batch++;
+            }
+            if (m && (index === total || index % 10 === 0)) {
+              m.lastAction = "Sending hosted world: " + index + "/" + total + " chunks.";
+              game.saveMultiplayerState && game.saveMultiplayerState();
+            }
+            if (index < total) {
+              setTimeout(sendNext, 0);
+              return;
+            }
+            __bb58SendPrevious.call(game, { type: "worldSnapshotEnd", snapshotId: id, total, room: snapshot.room, sentAt: Date.now() });
+            game.__bb58SnapshotSending = false;
+            bbDebug("info", "Snapshot sent", "chunks=" + total);
+            if (m && m.mode === "host") {
+              m.lastAction = "Relay online. Sent hosted world in " + total + " chunks.";
+              game.saveMultiplayerState && game.saveMultiplayerState();
+            }
+          } catch (e) {
+            game.__bb58SnapshotSending = false;
+            bbDebug("error", "Snapshot send failed", e && (e.stack || e.message));
+          }
+        }
+        setTimeout(sendNext, 0);
+        return true;
+      }
+      return __bb58SendPrevious.call(this, message);
+    };
+
+    function p58CloneForSend(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    const __bb58UpdateMultiplayer = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      try {
+        return __bb58UpdateMultiplayer ? __bb58UpdateMultiplayer.call(this, dt || 0) : undefined;
+      } catch (e) {
+        bbDebug("error", "updateMultiplayer crashed", e && (e.stack || e.message));
+        const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : null;
+        if (m) {
+          m.status = "Multiplayer error";
+          m.lastError = e && e.message ? e.message : String(e);
+          m.lastAction = "A multiplayer script error happened. Copy the debug logs.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+        }
+      }
+    };
+
+    const __bb58Loop = BlockboundGame.prototype.loop;
+    if (__bb58Loop && !BlockboundGame.prototype.__bb58LoopWrapped) {
+      BlockboundGame.prototype.__bb58LoopWrapped = true;
+      BlockboundGame.prototype.loop = function (ts) {
+        try { return __bb58Loop.call(this, ts); }
+        catch (e) {
+          bbDebug("error", "game loop crashed", e && (e.stack || e.message));
+          throw e;
+        }
+      };
+    }
+  })();
+
   function mount(options) {
     return new BlockboundGame(options || {});
   }
