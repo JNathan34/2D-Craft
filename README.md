@@ -255,3 +255,53 @@ Patch 27: fixed the F4 gamemode switcher runtime crash by adding the missing ove
 - Furnace, Blast Furnace, and Smoker smelting is slower and lit textures update when they can actually smelt.
 - Anvil, Grindstone, Stonecutter, and Enchanting Table station slots kept functional.
 - Player is visually/physically taller, closer to 1.8 blocks.
+
+
+Patch 34:
+- Fixed Help menu crash/missing background draw function.
+- Rebuilt the Help screen so its buttons and sections render correctly.
+- Restored a cleaner Minecraft-style survival inventory layout so the recipe book and player inventory do not overlap.
+
+
+Patch 35:
+- Made the survival inventory panel thinner so it takes less space.
+- Removed the large recipe information/actions panel from the normal inventory recipe book.
+- Recipe book clicks now fill the 2x2/3x3 crafting grid with ingredients.
+- Shift-clicking a recipe crafts up to one stack when resources are available.
+
+
+Patch 36:
+- Improved player walk/run animation so arms pivot from shoulders, legs pivot from hips, and feet stay attached to the leg ends while swinging.
+
+
+Patch 37:
+- Slimmed and realigned the survival inventory panel.
+- Moved the 2x2 crafting grid left and lined the inventory/hotbar with the armour slot edge.
+- Recipe book now has smooth mouse-wheel scrolling and two extra rows instead of Prev/Next buttons.
+- Recipe clicks now place ingredients into the crafting grid in more Minecraft-like positions.
+- Recipe checks now count resources already sitting in the crafting grid.
+- Adjusted core recipes closer to Minecraft where available.
+
+
+Patch 38:
+- Expanded the survival recipe book grid from 5 columns to 7 columns.
+- Kept smooth mouse-wheel scrolling for the recipe book.
+- Made newly generated ores rarer, especially gold, crystal/diamond-tier, and shadow-tier ores.
+
+
+Patch 39:
+- Removed Creative full/split/inventory view buttons and locked Creative to the split layout.
+- Fixed recipe book placement so crafting table recipes no longer become sticks.
+- Added shape-aware crafting-grid matching for common Minecraft recipes.
+- Removed craftable enchanted books; books now become enchanted books through the Enchanting Table.
+- Added generic plank/log matching for recipe ingredients where possible.
+
+
+Patch 40:
+- Added Potion assets and small/big potion variants for healing, swiftness, strength, regeneration, water breathing, fire resistance, and leaping.
+- Added Brewing Stand, bottles, brewing ingredients, and Brewing Stand GUI/functionality.
+- Added Minecraft-style tool/weapon/bow durability values and durability loss.
+- Bow now requires arrows in Survival.
+- HUD now uses the texture-pack HUD food/armor/air/XP assets where available.
+- Added drowning air bubbles that only show while in water.
+- Added active potion effect icons and timers.

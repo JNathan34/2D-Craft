@@ -12,7 +12,7 @@
   const DROP_PICKUP_RANGE = 42;
   const DROP_GRAVITY = 720;
   const DROP_MAX_FALL_SPEED = 560;
-  const GAME_VERSION = "1.5.0";
+  const GAME_VERSION = "1.6.1";
   const SAVE_VERSION = 4;
   const EXPORT_FORMAT_VERSION = 2;
   const SAVE_KEY = "blockbound-survival-save-v1";
@@ -1412,6 +1412,9 @@
       texturePack: "Imported",
       uiScale: 1,
       resolutionScale: 1,
+      fpsLimit: 60,
+      zoomScale: 1,
+      guiScale: 1,
       autoSaveInterval: 120,
       showObjectives: true,
       showDamageNumbers: true,
@@ -3130,9 +3133,10 @@
       let h = 42;
       for (let x = 0; x < WORLD_W; x++) {
         const biome = this.biomeAtTile(x);
-        h += (this.rand() - 0.5) * 2.4;
-        h += Math.sin(x / 10) * 0.18 + Math.sin(x / 23) * 0.35;
-        h = clamp(h, 34, 55);
+        // Smoother terrain: smaller random steps with wide rolling hills.
+        h += (this.rand() - 0.5) * 0.75;
+        h += Math.sin(x / 28) * 0.08 + Math.sin(x / 80) * 0.18;
+        h = clamp(h, 36, 52);
         const surfaceY = Math.floor(h + (biome === "Desert" ? 2 : biome === "Snow" ? -1 : 0));
         this.surface[x] = surfaceY;
         for (let y = 0; y < WORLD_H; y++) {
@@ -3146,12 +3150,14 @@
             if (block === BLOCK.STONE) {
               const depth = y / WORLD_H;
               const r = this.rand();
-              if (r < 0.028) block = BLOCK.COAL_ORE;
-              else if (r < 0.048 && depth > 0.32) block = BLOCK.COPPER_ORE;
-              else if (r < 0.065 && depth > 0.42) block = BLOCK.IRON_ORE;
-              else if (r < 0.077 && depth > 0.52) block = BLOCK.GOLD_ORE;
-              else if (r < 0.089 && depth > 0.68) block = BLOCK.CRYSTAL_ORE;
-              else if (r < 0.103 && (biome === "Corrupted" || depth > 0.78)) block = BLOCK.SHADOW_ORE;
+              // Patch 38: rarer Minecraft-style ore distribution.
+              // Common ores still appear, but gold/diamond/crystal-tier ores are no longer everywhere.
+              if (r < 0.014) block = BLOCK.COAL_ORE;
+              else if (r < 0.022 && depth > 0.34) block = BLOCK.COPPER_ORE;
+              else if (r < 0.028 && depth > 0.43) block = BLOCK.IRON_ORE;
+              else if (r < 0.0302 && depth > 0.56) block = BLOCK.GOLD_ORE;
+              else if (r < 0.0310 && depth > 0.72) block = BLOCK.CRYSTAL_ORE;
+              else if (r < 0.0318 && (biome === "Corrupted" || depth > 0.82)) block = BLOCK.SHADOW_ORE;
             }
             this.world[y][x] = block;
           } else if (y === surfaceY) {
@@ -13102,8 +13108,10 @@
         b(1, 1, "Particles " + this.settings.particles, () => { this.settings.particles = cycleValue(["Low", "Medium", "High"], this.settings.particles); });
         b(0, 2, "Lighting " + this.settings.lighting, () => { this.settings.lighting = cycleValue(["Off", "Simple", "Enhanced"], this.settings.lighting); });
         b(1, 2, "Texture Style " + this.settings.textureStyle, () => { this.settings.textureStyle = cycleValue(TEXTURE_STYLES, this.settings.textureStyle); });
-        b(0, 3, "UI Scale " + this.settings.uiScale.toFixed(1), () => { this.settings.uiScale = this.settings.uiScale >= 1.4 ? 0.8 : Math.round((this.settings.uiScale + 0.2) * 10) / 10; });
-        b(1, 3, "Resolution " + this.settings.resolutionScale.toFixed(1), () => { this.settings.resolutionScale = this.settings.resolutionScale >= 1.5 ? 0.8 : Math.round((this.settings.resolutionScale + 0.1) * 10) / 10; });
+        b(0, 3, "FPS Limit " + (this.settings.fpsLimit === 0 ? "Unlimited" : this.settings.fpsLimit), () => { this.settings.fpsLimit = cycleValue([30, 45, 60, 75, 120, 0], this.settings.fpsLimit || 60); });
+        b(1, 3, "Zoom " + (this.settings.zoomScale || 1).toFixed(1) + "x", () => { this.settings.zoomScale = this.settings.zoomScale >= 1.6 ? 0.8 : Math.round(((this.settings.zoomScale || 1) + 0.1) * 10) / 10; });
+        b(0, 4, "GUI Scale " + (this.settings.guiScale || this.settings.uiScale || 1).toFixed(1), () => { this.settings.guiScale = (this.settings.guiScale || this.settings.uiScale || 1) >= 1.6 ? 0.8 : Math.round(((this.settings.guiScale || this.settings.uiScale || 1) + 0.1) * 10) / 10; this.settings.uiScale = this.settings.guiScale; });
+        b(1, 4, "Resolution " + this.settings.resolutionScale.toFixed(1), () => { this.settings.resolutionScale = this.settings.resolutionScale >= 1.5 ? 0.8 : Math.round((this.settings.resolutionScale + 0.1) * 10) / 10; });
       } else if (this.settingsTab === "Audio") {
         [["Master", "masterVolume"], ["Music", "musicVolume"], ["Sound", "soundVolume"], ["UI", "uiVolume"], ["Ambient", "ambientVolume"]].forEach((row, i) => {
           b(i % 2, Math.floor(i / 2), row[0] + " " + this.settings[row[1]], () => { this.settings[row[1]] = (this.settings[row[1]] + 25) % 125; });
@@ -14243,6 +14251,4394 @@
         return result;
       };
     }
+  })();
+
+
+
+  // Patch 33: optimisation, mobs, ladders, doors, help menu, settings polish.
+  (function () {
+    // -------------------------
+    // Texture + item polish
+    // -------------------------
+    EXTRA_TEXTURE_CANDIDATES["item.leatherHelmet"] = ["textures/item/leather_helmet.png", "textures/item/Invicon_Leather_Cap.png"];
+    EXTRA_TEXTURE_CANDIDATES["item.leatherChestplate"] = ["textures/item/leather_chestplate.png", "textures/item/Invicon_Leather_Tunic.png"];
+    EXTRA_TEXTURE_CANDIDATES["item.leatherLeggings"] = ["textures/item/leather_leggings.png", "textures/item/Invicon_Leather_Pants.png"];
+    EXTRA_TEXTURE_CANDIDATES["item.leatherBoots"] = ["textures/item/leather_boots.png", "textures/item/Invicon_Leather_Boots.png"];
+    for (const suffix of ["Axe", "Shovel", "Hoe"]) {
+      if (ITEMS["crystal" + suffix]) EXTRA_TEXTURE_CANDIDATES["item.crystal" + suffix] = ["textures/item/diamond_" + suffix.toLowerCase() + ".png"];
+      if (ITEMS["shadow" + suffix]) EXTRA_TEXTURE_CANDIDATES["item.shadow" + suffix] = ["textures/item/netherite_" + suffix.toLowerCase() + ".png", "textures/item/diamond_" + suffix.toLowerCase() + ".png"];
+    }
+    if (ITEMS.crystalPickaxe) EXTRA_TEXTURE_CANDIDATES["item.crystalPickaxe"] = ["textures/item/diamond_pickaxe.png"];
+    if (ITEMS.shadowPickaxe) EXTRA_TEXTURE_CANDIDATES["item.shadowPickaxe"] = ["textures/item/netherite_pickaxe.png", "textures/item/diamond_pickaxe.png"];
+
+    // Only show the spawn eggs that currently have supported mobs. Keep the others registered, but hidden from Creative.
+    const supportedEggMobs = new Set(["cow", "pig", "sheep", "chicken", "horse", "wolf", "zombie", "skeleton", "creeper", "spider", "witch", "slime"]);
+    for (const [id, data] of Object.entries(ITEMS)) {
+      if (!data || data.type !== "Spawn Egg") continue;
+      data.hidden = !supportedEggMobs.has(data.spawnEgg);
+    }
+
+    // Make the requested mob types exist, modelled with Minecraft-ish simple sprites.
+    Object.assign(ENEMY_TYPES, {
+      cow: { name: "Cow", hp: 24, damage: 0, speed: 36, color: "#f2f0e6", drop: [["rawMeat",1,2],["leather",0,2]], ai: "passive", friendly: true, mcMob: "cow" },
+      pig: { name: "Pig", hp: 20, damage: 0, speed: 42, color: "#f0a0aa", drop: [["rawMeat",1,2]], ai: "passive", friendly: true, mcMob: "pig" },
+      sheep: Object.assign({}, ENEMY_TYPES.sheep || {}, { name: "Sheep", hp: 22, damage: 0, speed: 36, color: "#deded1", ai: "passive", friendly: true, mcMob: "sheep" }),
+      chicken: Object.assign({}, ENEMY_TYPES.chicken || {}, { name: "Chicken", hp: 12, damage: 0, speed: 42, color: "#f5f0e2", ai: "passive", friendly: true, mcMob: "chicken" }),
+      horse: { name: "Horse", hp: 36, damage: 0, speed: 64, color: "#8a5533", drop: [["leather",0,2]], ai: "passive", friendly: true, mcMob: "horse" },
+      wolf: { name: "Wolf", hp: 24, damage: 4, speed: 58, color: "#cfcfc8", drop: [], ai: "neutral", neutral: true, mcMob: "wolf" },
+      zombie: { name: "Zombie", hp: 40, damage: 8, speed: 45, color: "#4d9a62", drop: [["coinsCopper",0,2]], ai: "walker", mcMob: "zombie" },
+      skeleton: { name: "Skeleton", hp: 36, damage: 7, speed: 42, color: "#d7d0bd", drop: [["fiber",0,2]], ai: "shooter", mcMob: "skeleton" },
+      creeper: { name: "Creeper", hp: 34, damage: 18, speed: 46, color: "#49b34e", drop: [["coal",0,1]], ai: "charger", mcMob: "creeper" },
+      spider: { name: "Spider", hp: 32, damage: 7, speed: 58, color: "#2d2528", drop: [["fiber",1,2]], ai: "walker", mcMob: "spider" },
+      witch: { name: "Witch", hp: 46, damage: 10, speed: 34, color: "#6c477d", drop: [["healingPotion",0,1],["redstone",0,2]], ai: "shooter", mcMob: "witch" },
+      slime: Object.assign({}, ENEMY_TYPES.slime || {}, { name: "Slime", hp: 28, damage: 6, speed: 42, color: "#58c86d", ai: "hopper", mcMob: "slime" })
+    });
+
+    // Spawn eggs now map directly to the requested mobs. No hidden fallback mobs.
+    BlockboundGame.prototype.spawnMobFromEgg = function (mob, tx, ty) {
+      if (!mob || !supportedEggMobs.has(mob) || !this.inWorld(tx, ty) || !this.canReachTile(tx, ty)) return false;
+      const px = tx * TILE + 4;
+      const py = ty * TILE - 24;
+      const e = this.spawnEnemy(mob, px, py);
+      if (e) {
+        e.spawnedFromEgg = true;
+        e.name = ENEMY_TYPES[mob].name;
+        this.spawnDust(px + 10, py + 14, 14, "#d7d9ff");
+        this.playTone(660, 0.05);
+        return true;
+      }
+      return false;
+    };
+
+    // Passive/neutral mobs should not damage unless hostile/neutral logic says so.
+    const __bb33UpdateEnemy = BlockboundGame.prototype.updateEnemy;
+    BlockboundGame.prototype.updateEnemy = function (e, dt) {
+      if (e && (ENEMY_TYPES[e.type] || {}).friendly) {
+        // Passive wander: cheaper than full AI and good for performance.
+        e.hurt = Math.max(0, (e.hurt || 0) - dt);
+        e.wander = (e.wander || 0) + dt;
+        if (!e.grounded) e.vy += 900 * dt;
+        const dir = Math.sin(e.wander * 0.8 + e.x * 0.01) > 0 ? 1 : -1;
+        e.facing = dir;
+        e.vx = lerp(e.vx || 0, dir * (e.speed || 36) * 0.35, 0.025);
+        this.moveEnemy(e, (e.vx || 0) * dt, 0);
+        this.moveEnemy(e, 0, (e.vy || 0) * dt);
+        return;
+      }
+      return __bb33UpdateEnemy.call(this, e, dt);
+    };
+
+    function drawMobRect(ctx, x, y, w, h, color, outline) {
+      ctx.fillStyle = outline || "rgba(0,0,0,0.58)";
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x + 1), Math.round(y + 1), Math.max(1, Math.round(w - 2)), Math.max(1, Math.round(h - 2)));
+    }
+
+    BlockboundGame.prototype.drawMinecraftMob = function (ctx, e, hurt) {
+      const x = e.x, y = e.y, w = e.w, h = e.h, f = e.facing || 1;
+      const flash = hurt ? "#ffffff" : null;
+      const type = (ENEMY_TYPES[e.type] || {}).mcMob || e.type;
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.24)"; ctx.fillRect(x + 3, y + h - 2, w, 5);
+      const body = flash || e.color || "#888";
+      if (["cow","pig","sheep","horse","wolf"].includes(type)) {
+        const leg = type === "pig" ? "#d88692" : type === "cow" ? "#f0ece2" : type === "horse" ? "#6b3b22" : body;
+        drawMobRect(ctx, x + 4, y + h * 0.34, w - 8, h * 0.34, body);
+        drawMobRect(ctx, f > 0 ? x + w - 12 : x + 2, y + h * 0.22, 12, 12, body);
+        for (let i = 0; i < 4; i++) drawMobRect(ctx, x + 6 + i * ((w - 14) / 3), y + h * 0.66, 4, h * 0.28, leg);
+        if (type === "cow") { ctx.fillStyle = "#2c2c2c"; ctx.fillRect(x+10, y+h*0.42, 5, 5); ctx.fillRect(x+w-17, y+h*0.48, 5, 5); }
+        if (type === "sheep") { ctx.fillStyle = "#f6f3e6"; ctx.fillRect(x+6,y+h*0.28,w-12,7); }
+        if (type === "wolf") { ctx.fillStyle = "#dfdfd8"; ctx.fillRect(x + (f>0?w-10:5), y+h*0.20, 8, 5); }
+      } else if (type === "chicken") {
+        drawMobRect(ctx, x + 8, y + h * 0.36, w - 16, h * 0.38, "#f6f1e3");
+        drawMobRect(ctx, x + 10, y + h * 0.18, 10, 10, "#fff8ed");
+        ctx.fillStyle = "#e58b2a"; ctx.fillRect(x + (f > 0 ? 21 : 6), y + h * 0.27, 5, 3);
+        ctx.fillRect(x+10,y+h-5,4,5); ctx.fillRect(x+w-14,y+h-5,4,5);
+      } else if (type === "slime") {
+        this.drawSlimeSprite(ctx, e, hurt);
+      } else if (type === "spider") {
+        drawMobRect(ctx, x + 4, y + h * 0.40, w - 8, h * 0.30, body);
+        for (let i=0;i<4;i++){ ctx.fillStyle = "#1a1719"; ctx.fillRect(x+i*7, y+h*0.30, 9, 2); ctx.fillRect(x+i*7, y+h*0.72, 9, 2); }
+        ctx.fillStyle = "#d82929"; ctx.fillRect(x + (f > 0 ? w - 11 : 6), y + h * 0.48, 3, 3);
+      } else if (type === "creeper") {
+        drawMobRect(ctx, x + 7, y + 8, w - 14, h - 8, body);
+        ctx.fillStyle = "#102814"; ctx.fillRect(x+11,y+15,4,4); ctx.fillRect(x+w-15,y+15,4,4); ctx.fillRect(x+14,y+22,w-28,3);
+        ctx.fillRect(x+9,y+h-8,5,8); ctx.fillRect(x+w-14,y+h-8,5,8);
+      } else if (type === "zombie" || type === "skeleton" || type === "witch") {
+        const head = type === "skeleton" ? "#ded8c7" : type === "zombie" ? "#62a36c" : "#9b7bb2";
+        const shirt = type === "skeleton" ? "#cfc8b6" : type === "zombie" ? "#375d91" : "#4b2c5b";
+        drawMobRect(ctx, x + 8, y + 2, 13, 13, head);
+        drawMobRect(ctx, x + 6, y + 16, 17, 15, shirt);
+        drawMobRect(ctx, x + 3, y + 18, 5, 15, shirt);
+        drawMobRect(ctx, x + 22, y + 18, 5, 15, shirt);
+        drawMobRect(ctx, x + 8, y + 31, 6, h - 31, type === "skeleton" ? "#d9d2c2" : "#273451");
+        drawMobRect(ctx, x + 16, y + 31, 6, h - 31, type === "skeleton" ? "#d9d2c2" : "#273451");
+        if (type === "witch") { ctx.fillStyle="#2c1835"; ctx.fillRect(x+5,y,19,5); ctx.fillRect(x+9,y-5,11,6); }
+      } else {
+        return false;
+      }
+      ctx.restore();
+      return true;
+    };
+
+    const __bb33DrawEnemy = BlockboundGame.prototype.drawEnemy;
+    BlockboundGame.prototype.drawEnemy = function (ctx, e) {
+      if (e && this.drawMinecraftMob(ctx, e, (e.hurt || 0) > 0)) {
+        if (e.hp < e.maxHp && !((ENEMY_TYPES[e.type] || {}).friendly)) {
+          const pct = clamp(e.hp / e.maxHp, 0, 1);
+          ctx.fillStyle="#151923"; ctx.fillRect(e.x, e.y - 10, e.w, 5);
+          ctx.fillStyle="#ff5b5b"; ctx.fillRect(e.x, e.y - 10, e.w * pct, 5);
+        }
+        return;
+      }
+      return __bb33DrawEnemy.call(this, ctx, e);
+    };
+
+    // Hide unsupported spawn egg items from creative lists.
+    const __bb33CreativeAll = BlockboundGame.prototype.creativeAllItemIds;
+    BlockboundGame.prototype.creativeAllItemIds = function () {
+      return __bb33CreativeAll.call(this).filter(id => !(ITEMS[id] && ITEMS[id].hidden));
+    };
+
+    // -------------------------
+    // Ladders + movement polish
+    // -------------------------
+    BlockboundGame.prototype.isOnLadder = function () {
+      if (!this.player) return false;
+      const p = this.player;
+      const left = Math.floor((p.x + 3) / TILE), right = Math.floor((p.x + p.w - 3) / TILE);
+      const top = Math.floor((p.y + 6) / TILE), bottom = Math.floor((p.y + p.h - 4) / TILE);
+      for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) if (this.getBlock(x, y) === BLOCK.LADDER) return true;
+      return false;
+    };
+    const __bb33UpdatePlayer = BlockboundGame.prototype.updatePlayer;
+    BlockboundGame.prototype.updatePlayer = function (dt) {
+      const p = this.player;
+      const beforeFacing = p ? p.facing : 1;
+      const result = __bb33UpdatePlayer.call(this, dt);
+      if (p) {
+        if (this.keys.a || this.keys.arrowleft || (this.mobileMoveAxis && this.mobileMoveAxis() < -0.18)) p.facing = -1;
+        if (this.keys.d || this.keys.arrowright || (this.mobileMoveAxis && this.mobileMoveAxis() > 0.18)) p.facing = 1;
+        if (!p.grounded && Math.abs(p.vx) > 12) p.facing = p.vx > 0 ? 1 : -1;
+        if (this.isOnLadder()) {
+          p.vx *= Math.pow(0.84, dt * 60);
+          p.vy *= Math.pow(0.70, dt * 60);
+          const up = this.keys.w || this.keys.arrowup || this.keys[" "];
+          const down = this.keys.s || this.keys.arrowdown;
+          if (up) p.vy = -95;
+          else if (down) p.vy = 95;
+          else p.vy = 0;
+          p.grounded = false;
+        }
+      }
+      return result;
+    };
+
+    // -------------------------
+    // Door rendering/icons: all door variants use same open/closed behaviour.
+    // -------------------------
+    function doorTypeFromItemId(id) {
+      if (!id || id === "door") return "oak";
+      return String(id).replace(/Door$/, "").replace(/[A-Z]/g, m => "_" + m.toLowerCase()).replace(/^_/, "") || "oak";
+    }
+    for (const [id, data] of Object.entries(ITEMS)) {
+      if (!data || !data.doorItem) continue;
+      const type = doorTypeFromItemId(id);
+      EXTRA_TEXTURE_CANDIDATES["item." + id] = ["textures/item/" + type + "_door.png", "textures/block/" + type + "_door_bottom.png", "textures/block/" + type + "_door_top.png"];
+    }
+    if (ITEMS.warpedDoor) EXTRA_TEXTURE_CANDIDATES["item.warpedDoor"] = ["textures/item/warped_door.png", "textures/block/warped_door_bottom.png", "textures/block/warped_door_top.png"];
+
+    const __bb33DrawBlock = BlockboundGame.prototype.drawBlock;
+    BlockboundGame.prototype.drawBlock = function (ctx, id, x, y) {
+      const b = BLOCKS[id];
+      if (b && b.door) {
+        const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+        let bottomId = id, topId = b.doorTop || BLOCK.DOOR_TOP;
+        if (b.doorPart === "top") { bottomId = b.doorBottom || BLOCK.DOOR; topId = id; }
+        const bottomTex = this.textureFor("block." + bottomId) || this.textureFor("block.doorBottom");
+        const topTex = this.textureFor("block." + topId) || this.textureFor("block.doorTop");
+        const tex = b.doorPart === "top" ? topTex : bottomTex;
+        const open = this.isDoorOpenAt(tx, ty);
+        ctx.save();
+        if (open) {
+          if (tex) this.drawTextureImage(ctx, tex, x, y, TILE, TILE); else { ctx.fillStyle=b.color||"#8f572b"; ctx.fillRect(x,y,TILE,TILE); }
+          ctx.fillStyle = "rgba(0,0,0,0.16)"; ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = "rgba(0,0,0,0.38)"; ctx.fillRect(x, y + TILE - 4, TILE, 4);
+        } else {
+          const thinW = 8, thinX = x + Math.floor((TILE - thinW) / 2);
+          if (tex) this.drawTextureImage(ctx, tex, thinX, y, thinW, TILE); else { ctx.fillStyle=b.color||"#8f572b"; ctx.fillRect(thinX,y,thinW,TILE); }
+          ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(thinX, y, thinW, TILE);
+          ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fillRect(thinX, y, 1, TILE);
+          ctx.fillStyle = "rgba(0,0,0,0.32)"; ctx.fillRect(thinX + thinW - 2, y, 2, TILE);
+        }
+        ctx.restore();
+        return;
+      }
+      return __bb33DrawBlock.call(this, ctx, id, x, y);
+    };
+
+    // -------------------------
+    // Settings, FPS limiter, zoom, GUI scale, help section
+    // -------------------------
+    const __bb33LoadSettings = BlockboundGame.prototype.loadSettings;
+    BlockboundGame.prototype.loadSettings = function () {
+      const s = __bb33LoadSettings.call(this);
+      this.settings.fpsLimit = [30,45,60,75,120,0].includes(Number(this.settings.fpsLimit)) ? Number(this.settings.fpsLimit) : 60;
+      this.settings.zoomScale = clamp(Number(this.settings.zoomScale) || 1, 0.8, 1.6);
+      this.settings.guiScale = clamp(Number(this.settings.guiScale || this.settings.uiScale) || 1, 0.8, 1.6);
+      this.settings.uiScale = this.settings.guiScale;
+      return s;
+    };
+
+    // Framerate cap. 0 = unlimited/vsync.
+    BlockboundGame.prototype.loop = function (now) {
+      const limit = Number(this.settings && this.settings.fpsLimit);
+      if (limit > 0) {
+        const minFrame = 1000 / limit;
+        if (this._bbLastFrameTime && now - this._bbLastFrameTime < minFrame - 1) {
+          requestAnimationFrame(this.loop);
+          return;
+        }
+        this._bbLastFrameTime = now;
+      }
+      const dt = Math.min(0.04, (now - this.last) / 1000 || 0);
+      this.last = now;
+      this.fpsAccum += dt; this.fpsFrames++;
+      if (this.fpsAccum >= 0.5) { this.fps = Math.round(this.fpsFrames / this.fpsAccum); this.fpsAccum = 0; this.fpsFrames = 0; }
+      try { this.update(dt); this.draw(); this.writeStatus(); } catch (error) { this.reportRuntimeError(error); }
+      this.mouse.clicked = false; this.mouse.rightClicked = false;
+      requestAnimationFrame(this.loop);
+    };
+
+    const __bb33UpdateMouseWorld = BlockboundGame.prototype.updateMouseWorld;
+    BlockboundGame.prototype.updateMouseWorld = function () {
+      const z = clamp(Number(this.settings && this.settings.zoomScale) || 1, 0.8, 1.6);
+      if (z === 1) return __bb33UpdateMouseWorld.call(this);
+      this.mouse.wx = this.camera.x + W / 2 + (this.mouse.x - W / 2) / z;
+      this.mouse.wy = this.camera.y + H / 2 + (this.mouse.y - H / 2) / z;
+    };
+
+    const __bb33CameraFollow = BlockboundGame.prototype.cameraFollow;
+    BlockboundGame.prototype.cameraFollow = function (dt) {
+      const z = clamp(Number(this.settings && this.settings.zoomScale) || 1, 0.8, 1.6);
+      if (!this.player || z === 1) return __bb33CameraFollow.call(this, dt);
+      const viewW = W / z, viewH = H / z;
+      const targetX = clamp(this.player.x + this.player.w / 2 - viewW / 2, 0, WORLD_W * TILE - viewW);
+      const targetY = clamp(this.player.y + this.player.h / 2 - viewH / 2, 0, WORLD_H * TILE - viewH);
+      this.camera.x = lerp(this.camera.x, targetX, 1 - Math.pow(0.001, dt));
+      this.camera.y = lerp(this.camera.y, targetY, 1 - Math.pow(0.001, dt));
+      this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
+      this.screenFlash = Math.max(0, this.screenFlash - dt);
+      if (this.gamemodeSwitcher && this.gamemodeSwitcher.open) {
+        this.gamemodeSwitcher.timer = Math.max(0, (this.gamemodeSwitcher.timer || 0) - dt);
+        if (this.gamemodeSwitcher.timer <= 0) this.gamemodeSwitcher.open = false;
+      }
+    };
+
+    const __bb33Draw = BlockboundGame.prototype.draw;
+    BlockboundGame.prototype.draw = function () {
+      const ctx = this.ctx;
+      const z = clamp(Number(this.settings && this.settings.zoomScale) || 1, 0.8, 1.6);
+      if (z === 1 || this.state === "mainMenu") return __bb33Draw.call(this);
+      ctx.clearRect(0, 0, W, H);
+      if (!this.player) { this.drawMainMenu(ctx); return; }
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(z, z);
+      ctx.translate(-W / 2, -H / 2);
+      this.drawWorld(ctx);
+      this.drawEntities(ctx);
+      ctx.restore();
+      this.drawUI(ctx);
+      if (typeof this.drawGamemodeSwitcher === "function") this.drawGamemodeSwitcher(ctx);
+      if (typeof this.drawChatOverlay === "function") this.drawChatOverlay(ctx);
+      if (this.inventoryOpen) this.drawInventory(ctx);
+      if (this.questOpen) this.drawQuestMenu(ctx);
+      if (this.state === "playing" || this.inventoryOpen) this.drawTooltip(ctx);
+      if (this.state === "pause") this.drawPause(ctx);
+      if (this.state === "gameOver") this.drawGameOver(ctx);
+      if (this.state === "victory") this.drawVictory(ctx);
+      if (this.screenFlash > 0) { ctx.fillStyle = "rgba(255,60,60," + this.screenFlash * 1.3 + ")"; ctx.fillRect(0, 0, W, H); }
+    };
+
+    const __bb33DrawSettingsMenu = BlockboundGame.prototype.drawSettingsMenu;
+    BlockboundGame.prototype.drawSettingsMenu = function (ctx) {
+      if (this.settingsTab !== "Help") return __bb33DrawSettingsMenu.call(this, ctx);
+      this.buttons = [];
+      this.drawMenuBackground(ctx);
+      this.drawPixelPanel(ctx, 70, 48, 820, 444, "rgba(12,18,29,0.94)", "#56657a");
+      shadowText("Help", 110, 96, "#fff6b3", mcFont(28, true));
+      ctx.font = mcFont(13);
+      ctx.fillStyle = "#cbd7ea";
+      ctx.fillText("Everything you need to know while playing Blockbound Survival.", 112, 124);
+      const tabs = SETTINGS_TABS.map(t => t.id);
+      let sx = 96, sy = 150;
+      for (const t of SETTINGS_TABS) {
+        const selected = t.id === "Help";
+        this.button(sx, sy, 104, 28, t.label, () => { this.settingsTab = t.id; }, true);
+        if (selected) { ctx.strokeStyle = "#fff06b"; ctx.lineWidth = 2; ctx.strokeRect(sx, sy, 104, 28); }
+        sx += 108; if (sx > 780) { sx = 96; sy += 34; }
+      }
+      const x = 112, y0 = 222, colW = 360;
+      const sections = [
+        ["Getting started", ["Punch trees for logs, craft planks and a crafting table.", "Mine stone with a pickaxe, then upgrade to iron and diamond gear.", "Use chests to store items; placed chests start empty."]],
+        ["Mining & tools", ["Pickaxes break stone/ores, axes break wood, shovels break dirt/sand/gravel.", "Hammers are the only tools that break background wall blocks.", "Stone drops cobblestone; ores drop raw items or gems like Minecraft."]],
+        ["Survival", ["Food restores hunger. Armour reduces damage instead of adding hearts.", "Water lets you swim but you can drown; lava burns hard.", "Keep Inventory off stores your loot in a tombstone."]],
+        ["Finding the Dragon", ["Progress into deeper crystal caves and collect crystal gear.", "Look for the crystal shrine/portal area across the world.", "Defeat earlier bosses and craft better gear before the dragon fight."]],
+        ["Controls", ["WASD move, Space jump, double Space fly in Creative.", "E inventory, F interact where the mouse points, K achievements.", "T opens chat, / opens commands, F4 opens the gamemode switcher."]]
+      ];
+      for (let i=0;i<sections.length;i++) {
+        const col = i % 2, row = Math.floor(i/2);
+        const px = x + col * colW, py = y0 + row * 84;
+        ctx.fillStyle = "#fff06b"; ctx.font = mcFont(15, true); ctx.fillText(sections[i][0], px, py);
+        ctx.fillStyle = "#d8e4f6"; ctx.font = mcFont(11);
+        for (let j=0;j<sections[i][1].length;j++) ctx.fillText("- " + sections[i][1][j], px, py + 20 + j*16);
+      }
+      this.button(736, 72, 110, 34, "Back", () => { this.menuMode = this.menuMode === "settingsFromPause" ? "pause" : "main"; });
+    };
+
+    // -------------------------
+    // Performance/chunk-like updates.
+    // -------------------------
+    const __bb33UpdateFluids = BlockboundGame.prototype.updateFluids;
+    BlockboundGame.prototype.updateFluids = function (dt) {
+      // Less frequent, smaller active area around player = chunk-like behaviour and less lag on huge worlds.
+      this._bbFluidAcc = (this._bbFluidAcc || 0) + dt;
+      if (this._bbFluidAcc < 0.24) return;
+      const oldTick = this.fluidTick || 0;
+      const oldRand = this.rand;
+      try { return __bb33UpdateFluids.call(this, Math.min(0.24, this._bbFluidAcc)); }
+      finally { this._bbFluidAcc = 0; this.fluidTick = Math.min(this.fluidTick || 0, 0.12); this.rand = oldRand; }
+    };
+    const __bb33UpdateParticles = BlockboundGame.prototype.updateParticles;
+    BlockboundGame.prototype.updateParticles = function (dt) {
+      if (this.particles && this.particles.length > 140) this.particles.splice(0, this.particles.length - 140);
+      return __bb33UpdateParticles.call(this, dt);
+    };
+    const __bb33UpdateDrops = BlockboundGame.prototype.updateDrops;
+    BlockboundGame.prototype.updateDrops = function (dt) {
+      if (this.dropped && this.dropped.length > 160) this.dropped.splice(0, this.dropped.length - 160);
+      return __bb33UpdateDrops.call(this, dt);
+    };
+
+    // Smooth terrain for newly generated worlds. Existing saves are untouched unless regenerated.
+    const __bb33GenerateWorld = BlockboundGame.prototype.generateWorld;
+    BlockboundGame.prototype.generateWorld = function () {
+      const r = __bb33GenerateWorld.call(this);
+      // Soft pass over surface heights to remove spiky/bumpy terrain.
+      if (Array.isArray(this.surface) && Array.isArray(this.world)) {
+        const old = this.surface.slice();
+        for (let x = 2; x < WORLD_W - 2; x++) {
+          const avg = Math.round((old[x-2] + old[x-1] + old[x] + old[x+1] + old[x+2]) / 5);
+          if (Math.abs(avg - this.surface[x]) <= 3) this.surface[x] = avg;
+        }
+      }
+      return r;
+    };
+  })();
+
+
+  // Patch 34: repair Help menu rendering and restore a cleaner survival inventory layout.
+  (function () {
+    BlockboundGame.prototype.drawMenuBackground = BlockboundGame.prototype.drawMenuBackground || function (ctx) {
+      ctx.fillStyle = "#101827";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#5f9ec3";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(35,55,78,0.55)";
+      ctx.beginPath();
+      ctx.moveTo(0, 265); ctx.lineTo(90, 360); ctx.lineTo(160, 245); ctx.lineTo(250, 370); ctx.lineTo(340, 250); ctx.lineTo(445, 365); ctx.lineTo(550, 250); ctx.lineTo(655, 370); ctx.lineTo(760, 245); ctx.lineTo(855, 360); ctx.lineTo(960, 265); ctx.lineTo(960, 540); ctx.lineTo(0, 540); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(7,13,23,0.35)";
+      ctx.fillRect(0, 350, W, 190);
+    };
+
+    const __bb34SettingsMenu = BlockboundGame.prototype.drawSettingsMenu;
+    BlockboundGame.prototype.drawSettingsMenu = function (ctx) {
+      if (this.settingsTab !== "Help") return __bb34SettingsMenu.call(this, ctx);
+      this.buttons = [];
+      this.drawMenuBackground(ctx);
+      const panel = { x: 48, y: 34, w: 864, h: 470 };
+      const sidebar = { x: 74, y: 116, w: 220, h: 350 };
+      const content = { x: 314, y: 116, w: 568, h: 350 };
+      this.drawPixelPanel(ctx, panel.x, panel.y, panel.w, panel.h, "rgba(8,12,22,0.94)", "#dce6f5");
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#fff7bf";
+      ctx.font = "bold 27px monospace";
+      ctx.fillText("Help", panel.x + 28, panel.y + 44);
+      ctx.fillStyle = "#cbd7ea";
+      ctx.font = "12px monospace";
+      ctx.fillText("Everything you need to know while playing Blockbound Survival.", panel.x + 30, panel.y + 68);
+      if (this.drawSettingsSidebar) this.drawSettingsSidebar(ctx, sidebar);
+      this.drawPixelPanel(ctx, content.x, content.y, content.w, content.h, "rgba(18,24,36,0.78)", "#5d6f8a");
+      const sections = [
+        ["Getting started", ["Punch trees for logs, then craft planks and a crafting table.", "Make wooden tools first, then mine stone for stronger tools.", "Place chests to store items. Player-placed chests start empty."]],
+        ["Mining and tools", ["Pickaxes mine stone and ores.", "Axes mine logs, planks, chests, doors, and crafting tables.", "Shovels mine dirt, grass, sand, gravel, and snow.", "Hammers are the only tools that break background walls."]],
+        ["Survival", ["Food restores hunger. Armour reduces incoming damage.", "Water lets you swim, but you can drown if your air runs out.", "Lava burns quickly. Keep Inventory off stores loot in a tombstone."]],
+        ["Finding the dragon", ["Explore far across the world and deeper underground.", "Upgrade from iron to diamond/crystal-level gear before late-game areas.", "Look for shrine/portal-style structures and crystal cave content."]],
+        ["Controls", ["A/D or arrows move, Space jumps, double Space flies in Creative.", "E inventory, F uses the block under your mouse, K achievements.", "T opens chat and / opens commands, but only during normal gameplay.", "F4 opens the gamemode switcher when cheats are enabled."]]
+      ];
+      let y = content.y + 30;
+      for (const [title, lines] of sections) {
+        ctx.fillStyle = "#fff06b";
+        ctx.font = "bold 14px monospace";
+        ctx.fillText(title, content.x + 20, y);
+        y += 18;
+        ctx.fillStyle = "#dce8fb";
+        ctx.font = "11px monospace";
+        for (const line of lines) {
+          this.wrapText(ctx, "- " + line, content.x + 28, y, content.w - 58, 14);
+          y += 16;
+        }
+        y += 8;
+        if (y > content.y + content.h - 18) break;
+      }
+      this.buttons.push(this.button(panel.x + panel.w - 142, panel.y + 26, 108, 32, "Back", () => this.closeMenuScreen()));
+      this.drawButtons(ctx);
+    };
+
+    const __bb34InvLayout = BlockboundGame.prototype.inventoryLayout;
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const layout = __bb34InvLayout.call(this);
+      const slot = 36, gap = 38;
+      const hasChest = !!(this.chestOpen || (this.isOpenTombstone && this.isOpenTombstone()));
+      const showBook = !hasChest;
+      const invX = showBook ? 70 : 58;
+      const invY = 62;
+      layout.panel = { x: 36, y: 44, w: 888, h: 458 };
+      layout.mc = { x: invX, y: invY, w: 452, h: 414, scale: 1, slot };
+      layout.armor = { x: invX + 24, y: invY + 72, size: slot, gap: 42 };
+      layout.preview = { x: invX + 92, y: invY + 72, w: 126, h: 150 };
+      layout.offhand = { x: invX + 234, y: invY + 172, size: slot };
+      layout.crafting = { x: invX + 300, y: invY + 72, size: slot, gap: 42 };
+      layout.craftingOutput = { x: invX + 402, y: invY + 96, size: slot };
+      const gridX = invX + 34;
+      const gridY = invY + 238;
+      layout.mainSlots = [];
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) layout.mainSlots.push({ x: gridX + c * gap, y: gridY + r * gap, size: slot, index: 9 + r * 9 + c });
+      layout.hotbarSlots = [];
+      for (let c = 0; c < 9; c++) layout.hotbarSlots.push({ x: gridX + c * gap, y: gridY + 3 * gap + 18, size: slot, index: c });
+      layout.inv = { x: gridX, y: gridY, cols: 9, rows: 4, size: slot };
+      layout.recipe = { x: 556, y: 72, w: 330, h: 404 };
+      layout.chest = { x: 548, y: 126, cols: 9, rows: 3, size: 36 };
+      return layout;
+    };
+
+    BlockboundGame.prototype.recipeTabLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 76, size: 29, gap: 6 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 14, y: p.y + 48, size: 29, gap: 6 };
+    };
+
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 118, cols: 4, rows: 6, size: 42, gap: 8 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 14, y: p.y + 94, cols: 4, rows: 4, size: 42, gap: 8 };
+    };
+
+    BlockboundGame.prototype.recipeDetailLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationPanel;
+        return { x: p.x + 340, y: p.y + 76, w: 240, h: 190 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 208, y: p.y + 94, w: 108, h: 282 };
+    };
+
+    const __bb34CurrentChestLayout = BlockboundGame.prototype.currentChestLayout;
+    BlockboundGame.prototype.currentChestLayout = function () {
+      const tomb = this.isOpenTombstone && this.isOpenTombstone();
+      if (tomb) return { x: 548, y: 126, cols: 9, rows: 5, size: 32 };
+      return { x: 548, y: 138, cols: 9, rows: 3, size: 36 };
+    };
+
+    const __bb34DrawInventory = BlockboundGame.prototype.drawInventory;
+    BlockboundGame.prototype.drawInventory = function (ctx) {
+      if (this.usingStationGui && this.usingStationGui()) return this.drawStationInventory(ctx);
+      if (this.isCreative()) return this.drawCreativeInventory(ctx);
+      const layout = this.inventoryLayout();
+      ctx.fillStyle = "rgba(0,0,0,0.40)";
+      ctx.fillRect(0, 0, W, H);
+      this.drawPixelPanel(ctx, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h, "rgba(5,8,15,0.86)", "#dce6f5");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px monospace";
+      ctx.fillText("Inventory", layout.mc.x + 14, layout.mc.y + 28);
+      this.drawMinecraftInventoryPanel(ctx, layout);
+      const chest = this.chestOpen && this.chests ? this.chests[this.chestOpen] : null;
+      if (chest) {
+        const chestLayout = this.currentChestLayout();
+        const tombstone = this.isOpenTombstone && this.isOpenTombstone();
+        this.drawPixelPanel(ctx, chestLayout.x - 18, chestLayout.y - 54, chestLayout.cols * chestLayout.size + 38, chestLayout.rows * chestLayout.size + 84, "rgba(8,12,22,0.86)", "#8ea4c7");
+        ctx.fillStyle = tombstone ? "#fff7bf" : "#ffd66b";
+        ctx.font = "bold 15px monospace";
+        ctx.fillText(tombstone ? "Tombstone" : "Chest", chestLayout.x, chestLayout.y - 18);
+        if (tombstone) {
+          const btn = this.tombstoneTransferButtonRect();
+          this.drawUiButton(ctx, btn.x, btn.y, btn.w, btn.h, "Transfer All", true, this.pointInRect(this.mouse.x, this.mouse.y, btn));
+        }
+        this.drawSlotGrid(ctx, chest, chestLayout.x, chestLayout.y, chestLayout.cols, chestLayout.rows, chestLayout.size, null);
+      } else {
+        this.drawRecipeBook(ctx);
+      }
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#cfe0f7";
+      ctx.fillText("Left/right click, drag, shift-drag, or 1-9 swap. Esc or E closes.", layout.panel.x + 28, layout.panel.y + layout.panel.h - 18);
+      if (this.hand) this.drawStack(ctx, this.hand, this.mouse.x - 18, this.mouse.y - 18, 36);
+    };
+
+    BlockboundGame.prototype.drawRecipeBook = function (ctx) {
+      const recipePanel = this.inventoryLayout().recipe;
+      this.drawPixelPanel(ctx, recipePanel.x, recipePanel.y, recipePanel.w, recipePanel.h, "rgba(8,12,22,0.9)", "#8ea4c7");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px monospace";
+      ctx.fillText("Crafting", recipePanel.x + 16, recipePanel.y + 26);
+      const toggleText = this.showCraftableOnly ? "Craftable" : "Show All";
+      this.drawUiButton(ctx, recipePanel.x + recipePanel.w - 92, recipePanel.y + 12, 78, 22, toggleText, true, false);
+      this.drawRecipeTabs(ctx);
+      const list = this.visibleRecipePage();
+      const all = this.visibleRecipes();
+      const grid = this.recipeGridLayout();
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const x = grid.x + (i % grid.cols) * (grid.size + grid.gap);
+        const y = grid.y + Math.floor(i / grid.cols) * (grid.size + grid.gap);
+        this.drawRecipeTile(ctx, r, x, y, grid.size);
+      }
+      const maxPage = this.maxRecipePage(all);
+      ctx.font = "10px monospace";
+      ctx.fillStyle = "#9fb0c8";
+      ctx.fillText("Page " + (this.recipePage + 1) + "/" + (maxPage + 1), recipePanel.x + 86, recipePanel.y + recipePanel.h - 26);
+      this.drawUiButton(ctx, recipePanel.x + 16, recipePanel.y + recipePanel.h - 42, 58, 24, "Prev", this.recipePage > 0, false);
+      this.drawUiButton(ctx, recipePanel.x + 160, recipePanel.y + recipePanel.h - 42, 58, 24, "Next", this.recipePage < maxPage, false);
+      this.drawRecipeDetails(ctx);
+    };
+  })();
+
+
+  // Patch 35: slimmer survival inventory and Minecraft-style recipe book placement.
+  (function () {
+    const __bb35InvLayout = BlockboundGame.prototype.inventoryLayout;
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const layout = __bb35InvLayout.call(this);
+      const slot = 34;
+      const gap = 36;
+      const hasChest = !!(this.chestOpen || (this.isOpenTombstone && this.isOpenTombstone()));
+      const invX = hasChest ? 54 : 58;
+      const invY = 64;
+      layout.panel = { x: 34, y: 44, w: 892, h: 458 };
+      layout.mc = { x: invX, y: invY, w: hasChest ? 438 : 418, h: 414, scale: 1, slot };
+      layout.armor = { x: invX + 22, y: invY + 72, size: slot, gap: 40 };
+      layout.preview = { x: invX + 86, y: invY + 72, w: 116, h: 150 };
+      layout.offhand = { x: invX + 218, y: invY + 172, size: slot };
+      layout.crafting = { x: invX + 284, y: invY + 76, size: slot, gap: 39 };
+      layout.craftingOutput = { x: invX + 374, y: invY + 100, size: slot };
+      const gridX = invX + 28;
+      const gridY = invY + 238;
+      layout.mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) layout.mainSlots.push({ x: gridX + c * gap, y: gridY + r * gap, size: slot, index: 9 + r * 9 + c });
+      }
+      layout.hotbarSlots = [];
+      for (let c = 0; c < 9; c++) layout.hotbarSlots.push({ x: gridX + c * gap, y: gridY + 3 * gap + 18, size: slot, index: c });
+      layout.inv = { x: gridX, y: gridY, cols: 9, rows: 4, size: slot };
+      layout.recipe = { x: 500, y: 72, w: 388, h: 404 };
+      layout.chest = { x: 530, y: 138, cols: 9, rows: 3, size: 36 };
+      return layout;
+    };
+
+    BlockboundGame.prototype.recipeTabLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 76, size: 29, gap: 6 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 14, y: p.y + 48, size: 29, gap: 6 };
+    };
+
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 118, cols: 4, rows: 6, size: 42, gap: 8 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 14, y: p.y + 94, cols: 5, rows: 4, size: 42, gap: 8 };
+    };
+
+    BlockboundGame.prototype.recipeDetailLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationPanel;
+        return { x: p.x + 340, y: p.y + 76, w: 240, h: 190 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + p.w - 2, y: p.y + p.h - 2, w: 1, h: 1 };
+    };
+
+    BlockboundGame.prototype.craftableToggleAt = function (mx, my) {
+      if (this.usingStationGui && this.usingStationGui()) {
+        if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return false;
+        const p = this.inventoryLayout().stationRecipe;
+        if (!p) return false;
+        return this.pointInBox(mx, my, p.x + p.w - 104, p.y + 16, 88, 22);
+      }
+      const p = this.inventoryLayout().recipe;
+      return this.pointInBox(mx, my, p.x + p.w - 92, p.y + 12, 78, 22);
+    };
+
+    BlockboundGame.prototype.recipePageButtonAt = function (mx, my) {
+      if (this.usingStationGui && this.usingStationGui()) {
+        if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
+        const p = this.inventoryLayout().stationRecipe;
+        if (!p) return null;
+        if (this.pointInBox(mx, my, p.x + 16, p.y + p.h - 36, 58, 24)) return "prev";
+        if (this.pointInBox(mx, my, p.x + p.w - 74, p.y + p.h - 36, 58, 24)) return "next";
+        return null;
+      }
+      const p = this.inventoryLayout().recipe;
+      if (this.pointInBox(mx, my, p.x + 16, p.y + p.h - 42, 58, 24)) return "prev";
+      if (this.pointInBox(mx, my, p.x + p.w - 74, p.y + p.h - 42, 58, 24)) return "next";
+      return null;
+    };
+
+    // In the normal survival inventory the recipe book no longer has the large info/action panel.
+    // Clicking a recipe now fills the crafting grid. Shift-clicking crafts up to one stack.
+    BlockboundGame.prototype.craftButtonAt = function (mx, my) {
+      if (!(this.usingStationGui && this.usingStationGui())) return null;
+      if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
+      const p = this.inventoryLayout().stationPanel;
+      if (!p) return null;
+      if (this.pointInBox(mx, my, p.x + p.w - 196, p.y + 222, 82, 30)) return "one";
+      if (this.pointInBox(mx, my, p.x + p.w - 104, p.y + 222, 76, 30)) return "max";
+      return null;
+    };
+
+    BlockboundGame.prototype.drawRecipeBook = function (ctx) {
+      const recipePanel = this.inventoryLayout().recipe;
+      this.drawPixelPanel(ctx, recipePanel.x, recipePanel.y, recipePanel.w, recipePanel.h, "rgba(8,12,22,0.9)", "#8ea4c7");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px monospace";
+      ctx.fillText("Crafting", recipePanel.x + 16, recipePanel.y + 26);
+      const toggleText = this.showCraftableOnly ? "Craftable" : "Show All";
+      this.drawUiButton(ctx, recipePanel.x + recipePanel.w - 92, recipePanel.y + 12, 78, 22, toggleText, true, false);
+      this.drawRecipeTabs(ctx);
+      const list = this.visibleRecipePage();
+      const all = this.visibleRecipes();
+      const grid = this.recipeGridLayout();
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const x = grid.x + (i % grid.cols) * (grid.size + grid.gap);
+        const y = grid.y + Math.floor(i / grid.cols) * (grid.size + grid.gap);
+        this.drawRecipeTile(ctx, r, x, y, grid.size);
+      }
+      const maxPage = this.maxRecipePage(all);
+      ctx.font = "10px monospace";
+      ctx.fillStyle = "#9fb0c8";
+      ctx.fillText("Page " + (this.recipePage + 1) + "/" + (maxPage + 1), recipePanel.x + 92, recipePanel.y + recipePanel.h - 26);
+      this.drawUiButton(ctx, recipePanel.x + 16, recipePanel.y + recipePanel.h - 42, 58, 24, "Prev", this.recipePage > 0, false);
+      this.drawUiButton(ctx, recipePanel.x + recipePanel.w - 74, recipePanel.y + recipePanel.h - 42, 58, 24, "Next", this.recipePage < maxPage, false);
+      ctx.fillStyle = "#cfe0f7";
+      ctx.font = "10px monospace";
+      ctx.fillText("Click recipe to fill grid. Shift-click crafts a stack.", recipePanel.x + 16, recipePanel.y + recipePanel.h - 58);
+    };
+
+    BlockboundGame.prototype.returnCraftingGridToInventory = function () {
+      const snapshotInv = this.inventory.map(cloneStack);
+      const snapshotGrid = (this.craftingGrid || []).map(cloneStack);
+      for (let i = 0; i < this.craftingGrid.length; i++) {
+        const stack = this.craftingGrid[i];
+        if (!stack) continue;
+        if (!this.addStackToInventory(stack, true)) {
+          this.inventory = snapshotInv;
+          this.craftingGrid = snapshotGrid;
+          return false;
+        }
+        this.craftingGrid[i] = null;
+      }
+      return true;
+    };
+
+    BlockboundGame.prototype.recipeFitsCurrentCraftGrid = function (r) {
+      if (!r) return false;
+      const gridSlots = (this.usingStationGui && this.usingStationGui() && this.stationContext === "table") ? 9 : 4;
+      const types = (r.ingredients || []).filter(v => v && v[1] > 0).length;
+      return types <= gridSlots;
+    };
+
+    BlockboundGame.prototype.placeRecipeInCraftingGrid = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId);
+      if (!r) return false;
+      const tableOpen = !!(this.usingStationGui && this.usingStationGui() && this.stationContext === "table");
+      if (r.station && r.station !== "none" && !(r.station === "table" && tableOpen)) {
+        this.addNotification("Requires " + stationLabel(r.station));
+        this.missingRecipeFlash = 0.35;
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (!this.recipeFitsCurrentCraftGrid(r)) {
+        this.addNotification("Needs a crafting table");
+        this.missingRecipeFlash = 0.35;
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (this.hand) {
+        this.addNotification("Put down held item first");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const oldInv = this.inventory.map(cloneStack);
+      const oldGrid = (this.craftingGrid || []).map(cloneStack);
+      if (!this.returnCraftingGridToInventory()) return false;
+      if (!this.hasIngredients(r, 1)) {
+        this.inventory = oldInv;
+        this.craftingGrid = oldGrid;
+        this.missingRecipeFlash = 0.35;
+        this.addNotification("Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const slots = tableOpen ? 9 : 4;
+      this.craftingGrid = Array.from({ length: slots }, () => null);
+      for (let i = 0; i < (r.ingredients || []).length; i++) {
+        const ing = r.ingredients[i];
+        if (!ing || ing[1] <= 0) continue;
+        if (!this.removeItemFromInventory(ing[0], ing[1])) {
+          this.inventory = oldInv;
+          this.craftingGrid = oldGrid;
+          this.addNotification("Missing materials");
+          this.playTone(110, 0.05);
+          return false;
+        }
+        this.craftingGrid[i] = createStack(ing[0], ing[1]);
+      }
+      this.selectedRecipeId = recipeId;
+      this.recipeFlash = 0.22;
+      this.playTone(660, 0.03);
+      return true;
+    };
+
+    BlockboundGame.prototype.craftStackFromRecipeBook = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId);
+      if (!r) return false;
+      const max = this.maxCraftableRecipe(r);
+      if (max <= 0) {
+        this.missingRecipeFlash = 0.35;
+        this.addNotification("Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const stackMax = (ITEMS[r.output[0]] && ITEMS[r.output[0]].maxStack) || 64;
+      const perCraft = Math.max(1, r.output[1] || 1);
+      const amount = Math.max(1, Math.min(max, Math.floor(stackMax / perCraft) || 1));
+      return this.craftRecipe(recipeId, amount);
+    };
+
+    const __bb35SelectRecipe = BlockboundGame.prototype.selectRecipe;
+    BlockboundGame.prototype.selectRecipe = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId);
+      if (!r) return false;
+      this.selectedRecipeId = recipeId;
+      if (this.inventoryOpen && !(this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook()))) {
+        const shift = !!(this.keys && (this.keys.shift || this.keys.shiftleft || this.keys.shiftright));
+        if (shift) return this.craftStackFromRecipeBook(recipeId);
+        if (!(this.usingStationGui && this.usingStationGui()) || this.stationContext === "table") return this.placeRecipeInCraftingGrid(recipeId);
+      }
+      return __bb35SelectRecipe.call(this, recipeId);
+    };
+  })();
+
+
+  // Patch 36: top-pivot character walk/run animation.
+  // Arms now swing from the shoulders, legs swing from the hips, and feet stay attached to the leg ends.
+  (function () {
+    const __bb36OldDrawBlockboundCharacter = BlockboundGame.prototype.drawBlockboundCharacter;
+    BlockboundGame.prototype.drawBlockboundCharacter = function (ctx, p, opts) {
+      opts = opts || {};
+      const facing = opts.facing || p.facing || 1;
+      const bob = opts.bob || 0;
+      const hurt = !!opts.hurt;
+      const running = !!opts.running;
+      const scale = opts.scale || (p.h / 42);
+      const ox = p.x + (p.w - 24 * scale) / 2;
+      const oy = p.y + (p.h - 42 * scale);
+      const time = opts.animTime || performance.now();
+      const run = running ? Math.sin(time / 78) : 0;
+      const runOpp = running ? Math.sin(time / 78 + Math.PI) : 0;
+      const idleBreath = running ? 0 : Math.sin(time / 520) * 0.55;
+      const px = v => Math.round(ox + v * scale);
+      const py = v => Math.round(oy + v * scale + (v < 35 ? bob : 0));
+      const sw = v => Math.max(1, Math.round(v * scale));
+      const armor = this.armor || {};
+      const held = opts.held || null;
+      const skin = hurt ? "#ffd1d1" : "#d79b72";
+      const skinShade = hurt ? "#eeb6b6" : "#b87551";
+      const hair = "#3a2115";
+      const shirt = "#365a8c";
+      const shirtLight = "#4f73aa";
+      const pants = "#23324a";
+      const bootBase = "#171e2d";
+      const outline = "rgba(0,0,0,0.58)";
+      const shade = color => this.shadeColor ? this.shadeColor(color, -30) : color;
+      const dark = color => this.shadeColor ? this.shadeColor(color, -55) : color;
+      const light = color => this.shadeColor ? this.shadeColor(color, 22) : color;
+      const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(px(x), py(y), sw(w), sw(h)); };
+      const rawRect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
+      const piece = (x, y, w, h, color) => {
+        rect(x, y, w, h, outline);
+        rect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2), color);
+        rect(x + 2, y + 2, Math.max(1, w - 4), 1, "rgba(255,255,255,0.24)");
+        rect(x + 1, y + h - 2, Math.max(1, w - 2), 1, "rgba(0,0,0,0.32)");
+      };
+      const jointWorld = (x, y) => ({ x: ox + x * scale, y: oy + y * scale + (y < 35 ? bob : 0) });
+      const bottomOfPivot = (topX, topY, length, angle) => ({
+        x: topX - Math.sin(angle) * length,
+        y: topY + Math.cos(angle) * length
+      });
+      const drawPivotLimb = (topX, topY, w, h, angle, color, endColor, endH) => {
+        const a = angle * facing;
+        const top = jointWorld(topX, topY);
+        ctx.save();
+        ctx.translate(Math.round(top.x), Math.round(top.y));
+        ctx.rotate(a);
+        rawRect(-w * scale / 2, 0, w * scale, h * scale, outline);
+        rawRect((-w / 2 + 1) * scale, 1 * scale, Math.max(1, (w - 2) * scale), Math.max(1, (h - 2) * scale), color);
+        rawRect((-w / 2 + 1) * scale, 2 * scale, Math.max(1, 1 * scale), Math.max(1, (h - 4) * scale), "rgba(255,255,255,0.13)");
+        if (endColor) {
+          const eh = endH || 4;
+          rawRect((-w / 2 + 1) * scale, (h - eh) * scale, Math.max(1, (w - 2) * scale), Math.max(1, eh * scale), endColor);
+          rawRect((-w / 2 + 1) * scale, (h - 1) * scale, Math.max(1, (w - 2) * scale), Math.max(1, 1 * scale), "rgba(0,0,0,0.25)");
+        }
+        ctx.restore();
+        const bottom = bottomOfPivot(top.x, top.y, h * scale, a);
+        return bottom;
+      };
+      const drawPivotFoot = (legEnd, legAngle, footAngle, color) => {
+        const a = legAngle * facing;
+        const fa = a + footAngle * facing;
+        ctx.save();
+        ctx.translate(Math.round(legEnd.x), Math.round(legEnd.y));
+        ctx.rotate(fa);
+        const fw = 9 * scale;
+        const fh = 4 * scale;
+        const fx = facing >= 0 ? -2 * scale : -7 * scale;
+        const fy = -1 * scale;
+        rawRect(fx - 1 * scale, fy - 1 * scale, fw + 2 * scale, fh + 2 * scale, outline);
+        rawRect(fx, fy, fw, fh, color);
+        rawRect(fx + 1 * scale, fy + fh - 1 * scale, Math.max(1, fw - 2 * scale), Math.max(1, 1 * scale), "rgba(0,0,0,0.28)");
+        ctx.restore();
+      };
+      const armorColor = slot => slot ? this.armorColorForStack(slot) : "";
+      const chestC = armor.chest ? armorColor(armor.chest) : shirt;
+      const legC = armor.legs ? armorColor(armor.legs) : pants;
+      const bootC = armor.boots ? armorColor(armor.boots) : bootBase;
+      const armC = armor.chest ? chestC : shirt;
+      const drawFrontHelmet = () => {
+        if (!armor.helmet) return;
+        const c = armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet);
+        piece(4, 1, 16, 5, c);
+        rect(4, 6, 3, 5, shade(c));
+        rect(17, 6, 3, 5, shade(c));
+        rect(7, 5, 10, 2, "rgba(0,0,0,0.20)");
+        if (armor.helmet.id === "headTorch") {
+          rect(10, 0, 4, 5, "#fff7d6");
+          rect(9, 0, 6, 1, "rgba(255,231,105,0.78)");
+        }
+      };
+      const drawSideHelmet = (x, y, w) => {
+        if (!armor.helmet) return;
+        const c = armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet);
+        piece(x, y, w, 5, c);
+        if (facing >= 0) {
+          rect(x, y + 5, 3, 7, dark(c));
+          rect(x + w - 3, y + 5, 3, 4, shade(c));
+        } else {
+          rect(x + w - 3, y + 5, 3, 7, dark(c));
+          rect(x, y + 5, 3, 4, shade(c));
+        }
+        rect(x + 3, y + 5, w - 6, 2, "rgba(0,0,0,0.18)");
+        if (armor.helmet.id === "headTorch") {
+          if (facing >= 0) {
+            rect(x + w - 4, y + 1, 4, 4, "#fff7d6");
+            rect(x + w - 5, y, 5, 1, "rgba(255,231,105,0.78)");
+          } else {
+            rect(x, y + 1, 4, 4, "#fff7d6");
+            rect(x, y, 5, 1, "rgba(255,231,105,0.78)");
+          }
+        }
+      };
+      const drawHeldAt = (worldX, worldY, size) => {
+        if (!held || !held.id) return;
+        this.drawHeldItemInHand(ctx, held.id, Math.round(worldX), Math.round(worldY), sw(size), facing);
+      };
+      const heldIsTool = !!(held && held.id && ITEMS[held.id] && (ITEMS[held.id].type === "Tool" || ITEMS[held.id].type === "Weapon"));
+
+      if (opts.shadow !== false) {
+        ctx.fillStyle = "rgba(0,0,0,0.24)";
+        ctx.fillRect(px(2), Math.round(oy + 39 * scale), sw(22), sw(3));
+      }
+
+      if (running) {
+        // Side run pose with proper top-pivot limbs. Back limbs are darker and drawn first.
+        const legSwing = 0.58;
+        const armSwing = 0.76;
+        const backLegAngle = 0.08 + run * legSwing;
+        const frontLegAngle = 0.08 + runOpp * legSwing;
+        const backArmAngle = runOpp * armSwing;
+        const frontArmAngle = run * armSwing;
+        const lean = facing >= 0 ? 0.5 : -0.5;
+        const backLegEnd = drawPivotLimb(12, 30, 5, 13, backLegAngle, shade(legC), null, 0);
+        drawPivotFoot(backLegEnd, backLegAngle, run * 0.18, shade(bootC));
+        drawPivotLimb(8, 20, 5, 15, backArmAngle, shade(armC), skinShade, 4);
+        piece(6 + lean, 16, 15, 15, chestC);
+        if (!armor.chest) rect(8 + lean, 18, 4, 9, shirtLight);
+        if (armor.chest) {
+          rect(8 + lean, 18, 4, 8, light(chestC));
+          rect(18 + lean, 18, 2, 12, dark(chestC));
+        }
+        const frontLegEnd = drawPivotLimb(18, 30, 5, 13, frontLegAngle, legC, null, 0);
+        drawPivotFoot(frontLegEnd, frontLegAngle, runOpp * 0.18, bootC);
+        rect(7, 4, 14, 13, skin);
+        if (facing >= 0) {
+          rect(5, 4, 4, 13, hair);
+          rect(17, 8, 3, 3, "#ffffff");
+          rect(18, 9, 2, 2, "#1470ba");
+          rect(19, 13, 2, 1, skinShade);
+        } else {
+          rect(19, 4, 4, 13, hair);
+          rect(9, 8, 3, 3, "#ffffff");
+          rect(9, 9, 2, 2, "#1470ba");
+          rect(7, 13, 2, 1, skinShade);
+        }
+        rect(8, 3, 12, 2, hair);
+        drawSideHelmet(6, 1, 16);
+        const frontHand = drawPivotLimb(21, 20, 5, 15, frontArmAngle, armC, skin, 4);
+        drawHeldAt(frontHand.x + (facing > 0 ? 2 : -16) * scale, frontHand.y - (heldIsTool ? 12 : 9) * scale, heldIsTool ? 14 : 13);
+        return;
+      }
+
+      // Idle/front pose stays calm, but limbs still hang from shoulder/hip positions.
+      const breathe = idleBreath;
+      const leftLegEnd = drawPivotLimb(9, 29 + breathe, 6, 10, -0.02, legC, null, 0);
+      drawPivotFoot(leftLegEnd, -0.02, 0, bootC);
+      const rightLegEnd = drawPivotLimb(15, 29 - breathe * 0.3, 6, 10, 0.02, armor.legs ? shade(legC) : legC, null, 0);
+      drawPivotFoot(rightLegEnd, 0.02, 0, armor.boots ? shade(bootC) : bootC);
+      drawPivotLimb(5, 17 + breathe, 5, 18, -0.08, armC, skin, 5);
+      const idleFrontHand = drawPivotLimb(21, 17 - breathe * 0.4, 5, 18, 0.08, armC, skin, 5);
+      piece(6, 16 + breathe, 13, 14, chestC);
+      if (!armor.chest) rect(9, 18 + breathe, 4, 9, shirtLight);
+      if (armor.chest) {
+        rect(8, 18 + breathe, 4, 8, light(chestC));
+        rect(16, 18 + breathe, 2, 10, dark(chestC));
+        rect(7, 29 + breathe, 11, 1, "rgba(0,0,0,0.36)");
+      }
+      rect(5, 4 + breathe, 14, 13, skin);
+      rect(4, 3 + breathe, 16, 3, hair);
+      rect(4, 6 + breathe, 3, 8, hair);
+      rect(17, 6 + breathe, 3, 8, hair);
+      rect(8, 8 + breathe, 3, 3, "#ffffff");
+      rect(15, 8 + breathe, 3, 3, "#ffffff");
+      rect(9, 9 + breathe, 2, 2, "#1470ba");
+      rect(15, 9 + breathe, 2, 2, "#1470ba");
+      rect(10, 14 + breathe, 6, 1, "rgba(0,0,0,0.20)");
+      drawFrontHelmet();
+      drawHeldAt(idleFrontHand.x + (facing > 0 ? 1 : -15) * scale, idleFrontHand.y - (heldIsTool ? 12 : 9) * scale, heldIsTool ? 15 : 14);
+    };
+  })();
+
+
+  // Patch 37: slimmer inventory, smooth recipe book scrolling, and Minecraft-like recipe placement.
+  (function () {
+    function recipeById(id) { return RECIPES.find(r => r && r.id === id); }
+    function setRecipe(id, ingredients, output, extra) {
+      const r = recipeById(id);
+      if (!r) return;
+      if (ingredients) r.ingredients = ingredients;
+      if (output) r.output = output;
+      if (extra !== undefined) r.extraOutputs = extra || [];
+    }
+
+    // Bring the most-used recipes closer to Minecraft where the available items allow it.
+    setRecipe("door", [["planks", 6]], ["door", 3]);
+    setRecipe("ladder", [["sticks", 7]], ["ladder", 3]);
+    setRecipe("ironPick", [["ironBar", 3], ["sticks", 2]], ["ironPickaxe", 1]);
+    setRecipe("goldPick", [["goldBar", 3], ["sticks", 2]], ["goldPickaxe", 1]);
+    setRecipe("ironSword", [["ironBar", 2], ["sticks", 1]], ["ironSword", 1]);
+    setRecipe("goldSword", [["goldBar", 2], ["sticks", 1]], ["goldSword", 1]);
+    setRecipe("crystalPick", [["diamond", 3], ["sticks", 2]], ["crystalPickaxe", 1]);
+    setRecipe("crystalSword", [["diamond", 2], ["sticks", 1]], ["crystalSword", 1]);
+    setRecipe("headTorch", [["goldBar", 1], ["torch", 1]], ["headTorch", 1]);
+
+    const __bb37InvLayout = BlockboundGame.prototype.inventoryLayout;
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const layout = __bb37InvLayout.call(this);
+      const slot = 34;
+      const gap = 36;
+      const hasChest = !!(this.chestOpen || (this.isOpenTombstone && this.isOpenTombstone()));
+      const panelX = 28;
+      const panelY = 38;
+      const invX = hasChest ? 52 : 46;
+      const invY = 58;
+      const gridX = invX + 14;
+      const gridY = invY + 244;
+
+      layout.panel = { x: panelX, y: panelY, w: 904, h: 468 };
+      layout.mc = { x: invX, y: invY, w: hasChest ? 420 : 404, h: 422, scale: 1, slot };
+      layout.armor = { x: gridX, y: invY + 76, size: slot, gap: 40 };
+      layout.preview = { x: gridX + 64, y: invY + 76, w: 128, h: 150 };
+      layout.offhand = { x: gridX + 224, y: invY + 176, size: slot };
+      // Shift the player 2x2 crafting area left and keep it inside the slimmer inventory panel.
+      layout.crafting = { x: gridX + 252, y: invY + 82, size: slot, gap: 38 };
+      layout.craftingOutput = { x: gridX + 334, y: invY + 104, size: slot };
+      layout.mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) layout.mainSlots.push({ x: gridX + c * gap, y: gridY + r * gap, size: slot, index: 9 + r * 9 + c });
+      }
+      layout.hotbarSlots = [];
+      for (let c = 0; c < 9; c++) layout.hotbarSlots.push({ x: gridX + c * gap, y: gridY + 3 * gap + 18, size: slot, index: c });
+      layout.inv = { x: gridX, y: gridY, cols: 9, rows: 4, size: slot };
+      layout.recipe = { x: 486, y: 58, w: 420, h: 422 };
+      layout.chest = { x: 528, y: 138, cols: 9, rows: 3, size: 36 };
+      return layout;
+    };
+
+    BlockboundGame.prototype.recipeTabLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 76, size: 29, gap: 6 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 16, y: p.y + 50, size: 29, gap: 6 };
+    };
+
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 118, cols: 4, rows: 6, size: 42, gap: 8 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 16, y: p.y + 94, cols: 5, rows: 6, size: 42, gap: 8 };
+    };
+
+    BlockboundGame.prototype.recipePageCapacity = function () {
+      const g = this.recipeGridLayout();
+      return g.cols * g.rows;
+    };
+
+    BlockboundGame.prototype.recipeDetailLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationPanel;
+        return { x: p.x + 340, y: p.y + 76, w: 240, h: 190 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + p.w - 1, y: p.y + p.h - 1, w: 1, h: 1 };
+    };
+
+    BlockboundGame.prototype.craftableToggleAt = function (mx, my) {
+      if (this.usingStationGui && this.usingStationGui()) {
+        if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return false;
+        const p = this.inventoryLayout().stationRecipe;
+        if (!p) return false;
+        return this.pointInBox(mx, my, p.x + p.w - 104, p.y + 16, 88, 22);
+      }
+      const p = this.inventoryLayout().recipe;
+      return this.pointInBox(mx, my, p.x + p.w - 92, p.y + 16, 78, 22);
+    };
+
+    BlockboundGame.prototype.recipePageButtonAt = function (mx, my) {
+      // Normal inventory now uses smooth wheel scrolling instead of Prev/Next.
+      if (!(this.usingStationGui && this.usingStationGui())) return null;
+      if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
+      return null;
+    };
+
+    BlockboundGame.prototype.recipeScrollPanel = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) return this.inventoryLayout().stationRecipe;
+      return this.inventoryLayout().recipe;
+    };
+
+    BlockboundGame.prototype.recipeScrollMaxRows = function () {
+      const g = this.recipeGridLayout();
+      const totalRows = Math.ceil(this.visibleRecipes().length / Math.max(1, g.cols));
+      return Math.max(0, totalRows - g.rows);
+    };
+
+    BlockboundGame.prototype.clampRecipeScroll = function () {
+      const max = this.recipeScrollMaxRows();
+      this.recipeScrollTarget = clamp(Number(this.recipeScrollTarget) || 0, 0, max);
+      this.recipeScroll = clamp(Number(this.recipeScroll) || 0, 0, max);
+      return max;
+    };
+
+    BlockboundGame.prototype.recipePanelContains = function (mx, my) {
+      if (!this.inventoryOpen || this.isOpenTombstone && this.isOpenTombstone()) return false;
+      const p = this.recipeScrollPanel();
+      return !!p && p.w > 0 && this.pointInBox(mx, my, p.x, p.y, p.w, p.h);
+    };
+
+    BlockboundGame.prototype.handleRecipeBookWheel = function (deltaY) {
+      if (!this.inventoryOpen || this.isCreative && this.isCreative()) return false;
+      if (!this.recipePanelContains(this.mouse.x, this.mouse.y)) return false;
+      const max = this.recipeScrollMaxRows();
+      if (max <= 0) return true;
+      const step = Math.max(-2.5, Math.min(2.5, deltaY / 110));
+      this.recipeScrollTarget = clamp((Number(this.recipeScrollTarget) || 0) + step, 0, max);
+      this.recipePage = Math.floor(this.recipeScrollTarget || 0);
+      return true;
+    };
+
+    const __bb37BindInput = BlockboundGame.prototype.bindInput;
+    BlockboundGame.prototype.bindInput = function () {
+      __bb37BindInput.call(this);
+      if (this.__bb37RecipeWheelBound) return;
+      this.__bb37RecipeWheelBound = true;
+      this.canvas.addEventListener("wheel", event => {
+        if (this.inventoryOpen && !(this.isCreative && this.isCreative()) && this.handleRecipeBookWheel(event.deltaY)) {
+          event.preventDefault();
+        }
+      }, { passive: false });
+    };
+
+    BlockboundGame.prototype.visibleRecipePage = function () {
+      const list = this.visibleRecipes();
+      const g = this.recipeGridLayout();
+      const maxRows = Math.max(0, Math.ceil(list.length / Math.max(1, g.cols)) - g.rows);
+      this.recipeScrollTarget = clamp(Number(this.recipeScrollTarget) || 0, 0, maxRows);
+      this.recipeScroll = clamp(Number(this.recipeScroll) || this.recipeScrollTarget || 0, 0, maxRows);
+      const startRow = Math.floor(this.recipeScroll || 0);
+      const start = startRow * g.cols;
+      return list.slice(start, start + g.cols * (g.rows + 1));
+    };
+
+    BlockboundGame.prototype.maxRecipePage = function (list) {
+      const recipes = list || this.visibleRecipes();
+      const g = this.recipeGridLayout();
+      return Math.max(0, Math.ceil(recipes.length / Math.max(1, g.cols)) - g.rows);
+    };
+
+    const __bb37EnsureSelectedRecipeVisible = BlockboundGame.prototype.ensureSelectedRecipeVisible;
+    BlockboundGame.prototype.ensureSelectedRecipeVisible = function () {
+      __bb37EnsureSelectedRecipeVisible.call(this);
+      this.clampRecipeScroll();
+    };
+
+    BlockboundGame.prototype.recipeAt = function (mx, my) {
+      if (this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
+      const g = this.recipeGridLayout();
+      if (!g) return null;
+      const rowH = g.size + g.gap;
+      const colW = g.size + g.gap;
+      const col = Math.floor((mx - g.x) / colW);
+      const row = Math.floor((my - g.y) / rowH + (Number(this.recipeScroll) || 0));
+      if (col < 0 || col >= g.cols || row < 0) return null;
+      const localX = (mx - g.x) - col * colW;
+      const localY = (my - g.y) - (Math.floor((my - g.y) / rowH) * rowH);
+      if (localX < 0 || localY < 0 || localX > g.size || localY > g.size) return null;
+      const list = this.visibleRecipes();
+      const idx = row * g.cols + col;
+      return list[idx] ? list[idx].id : null;
+    };
+
+    BlockboundGame.prototype.drawRecipeBook = function (ctx) {
+      const recipePanel = this.inventoryLayout().recipe;
+      if (!recipePanel || recipePanel.w <= 0) return;
+      this.drawPixelPanel(ctx, recipePanel.x, recipePanel.y, recipePanel.w, recipePanel.h, "rgba(8,12,22,0.92)", "#8ea4c7");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px monospace";
+      ctx.fillText("Crafting", recipePanel.x + 16, recipePanel.y + 28);
+      const toggleText = this.showCraftableOnly ? "Craftable" : "Show All";
+      this.drawUiButton(ctx, recipePanel.x + recipePanel.w - 92, recipePanel.y + 16, 78, 22, toggleText, true, false);
+      this.drawRecipeTabs(ctx);
+      const list = this.visibleRecipes();
+      const g = this.recipeGridLayout();
+      const rowH = g.size + g.gap;
+      const maxRows = Math.max(0, Math.ceil(list.length / Math.max(1, g.cols)) - g.rows);
+      this.recipeScrollTarget = clamp(Number(this.recipeScrollTarget) || 0, 0, maxRows);
+      const current = Number(this.recipeScroll) || 0;
+      this.recipeScroll = current + (this.recipeScrollTarget - current) * 0.35;
+      if (Math.abs(this.recipeScroll - this.recipeScrollTarget) < 0.01) this.recipeScroll = this.recipeScrollTarget;
+      const startRow = Math.max(0, Math.floor(this.recipeScroll) - 1);
+      const endRow = Math.ceil(this.recipeScroll) + g.rows + 1;
+      const clipY = g.y - 3;
+      const clipH = g.rows * rowH - g.gap + 6;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(g.x - 4, clipY, g.cols * rowH + 8, clipH);
+      ctx.clip();
+      for (let row = startRow; row <= endRow; row++) {
+        for (let col = 0; col < g.cols; col++) {
+          const idx = row * g.cols + col;
+          const r = list[idx];
+          if (!r) continue;
+          const x = g.x + col * rowH;
+          const y = g.y + (row - this.recipeScroll) * rowH;
+          this.drawRecipeTile(ctx, r, x, y, g.size);
+        }
+      }
+      ctx.restore();
+      if (maxRows > 0) {
+        const barX = g.x + g.cols * rowH + 4;
+        const barY = g.y;
+        const barH = g.rows * rowH - g.gap;
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(barX, barY, 4, barH);
+        ctx.fillStyle = "#8ea4c7";
+        const thumbH = Math.max(24, barH * (g.rows / (g.rows + maxRows)));
+        const thumbY = barY + (barH - thumbH) * (this.recipeScrollTarget / maxRows);
+        ctx.fillRect(barX, thumbY, 4, thumbH);
+      }
+      ctx.fillStyle = "#cfe0f7";
+      ctx.font = "10px monospace";
+      ctx.fillText("Scroll recipes. Click fills grid. Shift-click crafts a stack.", recipePanel.x + 16, recipePanel.y + recipePanel.h - 18);
+    };
+
+    // Count items already sitting in the crafting grid so the recipe book does not say
+    // "missing" just because the resources are already on the crafting table.
+    BlockboundGame.prototype.countAvailableForRecipe = function (id) {
+      return countItem(this.inventory || [], id) + countItem(this.craftingGrid || [], id);
+    };
+
+    BlockboundGame.prototype.hasIngredients = function (recipeOrId, amount) {
+      const r = typeof recipeOrId === "string" ? RECIPES.find(v => v.id === recipeOrId) : recipeOrId;
+      const qty = Math.max(1, Math.floor(amount || 1));
+      if (!r) return false;
+      for (const ing of r.ingredients || []) {
+        if (this.countAvailableForRecipe(ing[0]) < ing[1] * qty) return false;
+      }
+      if (r.requiresFuel && this.availableFuelUnits() < qty) return false;
+      return true;
+    };
+
+    BlockboundGame.prototype.canFitRecipeOutputs = function (r, amount) {
+      const simulated = (this.inventory || []).map(cloneStack);
+      for (const stack of this.craftingGrid || []) {
+        if (stack && !this.addToInventoryArray(simulated, stack.id, stack.count || 1)) return false;
+      }
+      for (const ing of r.ingredients || []) {
+        if (!this.removeFromInventoryArray(simulated, ing[0], ing[1] * amount)) return false;
+      }
+      for (const out of this.recipeOutputs(r)) {
+        if (!this.addToInventoryArray(simulated, out[0], out[1] * amount)) return false;
+      }
+      return true;
+    };
+
+    BlockboundGame.prototype.maxCraftableRecipe = function (recipeOrId) {
+      const r = typeof recipeOrId === "string" ? RECIPES.find(v => v.id === recipeOrId) : recipeOrId;
+      if (!r || !this.stationAvailable(r)) return 0;
+      let maxByIngredients = 999;
+      for (const ing of r.ingredients || []) {
+        maxByIngredients = Math.min(maxByIngredients, Math.floor(this.countAvailableForRecipe(ing[0]) / ing[1]));
+      }
+      if (r.requiresFuel) maxByIngredients = Math.min(maxByIngredients, this.availableFuelUnits());
+      if (!Number.isFinite(maxByIngredients) || maxByIngredients <= 0) return 0;
+      let high = Math.min(maxByIngredients, 999);
+      if (r.station === "furnace" && this.isFurnaceStation && this.isFurnaceStation()) high = Math.min(high, this.furnaceOutputCapacityFor(r));
+      let low = 0;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        const fits = r.station === "furnace" && this.isFurnaceStation && this.isFurnaceStation() ? mid <= this.furnaceOutputCapacityFor(r) : this.canFitRecipeOutputs(r, mid);
+        if (fits) low = mid;
+        else high = mid - 1;
+      }
+      return low;
+    };
+
+    BlockboundGame.prototype.removeItemFromCraftGridFirst = function (id, count) {
+      let left = count;
+      for (let i = (this.craftingGrid || []).length - 1; i >= 0 && left > 0; i--) {
+        const s = this.craftingGrid[i];
+        if (!s || s.id !== id) continue;
+        const take = Math.min(left, s.count || 1);
+        s.count -= take;
+        left -= take;
+        this.craftingGrid[i] = this.cleanStack ? this.cleanStack(s) : (s.count > 0 ? s : null);
+      }
+      if (left > 0) {
+        if (!this.removeItemFromInventory(id, left)) return false;
+      }
+      return true;
+    };
+
+    BlockboundGame.prototype.removeIngredients = function (recipeOrId, amount) {
+      const r = typeof recipeOrId === "string" ? RECIPES.find(v => v.id === recipeOrId) : recipeOrId;
+      const qty = Math.max(1, Math.floor(amount || 1));
+      if (!r || !this.hasIngredients(r, qty)) return false;
+      for (const ing of r.ingredients || []) {
+        if (!this.removeItemFromCraftGridFirst(ing[0], ing[1] * qty)) return false;
+      }
+      if (r.requiresFuel && !this.removeFuelUnits(qty)) return false;
+      return true;
+    };
+
+    function firstIngredient(r, fallback) {
+      return (r.ingredients && r.ingredients[0] && r.ingredients[0][0]) || fallback || null;
+    }
+    function secondIngredient(r, fallback) {
+      return (r.ingredients && r.ingredients[1] && r.ingredients[1][0]) || fallback || null;
+    }
+
+    BlockboundGame.prototype.recipePlacementPattern = function (r, slots) {
+      const a = firstIngredient(r);
+      const b = secondIngredient(r);
+      const id = r.id;
+      if (slots <= 4) {
+        if (id === "table") return [a, a, a, a];
+        if (id === "sticks4") return [a, null, a, null];
+        if (id === "planks4") return [a, null, null, null];
+        return null;
+      }
+      if (/Pick$/.test(id) || /pickaxe/i.test(r.name || "")) return [a, a, a, null, b, null, null, b, null];
+      if (/Sword$/.test(id) || /sword/i.test(r.name || "")) return [null, a, null, null, a, null, null, b, null];
+      if (id === "axe") return [a, a, null, a, b, null, null, b, null];
+      if (id === "shovel") return [null, a, null, null, b, null, null, b, null];
+      if (id === "table") return [a, a, null, a, a, null, null, null, null];
+      if (id === "sticks4") return [null, a, null, null, a, null, null, null, null];
+      if (id === "torch4" || id === "torchOre4") return [null, a, null, null, b, null, null, null, null];
+      if (id === "furnace" || id === "chest") return [a, a, a, a, null, a, a, a, a];
+      if (id === "door") return [a, a, null, a, a, null, a, a, null];
+      if (id === "ladder") return [a, null, a, a, a, a, a, null, a];
+      if (id === "bucket") return [null, null, null, a, null, a, null, a, null];
+      if (id === "anvil") return [a, a, a, null, b, null, b, b, b];
+      if (id === "enchantingTable") return [null, a, null, b, secondIngredient({ ingredients: r.ingredients }, b), b, r.ingredients[2] ? r.ingredients[2][0] : null, r.ingredients[2] ? r.ingredients[2][0] : null, r.ingredients[2] ? r.ingredients[2][0] : null];
+      if (id === "stonecutter") return [null, b, null, a, a, a, null, null, null];
+      if (id === "blastFurnace") return [b, b, b, b, a, b, r.ingredients[2] ? r.ingredients[2][0] : null, r.ingredients[2] ? r.ingredients[2][0] : null, r.ingredients[2] ? r.ingredients[2][0] : null];
+      if (id === "smoker") return [null, b, null, b, a, b, null, b, null];
+      return null;
+    };
+
+    BlockboundGame.prototype.placeRecipeInCraftingGrid = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId);
+      if (!r) return false;
+      const tableOpen = !!(this.usingStationGui && this.usingStationGui() && this.stationContext === "table");
+      if (r.station && r.station !== "none" && !(r.station === "table" && tableOpen)) {
+        this.addNotification("Requires " + stationLabel(r.station));
+        this.missingRecipeFlash = 0.35;
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (!this.recipeFitsCurrentCraftGrid(r)) {
+        this.addNotification("Needs a crafting table");
+        this.missingRecipeFlash = 0.35;
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (this.hand) {
+        this.addNotification("Put down held item first");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (!this.hasIngredients(r, 1)) {
+        this.missingRecipeFlash = 0.35;
+        this.addNotification("Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const oldInv = this.inventory.map(cloneStack);
+      const oldGrid = (this.craftingGrid || []).map(cloneStack);
+      const slots = tableOpen ? 9 : 4;
+      const pattern = this.recipePlacementPattern(r, slots);
+      const newGrid = Array.from({ length: slots }, () => null);
+      try {
+        if (pattern) {
+          for (let i = 0; i < Math.min(slots, pattern.length); i++) {
+            const id = pattern[i];
+            if (!id) continue;
+            if (!this.removeItemFromCraftGridFirst(id, 1)) throw new Error("missing");
+            if (!newGrid[i]) newGrid[i] = createStack(id, 1);
+            else newGrid[i].count += 1;
+          }
+        } else {
+          let pos = 0;
+          for (const ing of r.ingredients || []) {
+            if (!ing || ing[1] <= 0) continue;
+            if (!this.removeItemFromCraftGridFirst(ing[0], ing[1])) throw new Error("missing");
+            while (pos < slots && newGrid[pos]) pos++;
+            if (pos >= slots) throw new Error("nofit");
+            newGrid[pos] = createStack(ing[0], ing[1]);
+          }
+        }
+        // Return anything from the old grid that was not used back to the inventory.
+        for (const stack of this.craftingGrid || []) {
+          if (stack && !this.addStackToInventory(stack, true)) throw new Error("full");
+        }
+        this.craftingGrid = newGrid;
+      } catch (e) {
+        this.inventory = oldInv;
+        this.craftingGrid = oldGrid;
+        this.missingRecipeFlash = 0.35;
+        this.addNotification(e && e.message === "full" ? "Inventory full" : "Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      this.selectedRecipeId = recipeId;
+      this.recipeFlash = 0.22;
+      this.playTone(660, 0.03);
+      return true;
+    };
+
+    BlockboundGame.prototype.craftStackFromRecipeBook = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId);
+      if (!r) return false;
+      const max = this.maxCraftableRecipe(r);
+      if (max <= 0) {
+        this.missingRecipeFlash = 0.35;
+        this.addNotification(this.hasIngredients(r, 1) ? "Inventory full" : "Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const stackMax = (ITEMS[r.output[0]] && ITEMS[r.output[0]].maxStack) || 64;
+      const perCraft = Math.max(1, r.output[1] || 1);
+      const amount = Math.max(1, Math.min(max, Math.floor(stackMax / perCraft) || 1));
+      return this.craftRecipe(recipeId, amount);
+    };
+  })();
+
+
+  // Patch 38: 7-column recipe book and rarer new-world ore pass.
+  (function () {
+    // Expand the normal survival recipe book from 5 to 7 columns so it uses the empty space.
+    // Station recipe books keep their smaller station-specific layout.
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 118, cols: 4, rows: 6, size: 42, gap: 8 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 16, y: p.y + 94, cols: 7, rows: 6, size: 42, gap: 8 };
+    };
+
+    // Clamp recipe scrolling after the column-count change.
+    const __bb38VisibleRecipePage = BlockboundGame.prototype.visibleRecipePage;
+    BlockboundGame.prototype.visibleRecipePage = function () {
+      const page = __bb38VisibleRecipePage.call(this);
+      if (this.clampRecipeScroll) this.clampRecipeScroll();
+      return page;
+    };
+
+    // If older generation code or loaded templates still create dense ores, thin only naturally-generated ore fields.
+    // We skip the special crystal shrine area by only touching large random scatter during world creation.
+    BlockboundGame.prototype.thinNaturalOresForRarity = function () {
+      if (!Array.isArray(this.world)) return;
+      const keepChance = new Map([
+        [BLOCK.COAL_ORE, 0.55],
+        [BLOCK.COPPER_ORE, 0.48],
+        [BLOCK.IRON_ORE, 0.42],
+        [BLOCK.GOLD_ORE, 0.22],
+        [BLOCK.CRYSTAL_ORE, 0.12],
+        [BLOCK.SHADOW_ORE, 0.10]
+      ]);
+      const hash01 = (x, y, seed) => {
+        const n = Math.sin((x + 17) * 12.9898 + (y + 31) * 78.233 + (seed || 0) * 0.0001) * 43758.5453;
+        return n - Math.floor(n);
+      };
+      const seed = Number(this.worldSeed || this.seed || 0);
+      for (let y = 3; y < Math.min(WORLD_H - 3, this.world.length); y++) {
+        const row = this.world[y];
+        if (!Array.isArray(row)) continue;
+        for (let x = 2; x < Math.min(WORLD_W - 2, row.length); x++) {
+          const id = row[x];
+          if (!keepChance.has(id)) continue;
+          const depth = y / WORLD_H;
+          // Keep deep ores, but make surface-near gold/crystal/shadow basically impossible.
+          if ((id === BLOCK.GOLD_ORE && depth < 0.54) || (id === BLOCK.CRYSTAL_ORE && depth < 0.70) || (id === BLOCK.SHADOW_ORE && depth < 0.80)) {
+            row[x] = BLOCK.STONE;
+            continue;
+          }
+          if (hash01(x, y, seed) > keepChance.get(id)) row[x] = BLOCK.STONE;
+        }
+      }
+    };
+
+    const __bb38GenerateWorld = BlockboundGame.prototype.generateWorld;
+    BlockboundGame.prototype.generateWorld = function () {
+      const result = __bb38GenerateWorld.call(this);
+      // Extra safety pass for new worlds; structures are still intact enough because this only affects raw ore blocks.
+      this.thinNaturalOresForRarity();
+      return result;
+    };
+  })();
+
+
+  // Patch 39: fixed Creative layout, recipe book crafting, and Minecraft-style enchanting books.
+  (function () {
+    BlockboundGame.prototype.normalizeCreativeViewMode = function (mode) {
+      return CREATIVE_VIEW_MODES.some(v => v.id === mode) ? mode : "split";
+    };
+
+    BlockboundGame.prototype.creativeInventoryLayout = function () {
+      const mode = this.normalizeCreativeViewMode(this.creativeViewMode);
+      const category = this.normalizeCreativeCategory(this.creativeCategory);
+      const showSearch = category === "search";
+      const panel = mode === "chest" ? { x: 270, y: 54, w: 420, h: 432 } : { x: 28, y: 42, w: 904, h: 456 };
+      const tabs = CREATIVE_CATEGORIES.map((tab, i) => ({ id: tab.id, x: panel.x + 24 + i * 58, y: panel.y + 16, w: 52, h: 48 }));
+      const viewButtons = CREATIVE_VIEW_MODES.map((view, i) => ({ id: view.id, x: panel.x + panel.w - 214 + i * 54, y: panel.y + 18, w: 48, h: 38 }));
+      const layout = {
+        mode,
+        panel,
+        tabs,
+        viewButtons,
+        closeButton: { x: panel.x + panel.w - 40, y: panel.y + 18, w: 26, h: 26 },
+        searchBox: null,
+        creativeGrid: null,
+        hotbarSlots: [],
+        player: null
+      };
+      if (mode === "book") {
+        if (showSearch) layout.searchBox = { x: panel.x + 34, y: panel.y + 98, w: panel.w - 68, h: 36 };
+        layout.creativeGrid = { x: panel.x + 26, y: showSearch ? panel.y + 154 : panel.y + 112, cols: 20, rows: showSearch ? 6 : 7, size: 42 };
+        const hotSize = 42;
+        const hotX = Math.round(W / 2 - hotSize * 4.5);
+        for (let i = 0; i < 9; i++) layout.hotbarSlots.push({ x: hotX + i * hotSize, y: panel.y + panel.h - 54, size: hotSize, index: i });
+      } else if (mode === "split") {
+        if (showSearch) layout.searchBox = { x: panel.x + 38, y: panel.y + 98, w: 386, h: 36 };
+        layout.creativeGrid = { x: panel.x + 38, y: showSearch ? panel.y + 148 : panel.y + 106, cols: 8, rows: showSearch ? 6 : 7, size: 46 };
+        layout.player = this.creativePlayerPanelLayout(panel.x + 486, panel.y + 72, 392, 360, 34);
+      } else {
+        layout.player = this.creativePlayerPanelLayout(panel.x + 18, panel.y + 68, panel.w - 36, panel.h - 92, 38);
+      }
+      return layout;
+    };
+
+    BlockboundGame.prototype.creativeViewModeAt = function (mx, my) {
+      const layout = this.creativeInventoryLayout();
+      for (const view of layout.viewButtons) if (this.pointInBox(mx, my, view.x, view.y, view.w, view.h)) return view.id;
+      const close = layout.closeButton;
+      if (close && this.pointInBox(mx, my, close.x, close.y, close.w, close.h)) return "close";
+      return null;
+    };
+
+    BlockboundGame.prototype.drawCreativeCloseButton = function (ctx, layout) {
+      const close = layout.closeButton;
+      const hoverClose = this.pointInBox(this.mouse.x, this.mouse.y, close.x, close.y, close.w, close.h);
+      ctx.fillStyle = hoverClose ? "#f3d7d7" : "#d8dbe0";
+      ctx.fillRect(close.x, close.y, close.w, close.h);
+      ctx.strokeStyle = "#202631";
+      ctx.strokeRect(close.x, close.y, close.w, close.h);
+      ctx.strokeStyle = "#28303c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(close.x + 7, close.y + 7);
+      ctx.lineTo(close.x + close.w - 7, close.y + close.h - 7);
+      ctx.moveTo(close.x + close.w - 7, close.y + 7);
+      ctx.lineTo(close.x + 7, close.y + close.h - 7);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    };
+
+    BlockboundGame.prototype.drawCreativeViewButtons = function (ctx, layout) {
+      layout = layout || this.creativeInventoryLayout();
+      for (const viewRect of layout.viewButtons) {
+        const view = CREATIVE_VIEW_MODES.find(v => v.id === viewRect.id);
+        const selected = this.normalizeCreativeViewMode(this.creativeViewMode) === viewRect.id;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+        ctx.fillStyle = selected ? "#f3f4f7" : hover ? "#c7ccd3" : "#9da3ad";
+        ctx.fillRect(viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+        ctx.strokeStyle = selected ? "#8a82ff" : "#202631";
+        ctx.lineWidth = selected ? 3 : 2;
+        ctx.strokeRect(viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+        ctx.lineWidth = 1;
+        this.drawCreativeViewIcon(ctx, view ? view.icon : viewRect.id, viewRect.x + 8, viewRect.y + 5, 30, selected);
+      }
+      this.drawCreativeCloseButton(ctx, layout);
+    };
+
+    BlockboundGame.prototype.drawCreativeInventory = function (ctx) {
+      const layout = this.creativeInventoryLayout();
+      ctx.fillStyle = "rgba(0,0,0,0.42)";
+      ctx.fillRect(0, 0, W, H);
+      this.drawPixelPanel(ctx, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h, "rgba(196,198,202,0.96)", "#1f2430");
+      ctx.fillStyle = "#2f3238";
+      ctx.fillRect(layout.panel.x + layout.panel.w - 228, layout.panel.y + 8, 206, 54);
+      ctx.fillStyle = "#2d3036";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText(layout.mode === "chest" ? "Inventory" : "Creative", layout.panel.x + 24, layout.panel.y + 82);
+      this.drawCreativeViewButtons(ctx, layout);
+      if (layout.mode !== "chest") {
+        this.drawCreativeTabs(ctx, layout);
+        this.drawCreativeSearchBox(ctx, layout);
+        this.drawCreativeItemGrid(ctx, layout);
+      }
+      if (layout.player) this.drawCreativePlayerPanel(ctx, layout.player, layout.mode === "split" ? "Inventory" : "Player Inventory");
+      if (layout.hotbarSlots && layout.hotbarSlots.length) this.drawCreativeHotbar(ctx, layout.hotbarSlots);
+      if (this.hand) this.drawStack(ctx, this.hand, this.mouse.x - 16, this.mouse.y - 16, 32);
+    };
+
+    // Remove the old craftable enchanted-book recipe. Enchanted books now come from enchanting a normal book.
+    const enchantedBookRecipe = RECIPES.find(r => r && r.id === "enchantedBook");
+    if (enchantedBookRecipe) {
+      enchantedBookRecipe.hidden = true;
+      enchantedBookRecipe.station = "disabled";
+      enchantedBookRecipe.unlock = [];
+      enchantedBookRecipe.ingredients = [];
+      enchantedBookRecipe.category = "hidden";
+    }
+    if (typeof RECIPE_UNLOCKS !== "undefined" && RECIPE_UNLOCKS.enchantedBook) delete RECIPE_UNLOCKS.enchantedBook;
+
+    const __bb39IsRecipeDiscovered = BlockboundGame.prototype.isRecipeDiscovered;
+    BlockboundGame.prototype.isRecipeDiscovered = function (r) {
+      if (!r || r.hidden || r.station === "disabled") return false;
+      return __bb39IsRecipeDiscovered.call(this, r);
+    };
+
+    function ingredientMatches(ingredientId, itemId) {
+      if (!ingredientId || !itemId) return false;
+      if (ingredientId === itemId) return true;
+      const item = ITEMS[itemId];
+      const name = String(item && item.name || itemId).toLowerCase();
+      const id = String(itemId);
+      if (ingredientId === "planks") return id === "planks" || /planks$/i.test(id) || name.endsWith(" planks");
+      if (ingredientId === "wood") return id === "wood" || /log$/i.test(id) || /wood$/i.test(id) || /stem$/i.test(id) || name.includes(" log") || name.includes(" wood") || name.includes(" stem");
+      if (ingredientId === "stone") return id === "stone";
+      if (ingredientId === "cobblestoneBlock") return id === "cobblestoneBlock" || id === "cobbledDeepslate";
+      if (ingredientId === "ironBar") return id === "ironBar";
+      if (ingredientId === "goldBar") return id === "goldBar";
+      return false;
+    }
+
+    BlockboundGame.prototype.recipeIngredientMatches = ingredientMatches;
+
+    function countIngredientIn(inv, ingredientId) {
+      let total = 0;
+      for (const stack of inv || []) {
+        if (stack && ingredientMatches(ingredientId, stack.id)) total += stack.count || 1;
+      }
+      return total;
+    }
+
+    BlockboundGame.prototype.countAvailableForRecipe = function (ingredientId) {
+      return countIngredientIn(this.inventory || [], ingredientId) + countIngredientIn(this.craftingGrid || [], ingredientId);
+    };
+
+    BlockboundGame.prototype.hasIngredients = function (recipeOrId, amount) {
+      const r = typeof recipeOrId === "string" ? RECIPES.find(v => v.id === recipeOrId) : recipeOrId;
+      const qty = Math.max(1, Math.floor(amount || 1));
+      if (!r || r.hidden || r.station === "disabled") return false;
+      for (const ing of r.ingredients || []) {
+        if (this.countAvailableForRecipe(ing[0]) < ing[1] * qty) return false;
+      }
+      if (r.requiresFuel && this.availableFuelUnits() < qty) return false;
+      return true;
+    };
+
+    BlockboundGame.prototype.removeItemFromCraftGridFirst = function (ingredientId, count) {
+      let left = count;
+      for (let i = (this.craftingGrid || []).length - 1; i >= 0 && left > 0; i--) {
+        const s = this.craftingGrid[i];
+        if (!s || !ingredientMatches(ingredientId, s.id)) continue;
+        const take = Math.min(left, s.count || 1);
+        s.count -= take;
+        left -= take;
+        this.craftingGrid[i] = this.cleanStack ? this.cleanStack(s) : (s.count > 0 ? s : null);
+      }
+      if (left <= 0) return true;
+      // Remove matching ingredients from the player inventory, including plank/log variants.
+      for (let i = (this.inventory || []).length - 1; i >= 0 && left > 0; i--) {
+        const s = this.inventory[i];
+        if (!s || !ingredientMatches(ingredientId, s.id)) continue;
+        const take = Math.min(left, s.count || 1);
+        s.count -= take;
+        left -= take;
+        if (s.count <= 0) this.inventory[i] = null;
+      }
+      return left <= 0;
+    };
+
+    BlockboundGame.prototype.takeOneRecipeIngredient = function (ingredientId) {
+      for (let i = (this.craftingGrid || []).length - 1; i >= 0; i--) {
+        const s = this.craftingGrid[i];
+        if (!s || !ingredientMatches(ingredientId, s.id)) continue;
+        const actual = s.id;
+        s.count -= 1;
+        this.craftingGrid[i] = this.cleanStack ? this.cleanStack(s) : (s.count > 0 ? s : null);
+        return actual;
+      }
+      for (let i = (this.inventory || []).length - 1; i >= 0; i--) {
+        const s = this.inventory[i];
+        if (!s || !ingredientMatches(ingredientId, s.id)) continue;
+        const actual = s.id;
+        s.count -= 1;
+        if (s.count <= 0) this.inventory[i] = null;
+        return actual;
+      }
+      return null;
+    };
+
+    BlockboundGame.prototype.removeIngredients = function (recipeOrId, amount) {
+      const r = typeof recipeOrId === "string" ? RECIPES.find(v => v.id === recipeOrId) : recipeOrId;
+      const qty = Math.max(1, Math.floor(amount || 1));
+      if (!r || !this.hasIngredients(r, qty)) return false;
+      for (const ing of r.ingredients || []) {
+        if (!this.removeItemFromCraftGridFirst(ing[0], ing[1] * qty)) return false;
+      }
+      if (r.requiresFuel && !this.removeFuelUnits(qty)) return false;
+      return true;
+    };
+
+    function activeCraftSlots(game) {
+      return (game.stationContext === "table" || (game.usingStationGui && game.usingStationGui() && game.stationContext === "table")) ? 9 : 4;
+    }
+
+    function stackAt(game, index) {
+      return (game.craftingGrid || [])[index] || null;
+    }
+
+    function patternForRecipe(game, r, slots) {
+      if (!r) return null;
+      let p = game.recipePlacementPattern ? game.recipePlacementPattern(r, slots) : null;
+      // Variant doors/stairs/slabs and added tool recipes get useful Minecraft-like shapes.
+      const id = String(r.id || "");
+      const name = String(r.name || "");
+      const a = r.ingredients && r.ingredients[0] && r.ingredients[0][0];
+      const b = r.ingredients && r.ingredients[1] && r.ingredients[1][0];
+      if (!p && slots >= 9) {
+        if (/DoorRecipe$/.test(id) || /door/i.test(name)) p = [a, a, null, a, a, null, a, a, null];
+        else if (/StairRecipe$/.test(id) || /stairs?/i.test(name)) p = [a, null, null, a, a, null, a, a, a];
+        else if (/SlabRecipe$/.test(id) || /slabs?/i.test(name)) p = [null, null, null, a, a, a, null, null, null];
+        else if (/AxeRecipe$/.test(id)) p = [a, a, null, a, b, null, null, b, null];
+        else if (/ShovelRecipe$/.test(id)) p = [null, a, null, null, b, null, null, b, null];
+        else if (/HoeRecipe$/.test(id)) p = [a, a, null, null, b, null, null, b, null];
+      }
+      return p;
+    }
+
+    function exactPatternMatches(game, r, slots) {
+      const pattern = patternForRecipe(game, r, slots);
+      if (!pattern) return false;
+      for (let i = 0; i < slots; i++) {
+        const need = pattern[i] || null;
+        const stack = stackAt(game, i);
+        if (!need) {
+          if (stack && stack.count > 0) return false;
+        } else {
+          if (!stack || !ingredientMatches(need, stack.id) || (stack.count || 1) < 1) return false;
+        }
+      }
+      return true;
+    }
+
+    function shapelessMatches(game, r, slots) {
+      const needs = (r.ingredients || []).map(v => ({ id: v[0], need: v[1] }));
+      if (!needs.length) return false;
+      const counts = new Map(needs.map(v => [v.id, 0]));
+      for (let i = 0; i < slots; i++) {
+        const s = stackAt(game, i);
+        if (!s) continue;
+        const match = needs.find(v => ingredientMatches(v.id, s.id));
+        if (!match) return false;
+        counts.set(match.id, (counts.get(match.id) || 0) + (s.count || 1));
+      }
+      return needs.every(v => (counts.get(v.id) || 0) >= v.need);
+    }
+
+    BlockboundGame.prototype.craftingGridRecipe = function () {
+      const slots = activeCraftSlots(this);
+      let hasAny = false;
+      for (let i = 0; i < slots; i++) if (stackAt(this, i)) { hasAny = true; break; }
+      if (!hasAny) return null;
+      const allowTable = slots >= 9;
+      const candidates = RECIPES.filter(r => !r.hidden && r.station !== "disabled" && (r.station === "none" || (allowTable && r.station === "table")) && this.isRecipeDiscovered(r));
+      // Prefer the selected recipe if the current grid exactly matches it. This makes recipe-book crafting feel like Minecraft.
+      const selected = candidates.find(r => r.id === this.selectedRecipeId);
+      if (selected && (exactPatternMatches(this, selected, slots) || (!patternForRecipe(this, selected, slots) && shapelessMatches(this, selected, slots)))) return selected;
+      for (const r of candidates) if (exactPatternMatches(this, r, slots)) return r;
+      for (const r of candidates) if (!patternForRecipe(this, r, slots) && shapelessMatches(this, r, slots)) return r;
+      return null;
+    };
+
+    BlockboundGame.prototype.consumeCraftingGridIngredients = function (recipe, amount) {
+      if (!recipe || amount <= 0) return false;
+      for (const ing of recipe.ingredients || []) {
+        let left = ing[1] * amount;
+        for (let i = 0; i < (this.craftingGrid || []).length && left > 0; i++) {
+          const s = this.craftingGrid[i];
+          if (!s || !ingredientMatches(ing[0], s.id)) continue;
+          const take = Math.min(left, s.count || 1);
+          s.count -= take;
+          left -= take;
+          this.craftingGrid[i] = this.cleanStack ? this.cleanStack(s) : (s.count > 0 ? s : null);
+        }
+        if (left > 0) return false;
+      }
+      return true;
+    };
+
+    BlockboundGame.prototype.placeRecipeInCraftingGrid = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId && !v.hidden && v.station !== "disabled");
+      if (!r) return false;
+      const tableOpen = !!(this.usingStationGui && this.usingStationGui() && this.stationContext === "table");
+      if (r.station && r.station !== "none" && !(r.station === "table" && tableOpen)) {
+        this.addNotification("Requires " + stationLabel(r.station));
+        this.missingRecipeFlash = 0.35;
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (!this.recipeFitsCurrentCraftGrid(r)) {
+        this.addNotification("Needs a crafting table");
+        this.missingRecipeFlash = 0.35;
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (this.hand) {
+        this.addNotification("Put down held item first");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      if (!this.hasIngredients(r, 1)) {
+        this.missingRecipeFlash = 0.35;
+        this.addNotification("Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const oldInv = this.inventory.map(cloneStack);
+      const oldGrid = (this.craftingGrid || []).map(cloneStack);
+      const slots = tableOpen ? 9 : 4;
+      const pattern = patternForRecipe(this, r, slots);
+      const newGrid = Array.from({ length: Math.max(9, (this.craftingGrid || []).length || 9) }, () => null);
+      try {
+        if (pattern) {
+          for (let i = 0; i < Math.min(slots, pattern.length); i++) {
+            const need = pattern[i];
+            if (!need) continue;
+            const actual = this.takeOneRecipeIngredient(need);
+            if (!actual) throw new Error("missing");
+            if (!newGrid[i]) newGrid[i] = createStack(actual, 1);
+            else newGrid[i].count += 1;
+          }
+        } else {
+          let pos = 0;
+          for (const ing of r.ingredients || []) {
+            for (let n = 0; n < ing[1]; n++) {
+              const actual = this.takeOneRecipeIngredient(ing[0]);
+              if (!actual) throw new Error("missing");
+              while (pos < slots && newGrid[pos]) pos++;
+              if (pos >= slots) throw new Error("nofit");
+              newGrid[pos] = createStack(actual, 1);
+            }
+          }
+        }
+        // Return anything from the old grid that was not used back to the inventory.
+        for (const stack of this.craftingGrid || []) {
+          if (stack && !this.addStackToInventory(stack, true)) throw new Error("full");
+        }
+        this.craftingGrid = newGrid;
+      } catch (e) {
+        this.inventory = oldInv;
+        this.craftingGrid = oldGrid;
+        this.missingRecipeFlash = 0.35;
+        this.addNotification(e && e.message === "full" ? "Inventory full" : "Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      this.selectedRecipeId = recipeId;
+      this.recipeFlash = 0.22;
+      this.playTone(660, 0.03);
+      return true;
+    };
+
+    BlockboundGame.prototype.craftStackFromRecipeBook = function (recipeId) {
+      const r = RECIPES.find(v => v.id === recipeId && !v.hidden && v.station !== "disabled");
+      if (!r) return false;
+      const max = this.maxCraftableRecipe(r);
+      if (max <= 0) {
+        this.missingRecipeFlash = 0.35;
+        this.addNotification(this.hasIngredients(r, 1) ? "Inventory full" : "Missing materials");
+        this.playTone(110, 0.05);
+        return false;
+      }
+      const stackMax = (ITEMS[r.output[0]] && ITEMS[r.output[0]].maxStack) || 64;
+      const perCraft = Math.max(1, r.output[1] || 1);
+      const amount = Math.max(1, Math.min(max, Math.floor(stackMax / perCraft) || 1));
+      return this.craftRecipe(recipeId, amount);
+    };
+
+    // Minecraft-style enchanting table: tools/armor/weapons OR a normal book in the input, lapis/crystal in the lapis slot.
+    const __bb39CanPlaceInSlot = BlockboundGame.prototype.canPlaceInSlot;
+    BlockboundGame.prototype.canPlaceInSlot = function (ref, stack) {
+      if (ref && stack && ref.kind === "station" && ref.station === "enchanting") {
+        const data = ITEMS[stack.id] || {};
+        if (ref.slot === "lapis") return stack.id === "lapis" || stack.id === "crystalShard";
+        if (ref.slot === "input") return stack.id === "book" || data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield";
+      }
+      return __bb39CanPlaceInSlot.call(this, ref, stack);
+    };
+
+    BlockboundGame.prototype.enchantingOutputFor = function (s) {
+      if (!s || !s.input || !s.lapis) return null;
+      if (s.lapis.id !== "crystalShard" && s.lapis.id !== "lapis") return null;
+      if (s.input.id === "book") {
+        const options = ["Efficiency I", "Protection I", "Unbreaking I"];
+        const out = createStack("enchantedBook", 1);
+        out.enchanted = true;
+        out.enchantName = options[clamp(s.selected || 0, 0, 2)];
+        return out;
+      }
+      const data = ITEMS[s.input.id];
+      if (!data || !(data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield")) return null;
+      const options = ["Efficiency I", "Protection I", "Unbreaking I"];
+      const out = cloneStack(s.input);
+      out.count = 1;
+      out.enchanted = true;
+      out.enchantName = options[clamp(s.selected || 0, 0, 2)];
+      return out;
+    };
+
+    // Tidy a few recipe values to match Minecraft outputs where possible.
+    const setRecipe = (id, ingredients, output, extra) => {
+      const r = RECIPES.find(v => v && v.id === id);
+      if (!r) return;
+      if (ingredients) r.ingredients = ingredients;
+      if (output) r.output = output;
+      if (extra !== undefined) r.extraOutputs = extra || [];
+    };
+    setRecipe("table", [["planks", 4]], ["craftingTable", 1]);
+    setRecipe("sticks4", [["planks", 2]], ["sticks", 4]);
+    setRecipe("door", [["planks", 6]], ["door", 3]);
+    setRecipe("ladder", [["sticks", 7]], ["ladder", 3]);
+    setRecipe("shearsRecipe", [["ironBar", 2]], ["shears", 1]);
+    setRecipe("book", [["paper", 3], ["leather", 1]], ["book", 1]);
+  })();
+
+
+  // Patch 40: potions/brewing, Minecraft durability, bow arrows, HUD assets, drowning air bar, and effect timers.
+  (function () {
+    // Texture packs are intentionally limited to block/item art so they do not replace GUI chrome.
+    BlockboundGame.prototype.loadImportedTextures = function () {
+      const entries = [];
+      for (const pair of Object.entries(TEXTURE_CANDIDATES).filter(([key]) => isTexturePackKey(key))) entries.push(pair);
+      if (typeof EXTRA_TEXTURE_CANDIDATES !== "undefined") {
+        for (const pair of Object.entries(EXTRA_TEXTURE_CANDIDATES).filter(([key]) => isTexturePackKey(key))) entries.push(pair);
+      }
+      // Keep the last mapping for duplicate keys, but preserve order for predictable loading.
+      const seen = new Map();
+      for (const [key, paths] of entries) seen.set(key, paths);
+      const unique = Array.from(seen.entries());
+      this.importedTextures = { ready: false, total: unique.length, loaded: 0, map: Object.create(null), used: [], missing: [], tried: Object.create(null) };
+      if (!unique.length) { this.importedTextures.ready = true; return; }
+      let pending = unique.length;
+      const done = () => {
+        pending--;
+        if (pending <= 0) {
+          this.importedTextures.ready = true;
+          this.importedTextures.used.sort((a, b) => a.key.localeCompare(b.key));
+          this.importedTextures.missing.sort((a, b) => a.key.localeCompare(b.key));
+          if (this.importedTextures.loaded > 0) this.addNotification("Texture pack loaded: " + this.importedTextures.loaded + " assets");
+        }
+      };
+      for (const [key, paths] of unique) this.loadFirstTextureCandidate(key, paths, done);
+    };
+
+    BlockboundGame.prototype.textureFor = function (key) {
+      if (!this.texturePackEnabled() || !this.importedTextures) return null;
+      if (!isTexturePackKey(key)) return null;
+      return this.importedTextures.map[key] || null;
+    };
+
+    // Better HUD sprite candidates from textures/gui/sprites/hud.
+    Object.assign(EXTRA_TEXTURE_CANDIDATES, {
+      "ui.hungerFull": ["textures/gui/sprites/hud/food_full.png"],
+      "ui.hungerHalf": ["textures/gui/sprites/hud/food_half.png"],
+      "ui.hungerEmpty": ["textures/gui/sprites/hud/food_empty.png"],
+      "ui.armorFull": ["textures/gui/sprites/hud/armor_full.png"],
+      "ui.armorHalf": ["textures/gui/sprites/hud/armor_half.png"],
+      "ui.armorEmpty": ["textures/gui/sprites/hud/armor_empty.png"],
+      "ui.airFull": ["textures/gui/sprites/hud/air.png"],
+      "ui.airHalf": ["textures/gui/sprites/hud/air_bursting.png", "textures/gui/sprites/hud/air.png"],
+      "ui.airEmpty": ["textures/gui/sprites/hud/air_empty.png"],
+      "ui.xpBack": ["textures/gui/sprites/hud/experience_bar_background.png"],
+      "ui.xpFill": ["textures/gui/sprites/hud/experience_bar_progress.png"],
+      "effect.speed": ["textures/potion_effects/speed.png"],
+      "effect.strength": ["textures/potion_effects/strength.png"],
+      "effect.regen": ["textures/potion_effects/regeneration.png"],
+      "effect.regeneration": ["textures/potion_effects/regeneration.png"],
+      "effect.waterBreathing": ["textures/potion_effects/water_breathing.png"],
+      "effect.fireResistance": ["textures/potion_effects/fire_resistance.png"],
+      "effect.leaping": ["textures/potion_effects/jump_boost.png"],
+      "effect.jumpBoost": ["textures/potion_effects/jump_boost.png"]
+    });
+
+    // Add proper durability values based on Minecraft tiers.
+    const DURABILITY = {
+      woodenPickaxe: 59, woodenAxe: 59, woodenShovel: 59, woodenHoe: 59, woodenSword: 59, woodenHammer: 59,
+      stonePickaxe: 131, stoneAxe: 131, stoneShovel: 131, stoneHoe: 131, stoneSword: 131, stoneHammer: 131,
+      ironPickaxe: 250, ironAxe: 250, ironShovel: 250, ironHoe: 250, ironSword: 250, ironHammer: 250,
+      goldPickaxe: 32, goldAxe: 32, goldShovel: 32, goldHoe: 32, goldSword: 32, goldHammer: 32,
+      crystalPickaxe: 1561, crystalAxe: 1561, crystalShovel: 1561, crystalHoe: 1561, crystalSword: 1561, crystalHammer: 1561,
+      shadowPickaxe: 2031, shadowAxe: 2031, shadowShovel: 2031, shadowHoe: 2031, shadowBlade: 2031, shadowHammer: 2031,
+      axe: 59, shovel: 131, shears: 238, bow: 384, fireStaff: 250
+    };
+    for (const [id, value] of Object.entries(DURABILITY)) {
+      if (!ITEMS[id]) continue;
+      ITEMS[id].durabilityMax = value;
+      ITEMS[id].description = (ITEMS[id].description ? ITEMS[id].description + " " : "") + "Durability: " + value + ".";
+    }
+
+    // Add base brewing ingredients/items.
+    function ensureItem(id, obj) {
+      if (!ITEMS[id]) ITEMS[id] = obj;
+      else Object.assign(ITEMS[id], obj);
+      return ITEMS[id];
+    }
+    ensureItem("glassBottle", item("Glass Bottle", "Material", 64, { icon: "#d8f0ff", description: "Use on water to fill it." }));
+    ensureItem("waterBottle", item("Water Bottle", "Potion", 1, { icon: "#8ed8ff", description: "Base bottle used in the Brewing Stand." }));
+    ensureItem("sugar", item("Sugar", "Material", 64, { icon: "#f5f5e8" }));
+    ensureItem("blazePowder", item("Blaze Powder", "Material", 64, { icon: "#f4ad36" }));
+    ensureItem("glowstoneDust", item("Glowstone Dust", "Material", 64, { icon: "#ffe78a" }));
+    ensureItem("netherWart", item("Nether Wart", "Material", 64, { icon: "#9f2748" }));
+
+    function potion(id, name, color, extra, texture) {
+      ensureItem(id, consumable(name, color, Object.assign({ maxStack: 1, potion: true, description: "Drink to apply its effect." }, extra || {})));
+      ITEMS[id].maxStack = 1;
+      if (texture) EXTRA_TEXTURE_CANDIDATES["item." + id] = ["textures/item/" + texture];
+    }
+    potion("healingPotion", "Small Potion of Healing", "#ff5e78", { heal: 40, instantPotion: true }, "Small_Potion_of_Healing.png");
+    potion("bigHealingPotion", "Potion of Healing", "#ff768d", { heal: 80, instantPotion: true }, "Potion_of_Healing.png");
+    potion("speedPotion", "Small Potion of Swiftness", "#58d8ff", { buff: "speed", duration: 240 }, "Small_Potion_of_Swiftness.png");
+    potion("bigSpeedPotion", "Potion of Swiftness", "#58d8ff", { buff: "speed", duration: 480 }, "Potion_of_Swiftness.png");
+    potion("strengthPotion", "Small Potion of Strength", "#ff8c45", { buff: "strength", duration: 240 }, "Small_Potion_of_Strength.png");
+    potion("bigStrengthPotion", "Potion of Strength", "#ff8c45", { buff: "strength", duration: 480 }, "Potion_of_Strength.png");
+    potion("regenerationPotion", "Small Potion of Regeneration", "#80ff89", { buff: "regen", duration: 240 }, "Small_Potion_of_Regeneration.png");
+    potion("bigRegenerationPotion", "Potion of Regeneration", "#80ff89", { buff: "regen", duration: 480 }, "Potion_of_Regeneration.png");
+    potion("waterBreathingPotion", "Small Potion of Water Breathing", "#4ed5ff", { buff: "waterBreathing", duration: 240 }, "Small_Potion_of_Water_Breathing.png");
+    potion("bigWaterBreathingPotion", "Potion of Water Breathing", "#4ed5ff", { buff: "waterBreathing", duration: 480 }, "Potion_of_Water_Breathing.png");
+    potion("fireResistancePotion", "Small Potion of Fire Resistance", "#ff9a3c", { buff: "fireResistance", duration: 240 }, "Small_Potion_of_Fire_Resistance.png");
+    potion("bigFireResistancePotion", "Potion of Fire Resistance", "#ff9a3c", { buff: "fireResistance", duration: 480 }, "Potion_of_Fire_Resistance.png");
+    potion("leapingPotion", "Small Potion of Leaping", "#7fff7a", { buff: "leaping", duration: 240 }, "Small_Potion_of_Leaping.png");
+    potion("bigLeapingPotion", "Potion of Leaping", "#7fff7a", { buff: "leaping", duration: 480 }, "Potion_of_Leaping.png");
+
+    Object.assign(EXTRA_TEXTURE_CANDIDATES, {
+      "item.glassBottle": ["textures/item/glass_bottle.png", "textures/item/potion.png"],
+      "item.waterBottle": ["textures/item/potion.png", "textures/item/Small_Potion_of_Water_Breathing.png"],
+      "item.sugar": ["textures/item/sugar.png"],
+      "item.blazePowder": ["textures/item/blaze_powder.png"],
+      "item.glowstoneDust": ["textures/item/glowstone_dust.png", "textures/block/glowstone.png"],
+      "item.netherWart": ["textures/item/nether_wart.png", "textures/block/nether_wart_stage3.png"]
+    });
+
+    // Brewing Stand block/station.
+    const BREWING_STAND_ID = 620;
+    if (!BLOCK.BREWING_STAND) BLOCK.BREWING_STAND = BREWING_STAND_ID;
+    if (!BLOCKS[BREWING_STAND_ID]) {
+      BLOCKS[BREWING_STAND_ID] = { id: BREWING_STAND_ID, name: "Brewing Stand", color: "#8a7a68", edge: "#3a3330", solid: true, breakable: true, placeable: true, hardness: 0.8, req: 1, drop: "brewingStand", station: "brewing" };
+    } else {
+      BLOCKS[BREWING_STAND_ID].station = "brewing";
+      BLOCKS[BREWING_STAND_ID].drop = "brewingStand";
+    }
+    ensureItem("brewingStand", item("Brewing Stand", "Block", 64, { place: BREWING_STAND_ID, icon: "#8a7a68" }));
+    EXTRA_TEXTURE_CANDIDATES["block." + BREWING_STAND_ID] = ["textures/item/brewing_stand.png", "textures/gui/container/brewing_stand.png"];
+    EXTRA_TEXTURE_CANDIDATES["item.brewingStand"] = ["textures/item/brewing_stand.png"];
+
+    function addRecipeOnce(id, name, station, ingredients, output, meta) {
+      let r = RECIPES.find(v => v && v.id === id);
+      if (!r) {
+        RECIPES.push(recipe(id, name, station, ingredients, output, [], meta || {}));
+      } else {
+        r.name = name; r.station = station; r.ingredients = ingredients; r.output = output; r.hidden = false;
+        Object.assign(r, meta || {});
+      }
+    }
+    addRecipeOnce("glassBottle3", "Glass Bottles", "table", [["glass", 3]], ["glassBottle", 3], { category: "materials", sortOrder: 4550 });
+    addRecipeOnce("sugar3", "Sugar", "none", [["sugarCaneBlock", 1]], ["sugar", 1], { category: "materials", sortOrder: 4560 });
+    addRecipeOnce("glowstoneDust4", "Glowstone Dust", "none", [["glowstoneBlock", 1]], ["glowstoneDust", 4], { category: "materials", sortOrder: 4565 });
+    addRecipeOnce("brewingStand", "Brewing Stand", "table", [["cobblestoneBlock", 3], ["blazePowder", 1]], ["brewingStand", 1], { category: "stations", sortOrder: 2810 });
+
+    // Potions are not crafted directly anymore; they come from the Brewing Stand.
+    for (const id of ["healingPotion", "bigHealingPotion", "speedPotion", "strengthPotion", "regenerationPotion"]) {
+      const r = RECIPES.find(v => v && v.id === id);
+      if (r) { r.hidden = true; r.station = "disabled"; }
+    }
+
+    const BREWING_RECIPES = [
+      { base: "waterBottle", ingredient: "berry", output: "healingPotion" },
+      { base: "healingPotion", ingredient: "glowstoneDust", output: "bigHealingPotion" },
+      { base: "waterBottle", ingredient: "sugar", output: "speedPotion" },
+      { base: "speedPotion", ingredient: "redstone", output: "bigSpeedPotion" },
+      { base: "waterBottle", ingredient: "blazePowder", output: "strengthPotion" },
+      { base: "strengthPotion", ingredient: "redstone", output: "bigStrengthPotion" },
+      { base: "waterBottle", ingredient: "crystalShard", output: "regenerationPotion" },
+      { base: "regenerationPotion", ingredient: "redstone", output: "bigRegenerationPotion" },
+      { base: "waterBottle", ingredient: "lapis", output: "waterBreathingPotion" },
+      { base: "waterBreathingPotion", ingredient: "redstone", output: "bigWaterBreathingPotion" },
+      { base: "waterBottle", ingredient: "coal", output: "fireResistancePotion" },
+      { base: "fireResistancePotion", ingredient: "redstone", output: "bigFireResistancePotion" },
+      { base: "waterBottle", ingredient: "quartz", output: "leapingPotion" },
+      { base: "leapingPotion", ingredient: "redstone", output: "bigLeapingPotion" }
+    ];
+
+    BlockboundGame.prototype.brewingRecipeFor = function (baseId, ingredientId) {
+      return BREWING_RECIPES.find(r => r.base === baseId && r.ingredient === ingredientId) || null;
+    };
+
+    const __bb40DefaultStationSlots = BlockboundGame.prototype.defaultStationSlots;
+    BlockboundGame.prototype.defaultStationSlots = function () {
+      const slots = __bb40DefaultStationSlots.call(this);
+      if (!slots.brewing) slots.brewing = { input: null, ingredient: null, output: null, progress: 0, active: null };
+      return slots;
+    };
+
+    const __bb40EnsureStationSlots = BlockboundGame.prototype.ensureStationSlots;
+    BlockboundGame.prototype.ensureStationSlots = function () {
+      const slots = __bb40EnsureStationSlots.call(this);
+      if (!slots.brewing) slots.brewing = { input: null, ingredient: null, output: null, progress: 0, active: null };
+      return slots;
+    };
+
+    const __bb40StationInputRefs = BlockboundGame.prototype.stationInputRefs;
+    BlockboundGame.prototype.stationInputRefs = function (station) {
+      if (station === "brewing") return [{ kind: "station", station, slot: "input" }, { kind: "station", station, slot: "ingredient" }];
+      return __bb40StationInputRefs.call(this, station);
+    };
+
+    const __bb40StationSlotRects = BlockboundGame.prototype.stationSlotRects;
+    BlockboundGame.prototype.stationSlotRects = function (layout) {
+      if (this.stationContext === "brewing") {
+        const w = layout.work, size = 42;
+        return {
+          input: { x: w.x + 96, y: w.y + 88, size },
+          ingredient: { x: w.x + 96, y: w.y + 28, size },
+          output: { x: w.x + 344, y: w.y + 70, size }
+        };
+      }
+      return __bb40StationSlotRects.call(this, layout);
+    };
+
+    const __bb40CanPlaceInSlot = BlockboundGame.prototype.canPlaceInSlot;
+    BlockboundGame.prototype.canPlaceInSlot = function (ref, stack) {
+      if (ref && ref.kind === "station" && ref.station === "brewing" && stack) {
+        if (ref.slot === "input") return stack.id === "waterBottle" || !!(ITEMS[stack.id] && ITEMS[stack.id].potion);
+        if (ref.slot === "ingredient") return true;
+      }
+      return __bb40CanPlaceInSlot.call(this, ref, stack);
+    };
+
+    const __bb40StationOutputFor = BlockboundGame.prototype.stationOutputFor;
+    BlockboundGame.prototype.stationOutputFor = function (station) {
+      if (station === "brewing") {
+        this.ensureStationSlots();
+        const s = this.stationSlots.brewing;
+        return s && s.output ? s.output : null;
+      }
+      return __bb40StationOutputFor.call(this, station);
+    };
+
+    const __bb40ConsumeStationOutput = BlockboundGame.prototype.consumeStationOutput;
+    BlockboundGame.prototype.consumeStationOutput = function (station) {
+      if (station === "brewing") {
+        this.ensureStationSlots();
+        if (!this.stationSlots.brewing || !this.stationSlots.brewing.output) return false;
+        this.stationSlots.brewing.output = null;
+        return true;
+      }
+      return __bb40ConsumeStationOutput.call(this, station);
+    };
+
+    BlockboundGame.prototype.updateBrewingStation = function (dt) {
+      this.ensureStationSlots();
+      const s = this.stationSlots.brewing;
+      if (!s) return;
+      const rec = (s.input && s.ingredient) ? this.brewingRecipeFor(s.input.id, s.ingredient.id) : null;
+      if (!rec) { s.progress = 0; return; }
+      const max = (ITEMS[rec.output] && ITEMS[rec.output].maxStack) || 1;
+      if (s.output && (s.output.id !== rec.output || s.output.count >= max)) return;
+      s.progress = Math.min(1, (s.progress || 0) + dt / 4.0);
+      if (s.progress < 1) return;
+      s.progress = 0;
+      s.input.count -= 1;
+      s.ingredient.count -= 1;
+      s.input = this.cleanStack(s.input);
+      s.ingredient = this.cleanStack(s.ingredient);
+      if (!s.output) s.output = createStack(rec.output, 1);
+      else s.output.count += 1;
+      if (this.inventoryOpen && this.stationContext === "brewing") this.playTone(500, 0.05, "triangle");
+    };
+
+    const __bb40UpdateFurnace = BlockboundGame.prototype.updateFurnace;
+    BlockboundGame.prototype.updateFurnace = function (dt) {
+      __bb40UpdateFurnace.call(this, dt);
+      this.updateBrewingStation(dt);
+    };
+
+    const __bb40DrawStationWorkPanel = BlockboundGame.prototype.drawStationWorkPanel;
+    BlockboundGame.prototype.drawStationWorkPanel = function (ctx, layout) {
+      if (this.stationContext !== "brewing") return __bb40DrawStationWorkPanel.call(this, ctx, layout);
+      const p = layout.stationPanel;
+      this.drawPixelPanel(ctx, p.x, p.y, p.w, p.h, "rgba(8,12,22,0.94)", "#dce6f5");
+      ctx.fillStyle = "#fff6b3";
+      ctx.font = "bold 18px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Brewing Stand", p.x + p.w / 2, p.y + 28);
+      ctx.textAlign = "left";
+      this.drawUiButton(ctx, layout.closeButton.x, layout.closeButton.y, layout.closeButton.w, layout.closeButton.h, "×", true, this.pointInRect(this.mouse.x, this.mouse.y, layout.closeButton));
+      this.drawBrewingGui(ctx, layout);
+      this.drawStationInventoryRows(ctx, layout);
+    };
+
+    BlockboundGame.prototype.drawBrewingGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      this.drawItemIcon(ctx, "brewingStand", w.x + 18, w.y - 4, 34);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "brewing", slot: "ingredient" }, map.ingredient.x, map.ingredient.y, map.ingredient.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "brewing", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawStationArrow(ctx, map.input.x + 88, map.input.y - 10, 145, s ? (s.progress || 0) : 0);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "brewing", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "11px monospace";
+      ctx.fillText("Bottle + ingredient = potion", w.x + 58, w.y + 150);
+      if (s && s.input && s.ingredient && !this.brewingRecipeFor(s.input.id, s.ingredient.id)) {
+        ctx.fillStyle = "#ff8f9b";
+        ctx.fillText("No matching potion recipe", w.x + 58, w.y + 166);
+      }
+    };
+
+    // Filling glass bottles with water from the block under the mouse.
+    const __bb40UseSelectedItem = BlockboundGame.prototype.useSelectedItem;
+    BlockboundGame.prototype.useSelectedItem = function () {
+      const s = this.getSelectedItem();
+      if (s && s.id === "glassBottle") {
+        const tx = Math.floor(this.mouse.wx / TILE), ty = Math.floor(this.mouse.wy / TILE);
+        if (this.getBlock(tx, ty) === BLOCK.WATER && this.canReachTile(tx, ty)) {
+          this.removeFromSlot(this.selectedHotbar, 1);
+          this.addStackToInventory(createStack("waterBottle", 1), true);
+          this.addNotification("Filled Water Bottle");
+          this.playTone(620, 0.05, "triangle");
+          return true;
+        }
+      }
+      return __bb40UseSelectedItem.call(this);
+    };
+
+    // Tool durability helpers.
+    BlockboundGame.prototype.damageSelectedDurability = function (amount) {
+      if (this.isCreative()) return true;
+      const stack = this.inventory && this.inventory[this.selectedHotbar];
+      if (!stack) return true;
+      const data = ITEMS[stack.id];
+      if (!data || !data.durabilityMax) return true;
+      stack.maxDurability = stack.maxDurability || data.durabilityMax;
+      stack.durability = (stack.durability === undefined ? data.durabilityMax : stack.durability) - Math.max(1, Math.floor(amount || 1));
+      if (stack.durability <= 0) {
+        this.addNotification(data.name + " broke");
+        this.inventory[this.selectedHotbar] = null;
+        if (this.player) this.spawnDust(this.player.x + this.player.w / 2, this.player.y + 18, 12, data.icon || "#ddd");
+        this.playTone(80, 0.12, "sawtooth");
+        return false;
+      }
+      return true;
+    };
+
+    const __bb40MineBlock = BlockboundGame.prototype.mineBlock;
+    BlockboundGame.prototype.mineBlock = function (tx, ty) {
+      const ok = __bb40MineBlock.call(this, tx, ty);
+      if (ok) this.damageSelectedDurability(1);
+      return ok;
+    };
+    const __bb40MineWall = BlockboundGame.prototype.mineWall;
+    BlockboundGame.prototype.mineWall = function (tx, ty) {
+      const ok = __bb40MineWall.call(this, tx, ty);
+      if (ok) this.damageSelectedDurability(1);
+      return ok;
+    };
+
+    const __bb40AttackEnemy = BlockboundGame.prototype.attackEnemy;
+    BlockboundGame.prototype.attackEnemy = function (enemy) {
+      const held = this.getSelectedItem();
+      const data = held ? ITEMS[held.id] : null;
+      if (data && data.ranged === "arrow" && !this.isCreative() && !this.hasItem("arrow", 1)) {
+        if (this.player.attackCooldown <= 0) {
+          this.addNotification("Need arrows");
+          this.player.attackCooldown = 0.25;
+        }
+        return false;
+      }
+      const before = this.player ? this.player.attackCooldown : 0;
+      const result = __bb40AttackEnemy.call(this, enemy);
+      if (this.player && before <= 0 && this.player.attackCooldown > 0 && data && (data.type === "Weapon" || data.type === "Tool")) {
+        this.damageSelectedDurability(data.ranged ? 1 : 1);
+      }
+      return result;
+    };
+
+    const __bb40ShootProjectile = BlockboundGame.prototype.shootProjectile;
+    BlockboundGame.prototype.shootProjectile = function (kind) {
+      if (kind === "arrow" && !this.isCreative()) {
+        if (!this.removeItemFromInventory("arrow", 1)) {
+          this.addNotification("Need arrows");
+          return false;
+        }
+      }
+      return __bb40ShootProjectile.call(this, kind);
+    };
+
+    // Potion effects. Leaping improves jumps; water breathing prevents drowning; fire resistance reduces lava/fire.
+    const __bb40UpdatePlayer = BlockboundGame.prototype.updatePlayer;
+    BlockboundGame.prototype.updatePlayer = function (dt) {
+      const beforeVy = this.player ? this.player.vy : 0;
+      __bb40UpdatePlayer.call(this, dt);
+      const p = this.player;
+      if (!p) return;
+      if (this.activeBuffs.waterBreathing && this.playerFluidId && this.playerFluidId() === BLOCK.WATER) {
+        p.air = 10;
+        p.drownTick = 0;
+      }
+      if (this.activeBuffs.leaping && p.vy < beforeVy - 20) p.vy -= 70;
+    };
+
+    const __bb40DamagePlayer = BlockboundGame.prototype.damagePlayer;
+    BlockboundGame.prototype.damagePlayer = function (amount, cause, ignoreCooldown, attacker) {
+      const c = String(cause || "").toLowerCase();
+      if (this.activeBuffs.fireResistance && (c.includes("lava") || c.includes("fire") || c.includes("burn"))) {
+        amount = Number(amount || 0) * 0.12;
+      }
+      return __bb40DamagePlayer.call(this, amount, cause, ignoreCooldown, attacker);
+    };
+
+    // Textured HUD icons from the gui/sprites/hud folder.
+    function drawHudTextureIcon(game, ctx, key, x, y, size) {
+      const tex = game.textureFor(key);
+      if (!tex) return false;
+      game.drawTextureImage(ctx, tex, x, y, size, size);
+      return true;
+    }
+    BlockboundGame.prototype.drawHungerIcon = function (ctx, x, y, size, state, options) {
+      const key = state === "full" ? "ui.hungerFull" : state === "half" ? "ui.hungerHalf" : "ui.hungerEmpty";
+      if (drawHudTextureIcon(this, ctx, key, x, y, size)) return;
+      ctx.fillStyle = state === "empty" ? "#332818" : "#efb650";
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+    };
+    BlockboundGame.prototype.drawArmorIcon = function (ctx, x, y, size, state, options) {
+      const key = state === "full" ? "ui.armorFull" : state === "half" ? "ui.armorHalf" : "ui.armorEmpty";
+      if (drawHudTextureIcon(this, ctx, key, x, y, size)) return;
+      ctx.fillStyle = state === "empty" ? "#263244" : "#b9c6d8";
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+    };
+    BlockboundGame.prototype.drawAirIcon = function (ctx, x, y, size, state) {
+      const key = state === "full" ? "ui.airFull" : state === "half" ? "ui.airHalf" : "ui.airEmpty";
+      if (drawHudTextureIcon(this, ctx, key, x, y, size)) return;
+      ctx.fillStyle = state === "empty" ? "rgba(80,130,170,0.35)" : "#9ce7ff";
+      ctx.beginPath();
+      ctx.arc(x + size / 2, y + size / 2, size * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    BlockboundGame.prototype.drawAirIconRow = function (ctx, x, y, size, gap) {
+      const air = clamp(this.player.air === undefined ? 10 : this.player.air, 0, 10);
+      for (let i = 0; i < 10; i++) {
+        const filled = clamp(air - i, 0, 1);
+        const state = filled >= 0.75 ? "full" : filled > 0.05 ? "half" : "empty";
+        this.drawAirIcon(ctx, x + i * (size + gap), y, size, state);
+      }
+    };
+    const __bb40DrawXPBar = BlockboundGame.prototype.drawXPBar;
+    BlockboundGame.prototype.drawXPBar = function (ctx, x, y, w, h) {
+      const p = this.player;
+      const need = Math.max(1, p.xpToNextLevel || this.getXPToNextLevel(p.playerLevel || 0));
+      const pct = clamp((p.playerXP || 0) / need, 0, 1);
+      const back = this.textureFor("ui.xpBack"), fill = this.textureFor("ui.xpFill");
+      if (back) this.drawTextureImage(ctx, back, x, y, w, h); else { ctx.fillStyle = "rgba(4,8,8,0.84)"; ctx.fillRect(x, y, w, h); }
+      if (fill) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y, w * pct, h); ctx.clip(); this.drawTextureImage(ctx, fill, x, y, w, h); ctx.restore();
+      } else { ctx.fillStyle = "#6ce05e"; ctx.fillRect(x + 2, y + 2, Math.max(0, (w - 4) * pct), h - 4); }
+      ctx.strokeStyle = "#1a3320"; ctx.strokeRect(x, y, w, h);
+      const level = String(Math.floor(p.playerLevel || 0));
+      ctx.font = "bold 15px monospace"; ctx.textAlign = "center"; ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(0,0,0,0.82)"; ctx.strokeText(level, x + w / 2, y - 4);
+      ctx.fillStyle = "#d8ff6b"; ctx.fillText(level, x + w / 2, y - 4);
+      ctx.textAlign = "left"; ctx.lineWidth = 1;
+    };
+
+    const __bb40DrawBottomHud = BlockboundGame.prototype.drawBottomSurvivalHud;
+    BlockboundGame.prototype.drawBottomSurvivalHud = function (ctx) {
+      __bb40DrawBottomHud.call(this, ctx);
+      if (this.playerFluidId && this.playerFluidId() === BLOCK.WATER) {
+        const layout = this.hotbarLayout(), scale = layout.scale, icon = Math.round(14 * scale), gap = Math.max(2, Math.round(3 * scale));
+        const y = layout.y - Math.round(84 * scale);
+        this.drawAirIconRow(ctx, Math.round(W / 2 + 26 * scale), y, icon, gap);
+      }
+    };
+    const __bb40DrawTopLeftHud = BlockboundGame.prototype.drawTopLeftSurvivalHud;
+    BlockboundGame.prototype.drawTopLeftSurvivalHud = function (ctx) {
+      __bb40DrawTopLeftHud.call(this, ctx);
+      if (this.playerFluidId && this.playerFluidId() === BLOCK.WATER) {
+        const scale = this.hudScale(), icon = Math.round(14 * scale), gap = Math.max(2, Math.round(3 * scale));
+        this.drawAirIconRow(ctx, 22, 88 + this.healthHeartRows() * (icon + gap + 1), icon, gap);
+      }
+    };
+
+    BlockboundGame.prototype.buffDisplayName = function (key) {
+      return ({ speed: "Speed", strength: "Strength", regen: "Regeneration", waterBreathing: "Water Breathing", fireResistance: "Fire Resistance", leaping: "Leaping" })[key] || key;
+    };
+    BlockboundGame.prototype.formatBuffTime = function (seconds) {
+      const s = Math.max(0, Math.ceil(seconds || 0));
+      const m = Math.floor(s / 60);
+      return m + ":" + String(s % 60).padStart(2, "0");
+    };
+    BlockboundGame.prototype.drawActiveEffects = function (ctx) {
+      const keys = Object.keys(this.activeBuffs || {}).filter(k => (this.activeBuffs[k] || 0) > 0);
+      if (!keys.length) return;
+      const x = W - 176;
+      let y = 112;
+      ctx.font = "bold 11px monospace";
+      for (const key of keys) {
+        const tex = this.textureFor("effect." + key) || this.textureFor("effect." + (key === "regen" ? "regeneration" : key));
+        ctx.fillStyle = "rgba(7,10,18,0.72)";
+        ctx.fillRect(x, y, 154, 26);
+        ctx.strokeStyle = "rgba(220,230,245,0.35)";
+        ctx.strokeRect(x, y, 154, 26);
+        if (tex) this.drawTextureImage(ctx, tex, x + 4, y + 4, 18, 18); else { ctx.fillStyle = "#9fe7ff"; ctx.fillRect(x + 5, y + 5, 16, 16); }
+        ctx.fillStyle = "#e9f2ff";
+        ctx.fillText(this.buffDisplayName(key), x + 28, y + 11);
+        ctx.fillStyle = "#fff6b3";
+        ctx.fillText(this.formatBuffTime(this.activeBuffs[key]), x + 28, y + 23);
+        y += 29;
+      }
+    };
+    const __bb40DrawSurvivalHud = BlockboundGame.prototype.drawSurvivalHud;
+    BlockboundGame.prototype.drawSurvivalHud = function (ctx) {
+      __bb40DrawSurvivalHud.call(this, ctx);
+      this.drawActiveEffects(ctx);
+    };
+
+    // Add potion/station items to Creative and keep Bedrock-ish grouping.
+    const __bb40CreativeItemsForCategory = BlockboundGame.prototype.creativeItemsForCategory;
+    BlockboundGame.prototype.creativeItemsForCategory = function (category) {
+      const list = __bb40CreativeItemsForCategory.call(this, category) || [];
+      const extraPotionItems = ["glassBottle", "waterBottle", "healingPotion", "bigHealingPotion", "speedPotion", "bigSpeedPotion", "strengthPotion", "bigStrengthPotion", "regenerationPotion", "bigRegenerationPotion", "waterBreathingPotion", "bigWaterBreathingPotion", "fireResistancePotion", "bigFireResistancePotion", "leapingPotion", "bigLeapingPotion"];
+      const extraStation = ["brewingStand"];
+      const shouldPotion = category === "all" || category === "consumables" || category === "search";
+      const shouldStation = category === "all" || category === "building" || category === "search";
+      const out = list.slice();
+      if (shouldStation) for (const id of extraStation) if (ITEMS[id] && !out.includes(id)) out.push(id);
+      if (shouldPotion) for (const id of extraPotionItems) if (ITEMS[id] && !out.includes(id)) out.push(id);
+      return out;
+    };
+
+  })();
+
+
+  // Patch 41: modern GUI skin, player profile, character customization, and room-code multiplayer shell.
+  (function () {
+    const PROFILE_KEY = "blockbound-survival-player-profile-v1";
+    const MULTIPLAYER_KEY = "blockbound-survival-multiplayer-v1";
+    const MODERN_ACCENT = "#70d6ff";
+    const MODERN_GOLD = "#f6d365";
+    const MODERN_PANEL = "rgba(12,18,31,0.92)";
+    const MODERN_PANEL_2 = "rgba(20,29,46,0.88)";
+    const SKIN_TONES = ["#f2c7a0", "#d79b72", "#b87551", "#8a563c", "#f0d1bd"];
+    const HAIR_COLORS = ["#2b1a12", "#5a341e", "#d6a45a", "#10141f", "#d9dde7", "#7a3fbd"];
+    const SHIRT_COLORS = ["#3b82f6", "#10b981", "#ef4444", "#f59e0b", "#8b5cf6", "#111827"];
+    const PANTS_COLORS = ["#1f2937", "#283852", "#3f3f46", "#4b5563", "#312e81", "#14532d"];
+    const ACCENT_COLORS = ["#70d6ff", "#f6d365", "#ff78c4", "#8cff9b", "#c084fc", "#ff8a66"];
+    const PROFILE_STYLES = ["Explorer", "Builder", "Knight", "Mage"];
+
+    function readLocalJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function writeLocalJSON(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function rr(ctx, x, y, w, h, r) {
+      r = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function fillRound(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.save();
+      rr(ctx, x, y, w, h, r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function shadeHex(game, color, amt) {
+      return game.shadeColor ? game.shadeColor(color, amt) : color;
+    }
+
+    function profileOptionsFor(field) {
+      if (field === "skinTone") return SKIN_TONES;
+      if (field === "hairColor") return HAIR_COLORS;
+      if (field === "shirtColor") return SHIRT_COLORS;
+      if (field === "pantsColor") return PANTS_COLORS;
+      if (field === "accentColor") return ACCENT_COLORS;
+      if (field === "style") return PROFILE_STYLES;
+      return [];
+    }
+
+    function addButton(game, x, y, w, h, text, action, enabled) {
+      const button = game.button(x, y, w, h, text, action, enabled !== false);
+      game.buttons.push(button);
+      return button;
+    }
+
+    BlockboundGame.prototype.defaultPlayerProfile = function () {
+      return {
+        username: "Player",
+        skinTone: "#d79b72",
+        hairColor: "#2b1a12",
+        shirtColor: "#3b82f6",
+        pantsColor: "#1f2937",
+        accentColor: "#70d6ff",
+        style: "Explorer",
+        updatedAt: nowISO()
+      };
+    };
+
+    BlockboundGame.prototype.sanitizeUsername = function (name) {
+      const clean = String(name || "").replace(/[^a-zA-Z0-9_ -]/g, "").trim().slice(0, 16);
+      return clean || "Player";
+    };
+
+    BlockboundGame.prototype.normalizePlayerProfile = function (profile) {
+      const base = this.defaultPlayerProfile();
+      const next = Object.assign(base, profile || {});
+      next.username = this.sanitizeUsername(next.username);
+      if (!SKIN_TONES.includes(next.skinTone)) next.skinTone = base.skinTone;
+      if (!HAIR_COLORS.includes(next.hairColor)) next.hairColor = base.hairColor;
+      if (!SHIRT_COLORS.includes(next.shirtColor)) next.shirtColor = base.shirtColor;
+      if (!PANTS_COLORS.includes(next.pantsColor)) next.pantsColor = base.pantsColor;
+      if (!ACCENT_COLORS.includes(next.accentColor)) next.accentColor = base.accentColor;
+      if (!PROFILE_STYLES.includes(next.style)) next.style = base.style;
+      return next;
+    };
+
+    BlockboundGame.prototype.ensurePlayerProfile = function () {
+      if (!this.playerProfile) this.playerProfile = this.normalizePlayerProfile(readLocalJSON(PROFILE_KEY, null));
+      return this.playerProfile;
+    };
+
+    BlockboundGame.prototype.savePlayerProfile = function (silent) {
+      this.playerProfile = this.normalizePlayerProfile(this.playerProfile);
+      this.playerProfile.updatedAt = nowISO();
+      const ok = writeLocalJSON(PROFILE_KEY, this.playerProfile);
+      if (!silent) this.addNotification(ok ? "Profile saved" : "Profile could not save");
+      return ok;
+    };
+
+    BlockboundGame.prototype.cycleProfileOption = function (field, dir) {
+      const p = this.ensurePlayerProfile();
+      const list = profileOptionsFor(field);
+      if (!list.length) return false;
+      const current = list.indexOf(p[field]);
+      p[field] = list[(current + (dir || 1) + list.length) % list.length];
+      this.savePlayerProfile(true);
+      this.playTone(520, 0.025);
+      return true;
+    };
+
+    BlockboundGame.prototype.randomizePlayerProfile = function () {
+      const pick = list => list[Math.floor(Math.random() * list.length)];
+      this.playerProfile = this.normalizePlayerProfile(Object.assign({}, this.ensurePlayerProfile(), {
+        skinTone: pick(SKIN_TONES),
+        hairColor: pick(HAIR_COLORS),
+        shirtColor: pick(SHIRT_COLORS),
+        pantsColor: pick(PANTS_COLORS),
+        accentColor: pick(ACCENT_COLORS),
+        style: pick(PROFILE_STYLES)
+      }));
+      this.savePlayerProfile(true);
+      this.playTone(700, 0.04);
+    };
+
+    BlockboundGame.prototype.defaultMultiplayerState = function () {
+      return {
+        mode: "offline",
+        roomCode: "",
+        joinCode: "",
+        status: "Offline",
+        endpoint: "",
+        lastAction: ""
+      };
+    };
+
+    BlockboundGame.prototype.ensureMultiplayerState = function () {
+      if (!this.multiplayerState) this.multiplayerState = Object.assign(this.defaultMultiplayerState(), readLocalJSON(MULTIPLAYER_KEY, null) || {});
+      this.multiplayerState.roomCode = this.normalizeRoomCode(this.multiplayerState.roomCode || "");
+      this.multiplayerState.joinCode = this.normalizeRoomCode(this.multiplayerState.joinCode || "");
+      return this.multiplayerState;
+    };
+
+    BlockboundGame.prototype.saveMultiplayerState = function () {
+      this.multiplayerState = Object.assign(this.defaultMultiplayerState(), this.multiplayerState || {});
+      return writeLocalJSON(MULTIPLAYER_KEY, this.multiplayerState);
+    };
+
+    BlockboundGame.prototype.normalizeRoomCode = function (code) {
+      return String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    };
+
+    BlockboundGame.prototype.generateRoomCode = function () {
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      return code;
+    };
+
+    BlockboundGame.prototype.hostRoomCode = function () {
+      const m = this.ensureMultiplayerState();
+      m.mode = "host";
+      m.roomCode = this.generateRoomCode();
+      m.joinCode = m.roomCode;
+      m.status = "Room code ready";
+      m.lastAction = "Share this code with friends once the Cloudflare multiplayer worker is connected.";
+      this.saveMultiplayerState();
+      this.addNotification("Room code: " + m.roomCode);
+      this.playTone(760, 0.06);
+      return m.roomCode;
+    };
+
+    BlockboundGame.prototype.joinRoomCode = function (code) {
+      const m = this.ensureMultiplayerState();
+      const next = this.normalizeRoomCode(code || m.joinCode);
+      if (next.length < 4) {
+        m.status = "Enter a longer code";
+        this.playTone(120, 0.04);
+        return false;
+      }
+      m.mode = "join";
+      m.roomCode = next;
+      m.joinCode = next;
+      m.status = "Join code ready";
+      m.lastAction = "This code will be used by the future Cloudflare room service.";
+      this.saveMultiplayerState();
+      this.addNotification("Ready to join " + next);
+      this.playTone(650, 0.05);
+      return true;
+    };
+
+    BlockboundGame.prototype.copyRoomInvite = function () {
+      const m = this.ensureMultiplayerState();
+      const code = m.roomCode || m.joinCode || this.hostRoomCode();
+      const url = location.origin + location.pathname + "?room=" + encodeURIComponent(code);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => this.addNotification("Invite copied")).catch(() => this.addNotification("Invite: " + code));
+      } else {
+        this.addNotification("Invite code: " + code);
+      }
+      return url;
+    };
+
+    const __bb41LoadSettings = BlockboundGame.prototype.loadSettings;
+    BlockboundGame.prototype.loadSettings = function () {
+      const settings = __bb41LoadSettings.call(this);
+      this.playerProfile = this.normalizePlayerProfile(readLocalJSON(PROFILE_KEY, null));
+      this.multiplayerState = Object.assign(this.defaultMultiplayerState(), readLocalJSON(MULTIPLAYER_KEY, null) || {});
+      try {
+        const params = new URLSearchParams(location.search || "");
+        const room = this.normalizeRoomCode(params.get("room") || "");
+        if (room) {
+          this.multiplayerState.joinCode = room;
+          this.multiplayerState.roomCode = room;
+          this.multiplayerState.mode = "join";
+          this.multiplayerState.status = "Invite code detected";
+        }
+      } catch (e) {}
+      return settings;
+    };
+
+    const __bb41NewGame = BlockboundGame.prototype.newGame;
+    BlockboundGame.prototype.newGame = function (seedText, options) {
+      this.ensurePlayerProfile();
+      const result = __bb41NewGame.call(this, seedText, options);
+      if (this.worldMeta) this.worldMeta.playerProfile = cloneSaveValue(this.playerProfile);
+      return result;
+    };
+
+    const __bb41WorldPayload = BlockboundGame.prototype.worldPayloadFromCurrent;
+    BlockboundGame.prototype.worldPayloadFromCurrent = function (worldId) {
+      const payload = __bb41WorldPayload.call(this, worldId);
+      if (payload) {
+        payload.PlayerProfile = cloneSaveValue(this.ensurePlayerProfile());
+        payload.MultiplayerData = cloneSaveValue(this.ensureMultiplayerState());
+        if (payload.Metadata) payload.Metadata.playerProfile = cloneSaveValue(this.playerProfile);
+      }
+      return payload;
+    };
+
+    const __bb41WorldMeta = BlockboundGame.prototype.worldMetadataFromPayload;
+    BlockboundGame.prototype.worldMetadataFromPayload = function (payload) {
+      const meta = __bb41WorldMeta.call(this, payload);
+      if (payload && payload.PlayerProfile) {
+        meta.username = this.sanitizeUsername(payload.PlayerProfile.username);
+        meta.playerProfile = cloneSaveValue(payload.PlayerProfile);
+      }
+      return meta;
+    };
+
+    const __bb41ApplyWorld = BlockboundGame.prototype.applyWorldPayload;
+    BlockboundGame.prototype.applyWorldPayload = function (payload) {
+      const result = __bb41ApplyWorld.call(this, payload);
+      if (payload && payload.PlayerProfile) {
+        this.playerProfile = this.normalizePlayerProfile(payload.PlayerProfile);
+        this.savePlayerProfile(true);
+      } else {
+        this.ensurePlayerProfile();
+      }
+      return result;
+    };
+
+    BlockboundGame.prototype.drawModernText = function (ctx, text, x, y, color, font, align) {
+      ctx.textAlign = align || "left";
+      ctx.font = font || "14px monospace";
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillText(text, x + 2, y + 2);
+      ctx.fillStyle = color || "#f8fbff";
+      ctx.fillText(text, x, y);
+      ctx.textAlign = "left";
+    };
+
+    BlockboundGame.prototype.drawModernPill = function (ctx, x, y, w, h, label, active, color) {
+      fillRound(ctx, x, y, w, h, 12, active ? (color || "rgba(112,214,255,0.24)") : "rgba(255,255,255,0.07)", active ? (color || MODERN_ACCENT) : "rgba(255,255,255,0.16)");
+      ctx.fillStyle = active ? "#f8fbff" : "#aebbd0";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x + w / 2, y + h / 2 + 4);
+      ctx.textAlign = "left";
+    };
+
+    const __bb41Panel = BlockboundGame.prototype.drawPixelPanel;
+    BlockboundGame.prototype.drawPixelPanel = function (ctx, x, y, w, h, fill, stroke) {
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.26)";
+      rr(ctx, x + 6, y + 8, w, h, 14);
+      ctx.fill();
+      const gradient = ctx.createLinearGradient(x, y, x, y + h);
+      gradient.addColorStop(0, fill || MODERN_PANEL);
+      gradient.addColorStop(1, "rgba(6,10,19,0.95)");
+      rr(ctx, x, y, w, h, 14);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+      ctx.strokeStyle = stroke || "rgba(180,210,255,0.32)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.13)";
+      rr(ctx, x + 3, y + 3, w - 6, h - 6, 11);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    BlockboundGame.prototype.drawUiButton = function (ctx, x, y, w, h, label, enabled, hover) {
+      const fill = !enabled ? "rgba(72,82,100,0.42)" : hover ? "rgba(112,214,255,0.24)" : "rgba(255,255,255,0.075)";
+      const stroke = !enabled ? "rgba(120,130,150,0.32)" : hover ? MODERN_ACCENT : "rgba(190,210,240,0.24)";
+      fillRound(ctx, x, y, w, h, 10, fill, stroke);
+      ctx.fillStyle = enabled ? "#f8fbff" : "#8693a8";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x + w / 2, y + h / 2 + 4);
+      ctx.textAlign = "left";
+    };
+
+    BlockboundGame.prototype.drawButtons = function (ctx) {
+      for (const b of this.buttons) {
+        if (b.customDraw) continue;
+        const enabled = b.enabled !== false;
+        const hover = enabled && this.pointInRect(this.mouse.x, this.mouse.y, b);
+        const press = hover && this.mouse.down ? 1 : 0;
+        const x = b.x + press;
+        const y = b.y + press;
+        const primary = b.primary || /play|create|save|host|join/i.test(b.text || "");
+        const fill = !enabled ? "rgba(70,78,96,0.42)" : hover ? "rgba(112,214,255,0.28)" : primary ? "rgba(55,91,138,0.46)" : "rgba(255,255,255,0.075)";
+        const stroke = !enabled ? "rgba(110,120,140,0.28)" : hover ? MODERN_ACCENT : primary ? "rgba(112,214,255,0.52)" : "rgba(220,235,255,0.22)";
+        fillRound(ctx, x, y, b.w, b.h, 12, fill, stroke);
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        fillRound(ctx, x + 3, y + 3, b.w - 6, Math.max(4, Math.floor(b.h * 0.28)), 8, "rgba(255,255,255,0.09)", null);
+        ctx.fillStyle = !enabled ? "#8490a3" : hover ? "#ffffff" : "#eef5ff";
+        ctx.font = b.w < 110 ? "bold 12px monospace" : "bold 14px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(b.text, x + b.w / 2, y + b.h / 2 + 5);
+        ctx.textAlign = "left";
+      }
+    };
+
+    BlockboundGame.prototype.drawSlotFrame = function (ctx, x, y, size, selected, hover) {
+      const w = size - 4;
+      fillRound(ctx, x + 2, y + 2, w, w, 7, "rgba(0,0,0,0.35)", null);
+      const fill = selected ? "rgba(246,211,101,0.28)" : hover ? "rgba(112,214,255,0.18)" : "rgba(8,13,24,0.72)";
+      const stroke = selected ? MODERN_GOLD : hover ? MODERN_ACCENT : "rgba(160,180,215,0.24)";
+      fillRound(ctx, x, y, w, w, 7, fill, stroke);
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      fillRound(ctx, x + 3, y + 3, w - 6, 5, 3, "rgba(255,255,255,0.09)", null);
+      if (selected) {
+        ctx.strokeStyle = "rgba(255,244,168,0.55)";
+        ctx.lineWidth = 2;
+        rr(ctx, x - 2, y - 2, w + 4, w + 4, 9);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    };
+
+    BlockboundGame.prototype.drawMenuBackdrop = function (ctx) {
+      const t = (performance.now() / 1000) % 1000;
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#162238");
+      g.addColorStop(0.52, "#0e1524");
+      g.addColorStop(1, "#05080e");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 18; i++) {
+        const x = ((i * 83 + t * 14) % (W + 120)) - 80;
+        const y = 38 + (i % 7) * 55;
+        ctx.fillStyle = i % 3 === 0 ? "rgba(112,214,255,0.07)" : "rgba(255,255,255,0.04)";
+        fillRound(ctx, x, y, 42 + (i % 4) * 14, 18 + (i % 3) * 8, 8, ctx.fillStyle, null);
+      }
+      ctx.fillStyle = "rgba(112,214,255,0.08)";
+      ctx.beginPath();
+      ctx.arc(760, 86, 150, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "rgba(246,211,101,0.06)";
+      ctx.beginPath();
+      ctx.arc(155, 415, 210, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.fillRect(0, H - 86, W, 86);
+    };
+    BlockboundGame.prototype.drawMenuBackground = BlockboundGame.prototype.drawMenuBackdrop;
+
+    BlockboundGame.prototype.drawProfileAvatar = function (ctx, profile, x, y, scale, options) {
+      profile = this.normalizePlayerProfile(profile || this.ensurePlayerProfile());
+      options = options || {};
+      const px = v => Math.round(x + v * scale);
+      const py = v => Math.round(y + v * scale);
+      const sw = v => Math.max(1, Math.round(v * scale));
+      const skin = options.hurt ? "#ffd1d1" : profile.skinTone;
+      const skinShade = shadeHex(this, skin, -22);
+      const hair = profile.hairColor;
+      const armor = options.showArmor === false ? {} : (this.armor || {});
+      const armorColor = stack => stack && this.armorColorForStack ? this.armorColorForStack(stack) : "";
+      const shirt = armor.chest ? armorColor(armor.chest) : profile.shirtColor;
+      const shirtLight = shadeHex(this, shirt, 28);
+      const pants = armor.legs ? armorColor(armor.legs) : profile.pantsColor;
+      const boots = armor.boots ? armorColor(armor.boots) : "#121722";
+      const helmet = armor.helmet ? (armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet)) : "";
+      const outline = "rgba(0,0,0,0.62)";
+      const rect = (rx, ry, rw, rh, fill) => { ctx.fillStyle = fill; ctx.fillRect(px(rx), py(ry), sw(rw), sw(rh)); };
+      const piece = (rx, ry, rw, rh, fill) => {
+        rect(rx, ry, rw, rh, outline);
+        rect(rx + 1, ry + 1, Math.max(1, rw - 2), Math.max(1, rh - 2), fill);
+        rect(rx + 2, ry + 2, Math.max(1, rw - 4), 1, "rgba(255,255,255,0.18)");
+      };
+      const run = options.running ? Math.sin(performance.now() / 90) * 2 : 0;
+      rect(2, 39, 22, 3, "rgba(0,0,0,0.25)");
+      piece(6, 29 + run * 0.2, 6, 10, pants);
+      piece(13, 29 - run * 0.2, 6, 10, shadeHex(this, pants, -16));
+      piece(5, 38, 8, 4, boots);
+      piece(12, 38, 8, 4, shadeHex(this, boots, 18));
+      piece(3, 18 - run, 5, 17, shirt);
+      rect(4, 31 - run, 3, 4, skin);
+      piece(20, 18 + run, 5, 17, shirt);
+      rect(21, 31 + run, 3, 4, skin);
+      piece(6, 16, 13, 14, shirt);
+      rect(9, 18, 4, 9, shirtLight);
+      rect(5, 4, 14, 13, skin);
+      rect(4, 3, 16, 3, hair);
+      rect(4, 6, 3, 8, hair);
+      rect(17, 6, 3, 8, hair);
+      rect(8, 8, 3, 3, "#ffffff");
+      rect(15, 8, 3, 3, "#ffffff");
+      rect(9, 9, 2, 2, profile.accentColor);
+      rect(15, 9, 2, 2, profile.accentColor);
+      rect(10, 14, 6, 1, "rgba(0,0,0,0.22)");
+      if (helmet) {
+        piece(4, 1, 16, 5, helmet);
+        rect(5, 6, 3, 7, shadeHex(this, helmet, -20));
+        rect(17, 6, 3, 7, shadeHex(this, helmet, -20));
+      } else if (profile.style === "Knight") {
+        piece(4, 1, 16, 5, "#b9c6d8");
+      } else if (profile.style === "Mage") {
+        rect(5, 0, 14, 4, profile.accentColor);
+        rect(8, -4, 8, 5, shadeHex(this, profile.accentColor, -28));
+      } else if (profile.style === "Builder") {
+        rect(4, 2, 16, 4, MODERN_GOLD);
+        rect(8, 0, 8, 3, "#d99036");
+      }
+      if (options.name) {
+        ctx.font = "bold " + Math.max(9, Math.round(8 * scale)) + "px monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillText(profile.username, x + 12 * scale + 1, y - 5 * scale + 1);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(profile.username, x + 12 * scale, y - 5 * scale);
+        ctx.textAlign = "left";
+      }
+    };
+
+    BlockboundGame.prototype.drawBlockboundCharacter = function (ctx, p, opts) {
+      opts = opts || {};
+      const scale = opts.scale || (p.h / 42);
+      const x = p.x + (p.w - 24 * scale) / 2;
+      const y = p.y + (p.h - 42 * scale);
+      const oldArmor = this.armor;
+      const profile = this.ensurePlayerProfile();
+      this.drawProfileAvatar(ctx, profile, x, y + (opts.bob || 0), scale, { running: !!opts.running, hurt: !!opts.hurt });
+      this.armor = oldArmor;
+      if (opts.held && opts.held.id) {
+        const facing = opts.facing || p.facing || 1;
+        this.drawHeldItemInHand(ctx, opts.held.id, Math.round(x + (facing > 0 ? 23 : 1) * scale), Math.round(y + 25 * scale), Math.round(14 * scale), facing);
+      }
+    };
+
+    BlockboundGame.prototype.drawColorRow = function (ctx, label, field, x, y, colors) {
+      const p = this.ensurePlayerProfile();
+      ctx.fillStyle = "#dbe7f6";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText(label, x, y + 14);
+      const left = addButton(this, x + 122, y - 2, 28, 24, "<", () => this.cycleProfileOption(field, -1));
+      const right = addButton(this, x + 344, y - 2, 28, 24, ">", () => this.cycleProfileOption(field, 1));
+      left.customDraw = true;
+      right.customDraw = true;
+      this.drawUiButton(ctx, left.x, left.y, left.w, left.h, "<", true, this.pointInRect(this.mouse.x, this.mouse.y, left));
+      this.drawUiButton(ctx, right.x, right.y, right.w, right.h, ">", true, this.pointInRect(this.mouse.x, this.mouse.y, right));
+      colors.forEach((color, i) => {
+        const bx = x + 158 + i * 30;
+        const selected = p[field] === color;
+        const btn = addButton(this, bx, y - 2, 24, 24, field + i, () => { p[field] = color; this.savePlayerProfile(true); this.playTone(580, 0.025); });
+        btn.customDraw = true;
+        fillRound(ctx, bx, y - 2, 24, 24, 7, color, selected ? "#ffffff" : "rgba(255,255,255,0.22)");
+        if (selected) {
+          ctx.strokeStyle = MODERN_GOLD;
+          ctx.lineWidth = 2;
+          rr(ctx, bx - 3, y - 5, 30, 30, 9);
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
+      });
+    };
+
+    BlockboundGame.prototype.drawProfileMenu = function (ctx) {
+      this.ensurePlayerProfile();
+      this.drawMenuBackdrop(ctx);
+      this.buttons = [];
+      this.drawPixelPanel(ctx, 72, 42, 816, 456, MODERN_PANEL, "rgba(180,210,255,0.36)");
+      this.drawModernText(ctx, "Character Profile", 112, 92, "#fff7bf", "bold 28px monospace");
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      ctx.fillText("This username and character are saved locally and ready for room-code multiplayer.", 112, 116);
+
+      this.drawPixelPanel(ctx, 112, 146, 250, 292, MODERN_PANEL_2, "rgba(112,214,255,0.26)");
+      fillRound(ctx, 150, 190, 172, 188, 18, "rgba(0,0,0,0.34)", "rgba(255,255,255,0.12)");
+      this.drawProfileAvatar(ctx, this.playerProfile, 203, 244, 3.1, { name: true, running: true });
+      this.drawModernPill(ctx, 152, 392, 168, 28, this.playerProfile.style, true, this.playerProfile.accentColor);
+
+      const usernameBox = { x: 406, y: 154, w: 342, h: 42 };
+      fillRound(ctx, usernameBox.x, usernameBox.y, usernameBox.w, usernameBox.h, 12, this.profileEditingField === "username" ? "rgba(112,214,255,0.18)" : "rgba(255,255,255,0.07)", this.profileEditingField === "username" ? MODERN_ACCENT : "rgba(255,255,255,0.18)");
+      ctx.fillStyle = "#8fa2bd";
+      ctx.font = "10px monospace";
+      ctx.fillText("USERNAME", usernameBox.x + 14, usernameBox.y + 14);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText(this.playerProfile.username + (this.profileEditingField === "username" && Math.floor(performance.now() / 420) % 2 === 0 ? "_" : ""), usernameBox.x + 14, usernameBox.y + 33);
+      const usernameBtn = addButton(this, usernameBox.x, usernameBox.y, usernameBox.w, usernameBox.h, "username", () => { this.profileEditingField = "username"; });
+      usernameBtn.customDraw = true;
+
+      this.drawColorRow(ctx, "Skin", "skinTone", 406, 222, SKIN_TONES);
+      this.drawColorRow(ctx, "Hair", "hairColor", 406, 262, HAIR_COLORS);
+      this.drawColorRow(ctx, "Shirt", "shirtColor", 406, 302, SHIRT_COLORS);
+      this.drawColorRow(ctx, "Pants", "pantsColor", 406, 342, PANTS_COLORS);
+      this.drawColorRow(ctx, "Accent", "accentColor", 406, 382, ACCENT_COLORS);
+
+      ctx.fillStyle = "#dbe7f6";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("Style", 406, 434);
+      PROFILE_STYLES.forEach((style, i) => {
+        const bx = 486 + i * 86;
+        const btn = addButton(this, bx, 416, 78, 28, style, () => { this.playerProfile.style = style; this.savePlayerProfile(true); });
+        btn.customDraw = true;
+        this.drawModernPill(ctx, bx, 416, 78, 28, style, this.playerProfile.style === style, this.playerProfile.accentColor);
+      });
+
+      addButton(this, 112, 452, 120, 32, "Randomize", () => this.randomizePlayerProfile());
+      addButton(this, 244, 452, 110, 32, "Save", () => this.savePlayerProfile());
+      addButton(this, 758, 452, 92, 32, "Back", () => { this.profileEditingField = ""; this.menuMode = "main"; this.savePlayerProfile(true); });
+      this.drawButtons(ctx);
+    };
+
+    BlockboundGame.prototype.drawMultiplayerMenu = function (ctx) {
+      const p = this.ensurePlayerProfile();
+      const m = this.ensureMultiplayerState();
+      this.drawMenuBackdrop(ctx);
+      this.buttons = [];
+      this.drawPixelPanel(ctx, 80, 48, 800, 444, MODERN_PANEL, "rgba(180,210,255,0.34)");
+      this.drawModernText(ctx, "Multiplayer Codes", 120, 98, "#fff7bf", "bold 28px monospace");
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      this.wrapText(ctx, "Use short room codes for hosting and joining. The network worker is not connected yet, but the UI and saved code flow are ready for Cloudflare.", 120, 124, 690, 16);
+
+      this.drawPixelPanel(ctx, 120, 174, 280, 230, MODERN_PANEL_2, "rgba(112,214,255,0.22)");
+      this.drawProfileAvatar(ctx, p, 156, 248, 2.45, { name: true, running: true });
+      this.drawModernText(ctx, "Player", 246, 226, "#8fa2bd", "bold 11px monospace");
+      this.drawModernText(ctx, p.username, 246, 252, "#ffffff", "bold 18px monospace");
+      this.drawModernPill(ctx, 246, 270, 112, 26, p.style, true, p.accentColor);
+      const profileBtn = addButton(this, 246, 316, 114, 30, "Edit Profile", () => { this.menuMode = "profile"; });
+      profileBtn.primary = false;
+
+      this.drawPixelPanel(ctx, 430, 174, 392, 230, MODERN_PANEL_2, "rgba(112,214,255,0.22)");
+      ctx.fillStyle = "#8fa2bd";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText("ROOM CODE", 464, 212);
+      const code = m.roomCode || "------";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 34px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(code, 626, 258);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "12px monospace";
+      ctx.fillText("Status: " + (m.status || "Offline"), 464, 292);
+      this.wrapText(ctx, m.lastAction || "Create a room code, or enter a friend's code below.", 464, 314, 320, 15);
+
+      const input = { x: 464, y: 356, w: 166, h: 36 };
+      fillRound(ctx, input.x, input.y, input.w, input.h, 10, this.profileEditingField === "roomCode" ? "rgba(112,214,255,0.18)" : "rgba(255,255,255,0.07)", this.profileEditingField === "roomCode" ? MODERN_ACCENT : "rgba(255,255,255,0.18)");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText((m.joinCode || "") + (this.profileEditingField === "roomCode" && Math.floor(performance.now() / 420) % 2 === 0 ? "_" : ""), input.x + 14, input.y + 24);
+      const inputBtn = addButton(this, input.x, input.y, input.w, input.h, "roomCode", () => { this.profileEditingField = "roomCode"; });
+      inputBtn.customDraw = true;
+      addButton(this, 644, 356, 72, 36, "Join", () => this.joinRoomCode());
+      addButton(this, 724, 356, 82, 36, "Copy Invite", () => this.copyRoomInvite());
+
+      addButton(this, 196, 422, 150, 36, "Host Room", () => this.hostRoomCode()).primary = true;
+      addButton(this, 406, 422, 150, 36, "Join Code", () => this.joinRoomCode()).primary = true;
+      addButton(this, 680, 422, 112, 36, "Back", () => { this.profileEditingField = ""; this.menuMode = "main"; });
+      this.drawButtons(ctx);
+    };
+
+    const __bb41DrawMainMenu = BlockboundGame.prototype.drawMainMenu;
+    BlockboundGame.prototype.drawMainMenu = function (ctx) {
+      if (this.menuMode === "profile") return this.drawProfileMenu(ctx);
+      if (this.menuMode === "multiplayer") return this.drawMultiplayerMenu(ctx);
+      return __bb41DrawMainMenu.call(this, ctx);
+    };
+
+    BlockboundGame.prototype.drawMainLanding = function (ctx) {
+      const p = this.ensurePlayerProfile();
+      this.drawMenuBackdrop(ctx);
+      this.buttons = [];
+      this.drawModernText(ctx, "Blockbound", W / 2, 88, "#fff7bf", "bold 52px monospace", "center");
+      this.drawModernText(ctx, "Survival", W / 2, 122, MODERN_ACCENT, "bold 24px monospace", "center");
+      this.drawPixelPanel(ctx, 74, 154, 312, 294, MODERN_PANEL, "rgba(112,214,255,0.28)");
+      this.drawProfileAvatar(ctx, p, 118, 242, 2.6, { name: true, running: true });
+      this.drawModernText(ctx, "Signed in as", 232, 222, "#8fa2bd", "bold 11px monospace");
+      this.drawModernText(ctx, p.username, 232, 252, "#ffffff", "bold 22px monospace");
+      this.drawModernPill(ctx, 232, 270, 112, 28, p.style, true, p.accentColor);
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      this.wrapText(ctx, "Customize your character before joining worlds or using multiplayer codes.", 232, 314, 126, 16);
+
+      this.drawPixelPanel(ctx, 438, 154, 360, 294, MODERN_PANEL, "rgba(246,211,101,0.24)");
+      addButton(this, 496, 194, 244, 42, "Play Worlds", () => { this.menuMode = "worlds"; }).primary = true;
+      addButton(this, 496, 246, 244, 42, "Multiplayer Codes", () => { this.menuMode = "multiplayer"; }).primary = true;
+      addButton(this, 496, 298, 244, 42, "Character", () => { this.menuMode = "profile"; });
+      addButton(this, 496, 350, 116, 38, "Settings", () => { this.settingsTab = "Graphics"; this.menuMode = "settings"; });
+      addButton(this, 624, 350, 116, 38, "Credits", () => { this.menuMode = "credits"; });
+      addButton(this, 560, 400, 116, 32, "Quit", () => this.addNotification("Close the browser tab to quit."));
+      this.drawButtons(ctx);
+      ctx.fillStyle = "#8fa2bd";
+      ctx.font = "11px monospace";
+      ctx.fillText("v" + GAME_VERSION + " | " + ((this.importedTextures && this.importedTextures.loaded) || 0) + " textures loaded", 22, H - 18);
+    };
+
+    BlockboundGame.prototype.drawPause = function (ctx) {
+      ctx.fillStyle = "rgba(0,0,0,0.56)";
+      ctx.fillRect(0, 0, W, H);
+      this.buttons = [];
+      this.drawPixelPanel(ctx, 292, 80, 376, 382, MODERN_PANEL, "rgba(180,210,255,0.36)");
+      this.drawModernText(ctx, "Paused", W / 2, 128, "#ffffff", "bold 34px monospace", "center");
+      const meta = this.worldMeta || {};
+      const p = this.ensurePlayerProfile();
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      ctx.fillText("Player: " + p.username, 332, 170);
+      ctx.fillText("World: " + (meta.name || "Unsaved World"), 332, 194);
+      ctx.fillText("Day " + (this.dayNumber || 1) + " | " + (meta.gameMode || this.gameMode()) + " | " + (this.settings.difficulty || "Normal"), 332, 218);
+      const achieved = OBJECTIVES.filter(o => o.done(this)).length;
+      this.drawModernPill(ctx, 332, 236, 160, 28, "Achievements " + achieved + "/" + OBJECTIVES.length, true, MODERN_GOLD);
+      addButton(this, 350, 294, 260, 42, "Resume", () => { this.state = "playing"; }).primary = true;
+      addButton(this, 350, 348, 260, 42, "Settings", () => this.openPauseSubmenu("settingsFromPause", "Controls"));
+      addButton(this, 350, 402, 260, 42, "Save & Quit", () => this.saveAndQuitToMenu());
+      this.drawButtons(ctx);
+      this.drawPopup(ctx);
+    };
+
+    const __bb41HandleKey = BlockboundGame.prototype.handleKeyPress;
+    BlockboundGame.prototype.handleKeyPress = function (key, event) {
+      if (this.state === "mainMenu" && this.handleModernMenuTextKey(key, event)) return;
+      return __bb41HandleKey.call(this, key, event);
+    };
+
+    BlockboundGame.prototype.handleModernMenuTextKey = function (key, event) {
+      const field = this.profileEditingField || "";
+      if (!field || !["profile", "multiplayer"].includes(this.menuMode)) return false;
+      if (event && (event.ctrlKey || event.metaKey || event.altKey)) return false;
+      if (key === "escape") {
+        this.profileEditingField = "";
+        if (event) event.preventDefault();
+        return true;
+      }
+      if (key === "enter") {
+        if (field === "username") this.savePlayerProfile();
+        if (field === "roomCode") this.joinRoomCode();
+        this.profileEditingField = "";
+        if (event) event.preventDefault();
+        return true;
+      }
+      if (key === "backspace") {
+        if (field === "username") {
+          const p = this.ensurePlayerProfile();
+          p.username = String(p.username || "").slice(0, -1) || "";
+          this.savePlayerProfile(true);
+        } else if (field === "roomCode") {
+          const m = this.ensureMultiplayerState();
+          m.joinCode = String(m.joinCode || "").slice(0, -1);
+          this.saveMultiplayerState();
+        }
+        if (event) event.preventDefault();
+        return true;
+      }
+      const raw = event && event.key ? event.key : key;
+      if (raw && raw.length === 1) {
+        if (field === "username" && /^[a-zA-Z0-9_ -]$/.test(raw)) {
+          const p = this.ensurePlayerProfile();
+          p.username = this.sanitizeUsername(String(p.username || "") + raw);
+          this.savePlayerProfile(true);
+          if (event) event.preventDefault();
+          return true;
+        }
+        if (field === "roomCode" && /^[a-zA-Z0-9]$/.test(raw)) {
+          const m = this.ensureMultiplayerState();
+          m.joinCode = this.normalizeRoomCode(String(m.joinCode || "") + raw);
+          this.saveMultiplayerState();
+          if (event) event.preventDefault();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const __bb41WriteStatus = BlockboundGame.prototype.writeStatus;
+    BlockboundGame.prototype.writeStatus = function () {
+      __bb41WriteStatus.call(this);
+      if (!this.statusEl) return;
+      try {
+        const data = JSON.parse(this.statusEl.textContent || "{}");
+        const profile = this.ensurePlayerProfile();
+        const multiplayer = this.ensureMultiplayerState();
+        data.profile = { username: profile.username, style: profile.style };
+        data.multiplayer = { mode: multiplayer.mode, roomCode: multiplayer.roomCode, status: multiplayer.status };
+        this.statusEl.textContent = JSON.stringify(data);
+      } catch (e) {}
+    };
+
+    BlockboundGame.prototype.UpdatePlayerProfile = function () { return this.savePlayerProfile(true); };
+    BlockboundGame.prototype.SetUsername = function (name) { this.ensurePlayerProfile().username = this.sanitizeUsername(name); return this.savePlayerProfile(true); };
+    BlockboundGame.prototype.CreateRoomCode = function () { return this.hostRoomCode(); };
+    BlockboundGame.prototype.JoinRoomCode = function (code) { return this.joinRoomCode(code); };
+  })();
+
+  // Patch 42: compact world save layers so large worlds still save/load reliably in browsers.
+  (function () {
+    const SAVE_COMPRESSION = "rle2d-v1";
+
+    BlockboundGame.prototype.encodeSaveLayer = function (layer) {
+      if (!Array.isArray(layer)) return layer || null;
+      const height = layer.length;
+      const width = layer.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0);
+      const rows = [];
+      for (let y = 0; y < height; y++) {
+        const row = Array.isArray(layer[y]) ? layer[y] : [];
+        const flat = [];
+        let current = row.length ? Number(row[0]) || 0 : 0;
+        let count = 0;
+        const rowWidth = Math.max(width, row.length);
+        for (let x = 0; x < rowWidth; x++) {
+          const value = Number(row[x]) || 0;
+          if (x === 0) {
+            current = value;
+            count = 1;
+          } else if (value === current) {
+            count++;
+          } else {
+            flat.push(current, count);
+            current = value;
+            count = 1;
+          }
+        }
+        flat.push(current, count);
+        rows.push(flat);
+      }
+      return { kind: SAVE_COMPRESSION, width, height, rows };
+    };
+
+    BlockboundGame.prototype.decodeSaveLayer = function (layer) {
+      if (Array.isArray(layer) || !layer || layer.kind !== SAVE_COMPRESSION || !Array.isArray(layer.rows)) return layer;
+      const height = Math.max(0, Math.floor(layer.height || layer.rows.length || 0));
+      const width = Math.max(0, Math.floor(layer.width || WORLD_W));
+      const out = [];
+      for (let y = 0; y < height; y++) {
+        const flat = Array.isArray(layer.rows[y]) ? layer.rows[y] : [];
+        const row = [];
+        for (let i = 0; i < flat.length; i += 2) {
+          const value = Number(flat[i]) || 0;
+          const count = Math.max(0, Math.floor(Number(flat[i + 1]) || 0));
+          for (let n = 0; n < count && row.length < width; n++) row.push(value);
+        }
+        while (row.length < width) row.push(BLOCK.AIR);
+        out.push(row);
+      }
+      return out;
+    };
+
+    BlockboundGame.prototype.compactWorldPayload = function (payload) {
+      if (!payload || typeof payload !== "object") return payload;
+      const worldData = payload.WorldChangeData || {};
+      const worldLayer = Array.isArray(payload.world) ? payload.world : (Array.isArray(worldData.world) ? worldData.world : worldData.world);
+      const wallLayer = Array.isArray(payload.walls) ? payload.walls : (Array.isArray(worldData.walls) ? worldData.walls : worldData.walls);
+      payload.WorldChangeData = Object.assign({}, worldData, {
+        world: this.encodeSaveLayer(worldLayer),
+        walls: this.encodeSaveLayer(wallLayer),
+        compression: SAVE_COMPRESSION
+      });
+      payload.SaveCompression = SAVE_COMPRESSION;
+      delete payload.world;
+      delete payload.walls;
+      return payload;
+    };
+
+    const __bb42WorldPayload = BlockboundGame.prototype.worldPayloadFromCurrent;
+    BlockboundGame.prototype.worldPayloadFromCurrent = function (worldId) {
+      return this.compactWorldPayload(__bb42WorldPayload.call(this, worldId));
+    };
+
+    const __bb42RepairSave = BlockboundGame.prototype.repairOldSaveData;
+    BlockboundGame.prototype.repairOldSaveData = function (raw) {
+      const source = __bb42RepairSave.call(this, raw);
+      source.world = this.decodeSaveLayer(source.world);
+      source.walls = this.decodeSaveLayer(source.walls);
+      return source;
+    };
+
+    const __bb42ValidateImport = BlockboundGame.prototype.validateImportedWorld;
+    BlockboundGame.prototype.validateImportedWorld = function (text) {
+      const result = __bb42ValidateImport.call(this, text);
+      if (result && result.ok && result.payload) result.payload = this.compactWorldPayload(result.payload);
+      return result;
+    };
+
+    const __bb42ExportWorld = BlockboundGame.prototype.exportWorld;
+    BlockboundGame.prototype.exportWorld = function (worldId) {
+      const text = __bb42ExportWorld.call(this, worldId);
+      try {
+        const exported = JSON.parse(text);
+        if (!exported || !exported.WorldData) return text;
+        exported.WorldData = this.compactWorldPayload(exported.WorldData);
+        exported.Metadata = this.worldMetadataFromPayload(exported.WorldData);
+        delete exported.Checksum;
+        exported.Checksum = checksumText(JSON.stringify(exported));
+        return JSON.stringify(exported, null, 2);
+      } catch (e) {
+        return text;
+      }
+    };
+  })();
+
+  // Patch 43: polished container/station GUIs and upgraded custom character renderer.
+  (function () {
+    const GUI_BG = "rgba(7,11,20,0.92)";
+    const GUI_PANEL = "rgba(14,21,34,0.94)";
+    const GUI_PANEL_SOFT = "rgba(22,32,50,0.84)";
+    const GUI_LINE = "rgba(166,190,226,0.34)";
+    const GUI_GOLD = "#f6d365";
+    const GUI_BLUE = "#70d6ff";
+
+    function rr43(ctx, x, y, w, h, r) {
+      r = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function fillRound43(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.save();
+      rr43(ctx, x, y, w, h, r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function shade43(game, color, amt) {
+      return game && game.shadeColor ? game.shadeColor(color, amt) : color;
+    }
+
+    function stationItemForContext(station) {
+      if (station === "table") return "craftingTable";
+      if (station === "furnace") return "furnace";
+      if (station === "blast_furnace") return "blastFurnace";
+      if (station === "smoker") return "smoker";
+      if (station === "enchanting") return "enchantingTable";
+      if (station === "brewing") return "brewingStand";
+      return station || "craftingTable";
+    }
+
+    BlockboundGame.prototype.drawContainerBackdrop = function (ctx) {
+      ctx.fillStyle = "rgba(0,0,0,0.52)";
+      ctx.fillRect(0, 0, W, H);
+      const g = ctx.createRadialGradient(W * 0.52, H * 0.15, 40, W * 0.52, H * 0.15, 560);
+      g.addColorStop(0, "rgba(90,125,180,0.28)");
+      g.addColorStop(0.45, "rgba(18,27,45,0.28)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    };
+
+    BlockboundGame.prototype.drawContainerPanel = function (ctx, x, y, w, h, title, accent, iconId) {
+      accent = accent || GUI_BLUE;
+      fillRound43(ctx, x + 7, y + 8, w, h, 16, "rgba(0,0,0,0.34)", null);
+      const body = ctx.createLinearGradient(x, y, x, y + h);
+      body.addColorStop(0, GUI_PANEL);
+      body.addColorStop(1, GUI_BG);
+      fillRound43(ctx, x, y, w, h, 16, body, GUI_LINE);
+      fillRound43(ctx, x + 10, y + 10, w - 20, 42, 12, "rgba(255,255,255,0.055)", "rgba(255,255,255,0.08)");
+      ctx.fillStyle = accent;
+      ctx.fillRect(x + 18, y + 51, w - 36, 2);
+      if (iconId && ITEMS[iconId]) {
+        fillRound43(ctx, x + 18, y + 16, 30, 30, 8, "rgba(0,0,0,0.28)", "rgba(255,255,255,0.12)");
+        this.drawItemIcon(ctx, iconId, x + 23, y + 21, 20);
+      }
+      ctx.fillStyle = "#f8fbff";
+      ctx.font = "bold 17px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(title || "", x + (iconId ? 58 : 22), y + 38);
+      ctx.font = "10px monospace";
+      ctx.fillStyle = "rgba(220,235,255,0.55)";
+      ctx.fillText("Esc closes", x + w - 92, y + 36);
+    };
+
+    BlockboundGame.prototype.drawContainerSection = function (ctx, x, y, w, h, label, accent) {
+      fillRound43(ctx, x, y, w, h, 12, GUI_PANEL_SOFT, "rgba(180,205,240,0.18)");
+      ctx.fillStyle = accent || "#cfe0f7";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText(label, x + 12, y + 19);
+    };
+
+    BlockboundGame.prototype.drawStationClose = function (ctx, layout) {
+      const b = layout.closeButton;
+      const hover = this.pointInRect(this.mouse.x, this.mouse.y, b);
+      fillRound43(ctx, b.x, b.y, b.w, b.h, 8, hover ? "rgba(255,120,120,0.25)" : "rgba(255,255,255,0.08)", hover ? "#ff9b9b" : "rgba(255,255,255,0.22)");
+      ctx.strokeStyle = hover ? "#ffffff" : "#dbe7f6";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x + 7, b.y + 7);
+      ctx.lineTo(b.x + b.w - 7, b.y + b.h - 7);
+      ctx.moveTo(b.x + b.w - 7, b.y + 7);
+      ctx.lineTo(b.x + 7, b.y + b.h - 7);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    };
+
+    BlockboundGame.prototype.drawSlotFrame = function (ctx, x, y, size, selected, hover) {
+      const w = size - 4;
+      fillRound43(ctx, x + 3, y + 4, w, w, 7, "rgba(0,0,0,0.42)", null);
+      const fill = selected ? "rgba(246,211,101,0.25)" : hover ? "rgba(112,214,255,0.16)" : "rgba(4,8,16,0.78)";
+      const stroke = selected ? GUI_GOLD : hover ? GUI_BLUE : "rgba(170,190,220,0.26)";
+      fillRound43(ctx, x, y, w, w, 7, fill, stroke);
+      fillRound43(ctx, x + 3, y + 3, w - 6, 6, 4, "rgba(255,255,255,0.09)", null);
+      ctx.fillStyle = "rgba(0,0,0,0.16)";
+      ctx.fillRect(x + 4, y + w - 7, w - 8, 3);
+      if (selected) {
+        ctx.strokeStyle = "rgba(255,244,168,0.7)";
+        ctx.lineWidth = 2;
+        rr43(ctx, x - 2, y - 2, w + 4, w + 4, 9);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    };
+
+    BlockboundGame.prototype.drawMinecraftInventoryPanel = function (ctx, layout) {
+      const mc = layout.mc;
+      this.drawContainerPanel(ctx, mc.x, mc.y, mc.w, mc.h, "Inventory", "#9fc6ff", "chest");
+      this.drawPlayerPreview(ctx);
+      this.drawArmorSlots(ctx);
+      this.drawCraftingSlots(ctx);
+      this.drawContainerSection(ctx, layout.mainSlots[0].x - 10, layout.mainSlots[0].y - 26, 344, 140, "Backpack", "#cfe0f7");
+      this.drawContainerSection(ctx, layout.hotbarSlots[0].x - 10, layout.hotbarSlots[0].y - 24, 344, 52, "Hotbar", GUI_GOLD);
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    };
+
+    BlockboundGame.prototype.drawInventory = function (ctx) {
+      if (this.usingStationGui && this.usingStationGui()) return this.drawStationInventory(ctx);
+      if (this.isCreative()) return this.drawCreativeInventory(ctx);
+      const layout = this.inventoryLayout();
+      this.drawContainerBackdrop(ctx);
+      this.drawMinecraftInventoryPanel(ctx, layout);
+      const chest = this.chestOpen && this.chests ? this.chests[this.chestOpen] : null;
+      if (chest) {
+        const chestLayout = this.currentChestLayout();
+        const tombstone = this.isOpenTombstone && this.isOpenTombstone();
+        const rows = chestLayout.rows;
+        const w = chestLayout.cols * chestLayout.size + 42;
+        const h = rows * chestLayout.size + 80;
+        this.drawContainerPanel(ctx, chestLayout.x - 20, chestLayout.y - 58, w, h, tombstone ? "Tombstone" : "Chest", tombstone ? "#fff7bf" : "#d4a45d", tombstone ? "stone" : "chest");
+        if (tombstone) {
+          const btn = this.tombstoneTransferButtonRect();
+          this.drawUiButton(ctx, btn.x, btn.y, btn.w, btn.h, "Transfer All", true, this.pointInRect(this.mouse.x, this.mouse.y, btn));
+        }
+        this.drawSlotGrid(ctx, chest, chestLayout.x, chestLayout.y, chestLayout.cols, chestLayout.rows, chestLayout.size, null);
+      } else {
+        this.drawRecipeBook(ctx);
+      }
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#aebbd0";
+      ctx.fillText("Click, drag, shift-click, or press 1-9 to move items.", layout.panel.x + 28, layout.panel.y + layout.panel.h - 16);
+      if (this.hand) this.drawStack(ctx, this.hand, this.mouse.x - 18, this.mouse.y - 18, 36);
+    };
+
+    BlockboundGame.prototype.drawStationInventory = function (ctx) {
+      const layout = this.inventoryLayout();
+      this.drawContainerBackdrop(ctx);
+      if (layout.stationRecipe && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) this.drawStationRecipePanel(ctx, layout);
+      this.drawStationWorkPanel(ctx, layout);
+      if (this.hand) this.drawStack(ctx, this.hand, this.mouse.x - 15, this.mouse.y - 15, 30);
+    };
+
+    BlockboundGame.prototype.drawStationRecipePanel = function (ctx, layout) {
+      const p = layout.stationRecipe;
+      if (!p) return;
+      this.drawContainerPanel(ctx, p.x, p.y, p.w, p.h, "Recipes", GUI_BLUE, "book");
+      this.drawRecipeTabs(ctx);
+      this.drawCraftableToggle(ctx);
+      this.drawRecipeGrid(ctx);
+      this.drawRecipePageControls(ctx);
+    };
+
+    BlockboundGame.prototype.drawStationWorkPanel = function (ctx, layout) {
+      const p = layout.stationPanel;
+      const station = this.stationContext;
+      const icon = stationItemForContext(station);
+      const accent = station === "enchanting" ? "#c084fc" : station === "furnace" || station === "blast_furnace" || station === "smoker" ? "#ff9b52" : station === "table" ? "#d4a45d" : GUI_BLUE;
+      this.drawContainerPanel(ctx, p.x, p.y, p.w, p.h, stationLabel(station), accent, icon);
+      this.drawStationClose(ctx, layout);
+      this.drawContainerSection(ctx, layout.work.x - 4, layout.work.y - 18, layout.work.w + 8, 206, "Station", accent);
+      if (station === "table") this.drawCraftingTableGui(ctx, layout);
+      else if (this.isFurnaceStation && this.isFurnaceStation()) this.drawFurnaceStationGui(ctx, layout);
+      else if (station === "anvil") this.drawAnvilGui(ctx, layout);
+      else if (station === "grindstone") this.drawGrindstoneGui(ctx, layout);
+      else if (station === "stonecutter") this.drawStonecutterGui(ctx, layout);
+      else if (station === "enchanting") this.drawEnchantingGui(ctx, layout);
+      else if (station === "brewing" && this.drawBrewingGui) this.drawBrewingGui(ctx, layout);
+      else this.drawGenericStationGui(ctx, layout);
+      this.drawStationInventoryRows(ctx, layout);
+    };
+
+    BlockboundGame.prototype.drawStationInventoryRows = function (ctx, layout) {
+      this.drawContainerSection(ctx, layout.mainSlots[0].x - 10, layout.mainSlots[0].y - 26, 344, 140, "Backpack", "#cfe0f7");
+      this.drawContainerSection(ctx, layout.hotbarSlots[0].x - 10, layout.hotbarSlots[0].y - 24, 344, 52, "Hotbar", GUI_GOLD);
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    };
+
+    BlockboundGame.prototype.drawStationArrow = function (ctx, x, y, w, progress) {
+      const pct = progress === undefined ? 0 : clamp(progress || 0, 0, 1);
+      ctx.save();
+      fillRound43(ctx, x, y + 9, w, 10, 5, "rgba(255,255,255,0.10)", "rgba(255,255,255,0.14)");
+      ctx.beginPath();
+      ctx.moveTo(x + w + 1, y + 4);
+      ctx.lineTo(x + w + 18, y + 14);
+      ctx.lineTo(x + w + 1, y + 24);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.stroke();
+      if (progress !== undefined && pct > 0) {
+        fillRound43(ctx, x + 2, y + 11, Math.max(2, (w - 4) * pct), 6, 3, GUI_GOLD, null);
+      }
+      ctx.restore();
+    };
+
+    BlockboundGame.prototype.drawCraftingTableGui = function (ctx, layout) {
+      const c = layout.crafting;
+      ctx.fillStyle = "#dbe7f6";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("3 x 3 Crafting", c.x, c.y - 16);
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          const x = c.x + col * c.gap;
+          const y = c.y + row * c.gap;
+          this.drawInventorySlotRef(ctx, { kind: "craft", index: row * 3 + col }, x, y, c.size, false);
+        }
+      }
+      this.drawStationArrow(ctx, c.x + 134, c.y + 44, 52);
+      const out = layout.craftingOutput;
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      this.drawStationSelectedRecipe(ctx, layout, layout.stationPanel.y + 78);
+    };
+
+    BlockboundGame.prototype.drawFuelFlame = function (ctx, x, y, pct, active) {
+      pct = clamp(pct || 0, 0, 1);
+      fillRound43(ctx, x - 2, y - 2, 26, 32, 8, "rgba(0,0,0,0.38)", "rgba(255,155,82,0.28)");
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(x + 7, y + 6, 8, 18);
+      if (pct > 0) {
+        const h = Math.max(3, Math.floor(19 * pct));
+        const flicker = active ? Math.sin(performance.now() / 85) * 1.4 : 0;
+        ctx.fillStyle = "#ff7a2a";
+        ctx.beginPath();
+        ctx.moveTo(x + 4, y + 26);
+        ctx.quadraticCurveTo(x + 7, y + 12 - h * 0.25, x + 11, y + 26 - h);
+        ctx.quadraticCurveTo(x + 20, y + 17 - flicker, x + 17, y + 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffe27a";
+        ctx.beginPath();
+        ctx.moveTo(x + 8, y + 26);
+        ctx.quadraticCurveTo(x + 12, y + 17 - flicker, x + 13, y + 24 - h * 0.62);
+        ctx.quadraticCurveTo(x + 17, y + 20, x + 15, y + 26);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+
+    BlockboundGame.prototype.drawFurnaceStationGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      const burnPct = this.furnaceFuelRatio(s);
+      const smeltPct = s ? clamp(s.progress || 0, 0, 1) : 0;
+      this.drawContainerSection(ctx, w.x + 28, w.y + 14, 104, 160, "Input", "#ffbd7a");
+      this.drawContainerSection(ctx, w.x + 308, w.y + 48, 112, 92, "Output", "#7be989");
+      this.drawInventorySlotRef(ctx, { kind: "station", station: this.stationContext, slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: this.stationContext, slot: "fuel" }, map.fuel.x, map.fuel.y, map.fuel.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: this.stationContext, slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      this.drawFuelFlame(ctx, map.fuel.x + 10, map.fuel.y - 36, burnPct, smeltPct > 0);
+      this.drawStationArrow(ctx, map.input.x + 92, map.input.y + 50, 128, smeltPct);
+      if (s && s.smeltFlash > 0) {
+        fillRound43(ctx, map.output.x - 6, map.output.y - 6, map.output.size + 8, map.output.size + 8, 8, "rgba(255,216,90," + (0.14 + s.smeltFlash * 0.55).toFixed(3) + ")", null);
+      }
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "11px monospace";
+      ctx.fillText(burnPct > 0 ? "Burning fuel" : "Fuel slot", map.fuel.x - 6, map.fuel.y + 63);
+      ctx.fillText(smeltPct > 0 ? "Smelting " + Math.round(smeltPct * 100) + "%" : "Waiting for input", w.x + 190, w.y + 112);
+    };
+
+    BlockboundGame.prototype.drawAnvilGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "anvil", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "anvil", slot: "material" }, map.material.x, map.material.y, map.material.size, false);
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "bold 30px monospace";
+      ctx.fillText("+", map.input.x + 58, map.input.y + 31);
+      this.drawStationArrow(ctx, map.material.x + 76, map.material.y + 10, 90);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "anvil", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "11px monospace";
+      this.wrapText(ctx, "Repair gear or combine materials into stronger equipment.", w.x + 52, w.y + 154, 380, 15);
+    };
+
+    BlockboundGame.prototype.drawGrindstoneGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "grindstone", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "grindstone", slot: "material" }, map.material.x, map.material.y, map.material.size, false);
+      this.drawStationArrow(ctx, map.input.x + 82, map.input.y + 50, 120);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "grindstone", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "11px monospace";
+      this.wrapText(ctx, "Polish, repair, or remove enchantments.", w.x + 76, w.y + 156, 360, 15);
+    };
+
+    BlockboundGame.prototype.drawStonecutterGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      const list = this.stonecutterRecipesForInput(s && s.input && s.input.id);
+      this.drawContainerSection(ctx, w.x + 12, w.y + 22, 222, 160, "Cuts", "#aebbd0");
+      for (let i = 0; i < Math.min(list.length, 12); i++) {
+        const x = w.x + 22 + (i % 4) * 50;
+        const y = w.y + 48 + Math.floor(i / 4) * 42;
+        const selected = s && (s.selected === list[i].id || (!s.selected && i === 0));
+        this.drawSlotFrame(ctx, x, y, 38, selected, this.pointInBox(this.mouse.x, this.mouse.y, x, y, 38, 38));
+        this.drawItemIcon(ctx, list[i].output[0], x + 7, y + 7, 24);
+      }
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "stonecutter", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawStationArrow(ctx, map.input.x + 68, map.input.y + 10, 54);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "stonecutter", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+    };
+
+    BlockboundGame.prototype.drawEnchantingGui = function (ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      const selected = s ? s.selected || 0 : 0;
+      this.drawContainerSection(ctx, w.x + 20, w.y + 14, 104, 152, "Items", "#c084fc");
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "enchanting", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "enchanting", slot: "lapis" }, map.lapis.x, map.lapis.y, map.lapis.size, false);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "10px monospace";
+      ctx.fillText("Gear", map.input.x + 49, map.input.y + 26);
+      ctx.fillText("Lapis", map.lapis.x + 49, map.lapis.y + 26);
+      for (let i = 0; i < 3; i++) {
+        const yy = w.y + 30 + i * 44;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, w.x + 142, yy, 246, 36);
+        const active = i === selected;
+        fillRound43(ctx, w.x + 142, yy, 246, 36, 9, active ? "rgba(181,101,255,0.32)" : hover ? "rgba(181,101,255,0.18)" : "rgba(55,42,82,0.44)", active ? "#d9a8ff" : hover ? "#c084fc" : "rgba(192,132,252,0.24)");
+        ctx.fillStyle = active ? "#fff7bf" : "#d9c7ff";
+        ctx.font = "bold 13px monospace";
+        ctx.fillText(i === 0 ? "Efficiency I" : i === 1 ? "Protection I" : "Unbreaking I", w.x + 178, yy + 23);
+        fillRound43(ctx, w.x + 152, yy + 8, 20, 20, 6, "rgba(216,255,107,0.18)", "#d8ff6b");
+        ctx.fillStyle = "#d8ff6b";
+        ctx.font = "bold 12px monospace";
+        ctx.fillText(String(i + 1), w.x + 159, yy + 23);
+        ctx.fillStyle = "#7be989";
+        ctx.fillText(String((i + 1) * 2), w.x + 358, yy + 23);
+      }
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "enchanting", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+    };
+
+    BlockboundGame.prototype.drawGenericStationGui = function (ctx, layout) {
+      const w = layout.work;
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      this.wrapText(ctx, "Place items in the station slots to use this workstation.", w.x + 20, w.y + 70, w.w - 40, 16);
+    };
+
+    BlockboundGame.prototype.drawProfileAvatar = function (ctx, profile, x, y, scale, options) {
+      profile = this.normalizePlayerProfile(profile || this.ensurePlayerProfile());
+      options = options || {};
+      const p = { x, y, w: 24 * scale, h: 42 * scale, facing: options.facing || 1 };
+      this.drawBlockboundCharacter(ctx, p, {
+        scale,
+        facing: options.facing || 1,
+        running: !!options.running,
+        hurt: !!options.hurt,
+        held: options.held || null,
+        shadow: false,
+        bob: 0,
+        profile
+      });
+      if (options.name) {
+        ctx.font = "bold " + Math.max(9, Math.round(8 * scale)) + "px monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillText(profile.username, x + 12 * scale + 1, y - 5 * scale + 1);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(profile.username, x + 12 * scale, y - 5 * scale);
+        ctx.textAlign = "left";
+      }
+    };
+
+    BlockboundGame.prototype.drawBlockboundCharacter = function (ctx, p, opts) {
+      opts = opts || {};
+      const profile = this.normalizePlayerProfile(opts.profile || this.ensurePlayerProfile());
+      const scale = opts.scale || (p.h / 42);
+      const facing = opts.facing || p.facing || 1;
+      const ox = p.x + p.w / 2;
+      const oy = p.y + p.h - 42 * scale + (opts.bob || 0);
+      const time = opts.animTime || performance.now();
+      const run = opts.running ? Math.sin(time / 80) : Math.sin(time / 520) * 0.12;
+      const runOpp = opts.running ? Math.sin(time / 80 + Math.PI) : -run;
+      const armor = this.armor || {};
+      const armorColor = stack => stack && this.armorColorForStack ? this.armorColorForStack(stack) : "";
+      const skin = opts.hurt ? "#ffd1d1" : profile.skinTone;
+      const skinShade = shade43(this, skin, -22);
+      const hair = profile.hairColor;
+      const shirt = armor.chest ? armorColor(armor.chest) : profile.shirtColor;
+      const shirtDark = shade43(this, shirt, -28);
+      const shirtLight = shade43(this, shirt, 28);
+      const pants = armor.legs ? armorColor(armor.legs) : profile.pantsColor;
+      const pantsDark = shade43(this, pants, -28);
+      const boots = armor.boots ? armorColor(armor.boots) : "#111827";
+      const bootLight = shade43(this, boots, 28);
+      const helmet = armor.helmet ? (armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet)) : "";
+      const accent = profile.accentColor;
+      const outline = "rgba(0,0,0,0.66)";
+
+      ctx.save();
+      if (opts.shadow !== false) {
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.beginPath();
+        ctx.ellipse(ox, p.y + p.h + 1, 14 * scale, 4 * scale, 0, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.translate(ox, oy);
+      ctx.scale(facing * scale, scale);
+
+      const rect = (x, y, w, h, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      };
+      const piece = (x, y, w, h, color, hi) => {
+        rect(x, y, w, h, outline);
+        rect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2), color);
+        if (hi !== false) rect(x + 2, y + 2, Math.max(1, w - 4), 1, "rgba(255,255,255,0.22)");
+      };
+      const limb = (cx, cy, w, h, angle, color, endColor) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        piece(-w / 2, 0, w, h, color);
+        if (endColor) rect(-w / 2 + 1, h - 4, w - 2, 3, endColor);
+        ctx.restore();
+      };
+
+      if (this.offhand && /shield/i.test(this.offhand.id || "")) {
+        piece(-13, 18, 6, 16, "#6b7280", false);
+        rect(-12, 21, 4, 4, accent);
+      }
+
+      limb(-5, 31, 5, 11, -runOpp * 0.35, pantsDark, boots);
+      limb(5, 31, 5, 11, -run * 0.35, pants, bootLight);
+      piece(-8, 17, 16, 17, shirtDark);
+      rect(-6, 19, 12, 3, shirtLight);
+      rect(-2, 17, 3, 17, "rgba(255,255,255,0.10)");
+      limb(-8, 19, 5, 15, run * 0.42, shirtDark, skinShade);
+      limb(8, 19, 5, 15, runOpp * 0.42, shirt, skin);
+      rect(-4, 14, 8, 4, skinShade);
+      piece(-8, 3, 16, 14, skin);
+      rect(5, 6, 3, 4, "#ffffff");
+      rect(6, 7, 2, 2, accent);
+      rect(7, 11, 2, 2, skinShade);
+      rect(2, 14, 4, 1, "rgba(0,0,0,0.26)");
+      rect(-8, 2, 16, 4, hair);
+      rect(-8, 5, 4, 9, hair);
+      rect(4, 4, 5, 5, hair);
+
+      if (helmet) {
+        piece(-9, 1, 18, 5, helmet);
+        rect(-9, 6, 3, 7, shade43(this, helmet, -26));
+        rect(6, 6, 3, 5, shade43(this, helmet, -26));
+        if (armor.helmet && armor.helmet.id === "headTorch") rect(6, -2, 3, 4, "#ffd86b");
+      } else if (profile.style === "Builder") {
+        rect(-9, 1, 18, 4, GUI_GOLD);
+        rect(-4, -1, 8, 3, "#d99036");
+      } else if (profile.style === "Mage") {
+        rect(-8, 1, 16, 4, accent);
+        rect(-5, -4, 10, 6, shade43(this, accent, -30));
+      } else if (profile.style === "Knight") {
+        piece(-9, 1, 18, 5, "#b9c6d8");
+      }
+
+      if (opts.hurt) {
+        ctx.fillStyle = "rgba(255,70,70,0.20)";
+        ctx.fillRect(-10, 0, 20, 42);
+      }
+      ctx.restore();
+
+      if (opts.held && opts.held.id) {
+        this.drawHeldItemInHand(ctx, opts.held.id, Math.round(ox + facing * 12 * scale), Math.round(oy + 27 * scale), Math.round(14 * scale), facing);
+      }
+    };
+  })();
+
+  // Patch 44: allow the profile username field to be fully cleared while editing.
+  (function () {
+    const SKIN_TONES_44 = ["#f2c7a0", "#d79b72", "#b87551", "#8a563c", "#f0d1bd"];
+    const HAIR_COLORS_44 = ["#2b1a12", "#5a341e", "#d6a45a", "#10141f", "#d9dde7", "#7a3fbd"];
+    const SHIRT_COLORS_44 = ["#3b82f6", "#10b981", "#ef4444", "#f59e0b", "#8b5cf6", "#111827"];
+    const PANTS_COLORS_44 = ["#1f2937", "#283852", "#3f3f46", "#4b5563", "#312e81", "#14532d"];
+    const ACCENT_COLORS_44 = ["#70d6ff", "#f6d365", "#ff78c4", "#8cff9b", "#c084fc", "#ff8a66"];
+    const PROFILE_STYLES_44 = ["Explorer", "Builder", "Knight", "Mage"];
+
+    BlockboundGame.prototype.cleanUsernameDraft = function (name) {
+      return String(name === undefined || name === null ? "" : name).replace(/[^a-zA-Z0-9_ -]/g, "").slice(0, 16);
+    };
+
+    BlockboundGame.prototype.finalizeUsername = function (name) {
+      const clean = this.cleanUsernameDraft(name).trim();
+      return clean || "Player";
+    };
+
+    BlockboundGame.prototype.sanitizeUsername = function (name) {
+      return this.finalizeUsername(name);
+    };
+
+    BlockboundGame.prototype.normalizePlayerProfile = function (profile) {
+      const base = this.defaultPlayerProfile();
+      const next = Object.assign({}, base, profile || {});
+      next.username = this.finalizeUsername(next.username);
+      if (!SKIN_TONES_44.includes(next.skinTone)) next.skinTone = base.skinTone;
+      if (!HAIR_COLORS_44.includes(next.hairColor)) next.hairColor = base.hairColor;
+      if (!SHIRT_COLORS_44.includes(next.shirtColor)) next.shirtColor = base.shirtColor;
+      if (!PANTS_COLORS_44.includes(next.pantsColor)) next.pantsColor = base.pantsColor;
+      if (!ACCENT_COLORS_44.includes(next.accentColor)) next.accentColor = base.accentColor;
+      if (!PROFILE_STYLES_44.includes(next.style)) next.style = base.style;
+      return next;
+    };
+
+    BlockboundGame.prototype.handleModernMenuTextKey = function (key, event) {
+      const field = this.profileEditingField || "";
+      if (!field || !["profile", "multiplayer"].includes(this.menuMode)) return false;
+      if (event && (event.ctrlKey || event.metaKey || event.altKey)) return false;
+      if (key === "escape") {
+        if (field === "username") this.savePlayerProfile(true);
+        this.profileEditingField = "";
+        if (event) event.preventDefault();
+        return true;
+      }
+      if (key === "enter") {
+        if (field === "username") this.savePlayerProfile();
+        if (field === "roomCode") this.joinRoomCode();
+        this.profileEditingField = "";
+        if (event) event.preventDefault();
+        return true;
+      }
+      if (key === "backspace") {
+        if (field === "username") {
+          const p = this.ensurePlayerProfile();
+          p.username = this.cleanUsernameDraft(String(p.username || "").slice(0, -1));
+        } else if (field === "roomCode") {
+          const m = this.ensureMultiplayerState();
+          m.joinCode = String(m.joinCode || "").slice(0, -1);
+          this.saveMultiplayerState();
+        }
+        if (event) event.preventDefault();
+        return true;
+      }
+      const raw = event && event.key ? event.key : key;
+      if (raw && raw.length === 1) {
+        if (field === "username" && /^[a-zA-Z0-9_ -]$/.test(raw)) {
+          const p = this.ensurePlayerProfile();
+          p.username = this.cleanUsernameDraft(String(p.username || "") + raw);
+          if (event) event.preventDefault();
+          return true;
+        }
+        if (field === "roomCode" && /^[a-zA-Z0-9]$/.test(raw)) {
+          const m = this.ensureMultiplayerState();
+          m.joinCode = this.normalizeRoomCode(String(m.joinCode || "") + raw);
+          this.saveMultiplayerState();
+          if (event) event.preventDefault();
+          return true;
+        }
+      }
+      return false;
+    };
+  })();
+
+  // Patch 45: repair survival inventory overlap and rebuild the recipe book layout.
+  (function () {
+    const INV_PANEL = "rgba(10,16,27,0.95)";
+    const INV_PANEL_DARK = "rgba(5,9,17,0.96)";
+    const INV_LINE = "rgba(176,205,244,0.36)";
+    const INV_BLUE = "#8ec5ff";
+    const INV_GOLD = "#f6d365";
+    const INV_GREEN = "#7be989";
+    const INV_RED = "#ff7d87";
+
+    function rr45(ctx, x, y, w, h, r) {
+      r = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function fillRound45(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.save();
+      rr45(ctx, x, y, w, h, r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function recipeToggleRect45(game) {
+      const stationBook = game.usingStationGui && game.usingStationGui() && game.stationUsesRecipeBook && game.stationUsesRecipeBook();
+      const p = stationBook ? game.inventoryLayout().stationRecipe : game.inventoryLayout().recipe;
+      if (!p) return { x: 0, y: 0, w: 0, h: 0 };
+      return { x: p.x + p.w - 126, y: p.y + 28, w: 102, h: 28 };
+    }
+
+    function stationTint45(station) {
+      if (station === "none") return INV_BLUE;
+      if (station === "furnace" || station === "blast_furnace" || station === "smoker") return "#ff9b52";
+      if (station === "enchanting") return "#c084fc";
+      if (station === "anvil" || station === "grindstone" || station === "stonecutter") return "#b9c2cf";
+      return "#d4a45d";
+    }
+
+    BlockboundGame.prototype.drawContainerBackdrop = function (ctx) {
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
+      ctx.fillRect(0, 0, W, H);
+      const g = ctx.createRadialGradient(W * 0.48, H * 0.22, 60, W * 0.48, H * 0.22, 620);
+      g.addColorStop(0, "rgba(70,116,180,0.24)");
+      g.addColorStop(0.48, "rgba(12,18,31,0.34)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    };
+
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const slot = 34;
+      const gap = 36;
+      const panel = { x: 42, y: 44, w: 424, h: 462 };
+      const recipe = { x: 496, y: 44, w: 424, h: 462 };
+      const gridX = panel.x + 34;
+      const mainY = panel.y + 262;
+      const mainSlots = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) mainSlots.push({ x: gridX + c * gap, y: mainY + r * gap, size: slot, index: 9 + r * 9 + c });
+      }
+      const hotbarSlots = [];
+      for (let c = 0; c < 9; c++) hotbarSlots.push({ x: gridX + c * gap, y: panel.y + 394, size: slot, index: c });
+      return {
+        panel,
+        mc: { x: panel.x, y: panel.y, w: panel.w, h: panel.h, scale: 1, slot },
+        inv: { x: gridX, y: mainY, cols: 9, rows: 4, size: slot },
+        mainSlots,
+        hotbarSlots,
+        chest: { x: 548, y: 156, cols: 9, rows: 3, size: 36 },
+        armor: { x: panel.x + 34, y: panel.y + 88, size: slot, gap: 38 },
+        offhand: { x: panel.x + 228, y: panel.y + 172, size: slot },
+        crafting: { x: panel.x + 266, y: panel.y + 104, size: slot, gap: 38 },
+        craftingOutput: { x: panel.x + 354, y: panel.y + 124, size: 36 },
+        preview: { x: panel.x + 98, y: panel.y + 82, w: 118, h: 146 },
+        recipe
+      };
+    };
+
+    BlockboundGame.prototype.recipeTabLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 76, size: 29, gap: 6 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 24, y: p.y + 88, size: 34, gap: 7 };
+    };
+
+    BlockboundGame.prototype.recipeGridLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 118, cols: 4, rows: 6, size: 42, gap: 8 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 28, y: p.y + 132, cols: 6, rows: 5, size: 46, gap: 10 };
+    };
+
+    BlockboundGame.prototype.recipeDetailLayout = function () {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationPanel;
+        return { x: p.x + 340, y: p.y + 76, w: 240, h: 190 };
+      }
+      const p = this.inventoryLayout().recipe;
+      return { x: p.x + 24, y: p.y + p.h - 54, w: p.w - 48, h: 38 };
+    };
+
+    BlockboundGame.prototype.craftableToggleAt = function (mx, my) {
+      if (this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return false;
+      const b = recipeToggleRect45(this);
+      return this.pointInBox(mx, my, b.x, b.y, b.w, b.h);
+    };
+
+    BlockboundGame.prototype.drawCraftableToggle = function (ctx) {
+      const b = recipeToggleRect45(this);
+      if (!b.w) return;
+      const label = this.showCraftableOnly ? "Craftable" : "Show All";
+      this.drawUiButton(ctx, b.x, b.y, b.w, b.h, label, true, this.pointInRect(this.mouse.x, this.mouse.y, b));
+    };
+
+    BlockboundGame.prototype.drawSurvivalSectionLabel = function (ctx, label, x, y, color) {
+      ctx.fillStyle = color || "#cfe0f7";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText(label, x, y);
+    };
+
+    BlockboundGame.prototype.drawMinecraftInventoryPanel = function (ctx, layout) {
+      const mc = layout.mc;
+      this.drawContainerPanel(ctx, mc.x, mc.y, mc.w, mc.h, "Inventory", INV_BLUE, "chest");
+      this.drawContainerSection(ctx, mc.x + 24, mc.y + 64, mc.w - 48, 184, "Character", INV_BLUE);
+      this.drawContainerSection(ctx, layout.mainSlots[0].x - 10, layout.mainSlots[0].y - 28, 342, 134, "Backpack", "#cfe0f7");
+      this.drawContainerSection(ctx, layout.hotbarSlots[0].x - 10, layout.hotbarSlots[0].y - 24, 342, 58, "Hotbar", INV_GOLD);
+
+      this.drawPlayerPreview(ctx);
+      this.drawArmorSlots(ctx);
+      this.drawCraftingSlots(ctx);
+
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    };
+
+    BlockboundGame.prototype.drawCraftingSlots = function (ctx) {
+      const layout = this.inventoryLayout();
+      const c = layout.crafting;
+      const out = layout.craftingOutput;
+      fillRound45(ctx, c.x - 16, c.y - 34, 132, 126, 12, "rgba(0,0,0,0.18)", "rgba(255,255,255,0.08)");
+      ctx.fillStyle = "#dbe7f6";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText("2 x 2 Crafting", c.x - 8, c.y - 16);
+      for (let i = 0; i < 4; i++) {
+        const x = c.x + (i % 2) * c.gap;
+        const y = c.y + Math.floor(i / 2) * c.gap;
+        this.drawInventorySlotRef(ctx, { kind: "craft", index: i }, x, y, c.size, false);
+      }
+      const output = this.craftingGridOutput();
+      ctx.strokeStyle = output ? INV_GOLD : "rgba(205,220,240,0.38)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(c.x + c.gap * 2 + 5, out.y + out.size / 2);
+      ctx.lineTo(out.x - 12, out.y + out.size / 2);
+      ctx.lineTo(out.x - 20, out.y + out.size / 2 - 7);
+      ctx.moveTo(out.x - 12, out.y + out.size / 2);
+      ctx.lineTo(out.x - 20, out.y + out.size / 2 + 7);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      ctx.fillStyle = output ? INV_GREEN : "#8191aa";
+      ctx.font = "10px monospace";
+      ctx.fillText(output ? "Take result" : "Basic recipes", c.x - 8, c.y + 86);
+    };
+
+    BlockboundGame.prototype.drawInventory = function (ctx) {
+      if (this.usingStationGui && this.usingStationGui()) return this.drawStationInventory(ctx);
+      if (this.isCreative()) return this.drawCreativeInventory(ctx);
+      const layout = this.inventoryLayout();
+      this.drawContainerBackdrop(ctx);
+      this.drawMinecraftInventoryPanel(ctx, layout);
+      const chest = this.chestOpen && this.chests ? this.chests[this.chestOpen] : null;
+      if (chest) {
+        const chestLayout = this.currentChestLayout();
+        const tombstone = this.isOpenTombstone && this.isOpenTombstone();
+        const rows = chestLayout.rows;
+        const w = chestLayout.cols * chestLayout.size + 42;
+        const h = rows * chestLayout.size + 80;
+        this.drawContainerPanel(ctx, chestLayout.x - 20, chestLayout.y - 58, w, h, tombstone ? "Tombstone" : "Chest", tombstone ? "#fff7bf" : "#d4a45d", tombstone ? "stone" : "chest");
+        if (tombstone) {
+          const btn = this.tombstoneTransferButtonRect();
+          this.drawUiButton(ctx, btn.x, btn.y, btn.w, btn.h, "Transfer All", true, this.pointInRect(this.mouse.x, this.mouse.y, btn));
+        }
+        this.drawSlotGrid(ctx, chest, chestLayout.x, chestLayout.y, chestLayout.cols, chestLayout.rows, chestLayout.size, null);
+      } else {
+        this.drawRecipeBook(ctx);
+      }
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#c3d1e5";
+      ctx.fillText("Click, drag, shift-click, or press 1-9 to move items.", layout.panel.x + 20, layout.panel.y + layout.panel.h + 18);
+      if (this.hand) this.drawStack(ctx, this.hand, this.mouse.x - 18, this.mouse.y - 18, 36);
+    };
+
+    BlockboundGame.prototype.drawRecipeTabs = function (ctx) {
+      const tabLayout = this.recipeTabLayout();
+      for (let i = 0; i < RECIPE_CATEGORIES.length; i++) {
+        const tab = RECIPE_CATEGORIES[i];
+        const x = tabLayout.x + i * (tabLayout.size + tabLayout.gap);
+        const selected = this.recipeCategory === tab.id;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, tabLayout.y, tabLayout.size, tabLayout.size);
+        fillRound45(ctx, x + 2, tabLayout.y + 3, tabLayout.size, tabLayout.size, 8, "rgba(0,0,0,0.32)", null);
+        fillRound45(ctx, x, tabLayout.y, tabLayout.size, tabLayout.size, 8, selected ? "rgba(246,211,101,0.92)" : hover ? "rgba(112,214,255,0.20)" : "rgba(18,25,40,0.92)", selected ? "#fff4a8" : hover ? INV_BLUE : "rgba(150,172,205,0.28)");
+        this.drawCategoryIcon(ctx, tab.id, x + 7, tabLayout.y + 7, tabLayout.size - 14, selected ? "#111827" : "#dbe7f6");
+      }
+    };
+
+    BlockboundGame.prototype.drawRecipeBook = function (ctx) {
+      const recipePanel = this.inventoryLayout().recipe;
+      if (!recipePanel || recipePanel.w <= 0) return;
+      this.drawContainerPanel(ctx, recipePanel.x, recipePanel.y, recipePanel.w, recipePanel.h, "Crafting", INV_GOLD, "book");
+      const toggle = recipeToggleRect45(this);
+      fillRound45(ctx, toggle.x - 6, toggle.y - 5, toggle.w + 12, toggle.h + 10, 11, INV_PANEL, null);
+      this.drawUiButton(ctx, toggle.x, toggle.y, toggle.w, toggle.h, this.showCraftableOnly ? "Craftable" : "Show All", true, this.pointInRect(this.mouse.x, this.mouse.y, toggle));
+      this.drawRecipeTabs(ctx);
+
+      const currentTab = RECIPE_CATEGORIES.find(v => v.id === (this.recipeCategory || "all")) || RECIPE_CATEGORIES[0];
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "11px monospace";
+      ctx.fillText(currentTab.label + " recipes", recipePanel.x + 28, recipePanel.y + 128);
+
+      const list = this.visibleRecipes();
+      const g = this.recipeGridLayout();
+      const rowH = g.size + g.gap;
+      const maxRows = Math.max(0, Math.ceil(list.length / Math.max(1, g.cols)) - g.rows);
+      this.recipeScrollTarget = clamp(Number(this.recipeScrollTarget) || 0, 0, maxRows);
+      const current = Number(this.recipeScroll) || 0;
+      this.recipeScroll = current + (this.recipeScrollTarget - current) * 0.35;
+      if (Math.abs(this.recipeScroll - this.recipeScrollTarget) < 0.01) this.recipeScroll = this.recipeScrollTarget;
+      const startRow = Math.max(0, Math.floor(this.recipeScroll) - 1);
+      const endRow = Math.ceil(this.recipeScroll) + g.rows + 1;
+      const clipY = g.y - 4;
+      const clipH = g.rows * rowH - g.gap + 8;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(g.x - 5, clipY, g.cols * rowH + 10, clipH);
+      ctx.clip();
+      for (let row = startRow; row <= endRow; row++) {
+        for (let col = 0; col < g.cols; col++) {
+          const idx = row * g.cols + col;
+          const r = list[idx];
+          if (!r) continue;
+          const x = g.x + col * rowH;
+          const y = g.y + (row - this.recipeScroll) * rowH;
+          this.drawRecipeTile(ctx, r, x, y, g.size);
+        }
+      }
+      ctx.restore();
+      if (!list.length) {
+        ctx.fillStyle = "#8fa2bd";
+        ctx.font = "bold 14px monospace";
+        ctx.fillText("No recipes yet", g.x + 14, g.y + 50);
+      }
+      if (maxRows > 0) {
+        const barX = g.x + g.cols * rowH + 5;
+        const barY = g.y;
+        const barH = g.rows * rowH - g.gap;
+        fillRound45(ctx, barX, barY, 7, barH, 4, "rgba(255,255,255,0.09)", "rgba(255,255,255,0.12)");
+        const thumbH = Math.max(26, barH * (g.rows / (g.rows + maxRows)));
+        const thumbY = barY + (barH - thumbH) * (maxRows ? this.recipeScrollTarget / maxRows : 0);
+        fillRound45(ctx, barX + 2, thumbY + 2, 3, thumbH - 4, 2, INV_BLUE, null);
+      }
+      this.drawRecipeBookFooter(ctx, recipePanel);
+    };
+
+    BlockboundGame.prototype.drawRecipeTile = function (ctx, r, x, y, size) {
+      const state = this.recipeUiState(r);
+      const can = state.key === "craftable";
+      const selected = this.selectedRecipeId === r.id;
+      const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, y, size, size);
+      const fill = can ? "rgba(26,78,48,0.92)" : state.key === "missing" ? "rgba(72,38,48,0.92)" : state.key === "full" ? "rgba(84,68,34,0.92)" : "rgba(28,34,48,0.90)";
+      const stroke = selected ? INV_GOLD : can ? INV_GREEN : state.key === "missing" ? INV_RED : hover ? INV_BLUE : "rgba(135,158,194,0.34)";
+      fillRound45(ctx, x + 3, y + 4, size - 4, size - 4, 7, "rgba(0,0,0,0.34)", null);
+      fillRound45(ctx, x, y, size - 4, size - 4, 7, fill, stroke);
+      fillRound45(ctx, x + 4, y + 4, size - 12, 6, 3, hover ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.10)", null);
+      if (!can) ctx.globalAlpha = state.key === "locked" ? 0.34 : 0.62;
+      this.drawItemIcon(ctx, r.output[0], x + 8, y + 8, size - 20);
+      ctx.globalAlpha = 1;
+      fillRound45(ctx, x + 5, y + size - 10, size - 14, 3, 2, can ? INV_GREEN : state.key === "missing" ? INV_RED : "rgba(255,255,255,0.32)", null);
+      if (r.output[1] > 1) {
+        fillRound45(ctx, x + size - 18, y + size - 18, 18, 14, 4, "rgba(0,0,0,0.72)", null);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 10px monospace";
+        ctx.textAlign = "right";
+        ctx.fillText(String(r.output[1]), x + size - 3, y + size - 7);
+        ctx.textAlign = "left";
+      }
+      this.drawStationBadge(ctx, r.station, x + size - 15, y + 3);
+    };
+
+    BlockboundGame.prototype.drawStationBadge = function (ctx, station, x, y) {
+      if (station === "none") return;
+      const color = stationTint45(station);
+      fillRound45(ctx, x, y, 12, 12, 3, color, "rgba(0,0,0,0.55)");
+    };
+
+    BlockboundGame.prototype.drawRecipeBookFooter = function (ctx, panel) {
+      const box = this.recipeDetailLayout();
+      fillRound45(ctx, box.x, box.y, box.w, box.h, 10, "rgba(0,0,0,0.22)", "rgba(255,255,255,0.10)");
+      const hoverId = this.recipeAt(this.mouse.x, this.mouse.y);
+      const r = RECIPES.find(v => v.id === hoverId) || this.selectedRecipe();
+      if (!r) {
+        ctx.fillStyle = "#8fa2bd";
+        ctx.font = "11px monospace";
+        ctx.fillText("Scroll recipes. Click fills grid. Shift-click crafts max.", box.x + 12, box.y + 23);
+        return;
+      }
+      const state = this.recipeUiState(r);
+      const item = ITEMS[r.output[0]] || {};
+      this.drawItemIcon(ctx, r.output[0], box.x + 9, box.y + 7, 24);
+      ctx.fillStyle = state.color || "#dbe7f6";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText((item.name || r.name || r.id).slice(0, 22), box.x + 42, box.y + 17);
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "10px monospace";
+      const max = this.maxCraftableRecipe(r);
+      const station = r.station === "none" ? "Anywhere" : stationLabel(r.station);
+      ctx.fillText(state.label + " | " + station + (max > 1 ? " | Max " + max : ""), box.x + 42, box.y + 31);
+      const rows = this.recipeIngredientRows(r).slice(0, 3);
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const have = row.fuel ? this.availableFuelUnits() : this.countAvailableForRecipe(row.id);
+        const xx = box.x + 226 + i * 50;
+        this.drawItemIcon(ctx, row.id, xx, box.y + 10, 16);
+        ctx.fillStyle = have >= row.need ? INV_GREEN : INV_RED;
+        ctx.font = "bold 9px monospace";
+        ctx.fillText(String(have) + "/" + row.need, xx + 18, box.y + 23);
+      }
+    };
+  })();
+
+  // Patch 46: cleaner side-view character face and alternating walk cycle.
+  (function () {
+    const BUILDER_GOLD_46 = "#f6d365";
+
+    function shade46(game, color, amt) {
+      return game && game.shadeColor ? game.shadeColor(color, amt) : color;
+    }
+
+    BlockboundGame.prototype.characterWalkPose = function (animTime, running) {
+      const phase = running ? Math.sin((animTime || 0) / 92) : Math.sin((animTime || 0) / 620) * 0.12;
+      return {
+        phase,
+        frontLeg: phase,
+        backLeg: -phase,
+        frontArm: -phase,
+        backArm: phase,
+        bob: running ? Math.abs(phase) * 1.2 : 0
+      };
+    };
+
+    BlockboundGame.prototype.drawBlockboundCharacter = function (ctx, p, opts) {
+      opts = opts || {};
+      const profile = this.normalizePlayerProfile(opts.profile || this.ensurePlayerProfile());
+      const scale = opts.scale || (p.h / 42);
+      const facing = opts.facing || p.facing || 1;
+      const ox = p.x + p.w / 2;
+      const oy = p.y + p.h - 42 * scale + (opts.bob || 0);
+      const time = opts.animTime || performance.now();
+      const pose = this.characterWalkPose(time, !!opts.running);
+      const armor = this.armor || {};
+      const armorColor = stack => stack && this.armorColorForStack ? this.armorColorForStack(stack) : "";
+      const skin = opts.hurt ? "#ffd1d1" : profile.skinTone;
+      const skinShade = shade46(this, skin, -24);
+      const skinLight = shade46(this, skin, 16);
+      const hair = profile.hairColor;
+      const shirt = armor.chest ? armorColor(armor.chest) : profile.shirtColor;
+      const shirtDark = shade46(this, shirt, -28);
+      const shirtLight = shade46(this, shirt, 28);
+      const pants = armor.legs ? armorColor(armor.legs) : profile.pantsColor;
+      const pantsDark = shade46(this, pants, -28);
+      const boots = armor.boots ? armorColor(armor.boots) : "#111827";
+      const bootLight = shade46(this, boots, 24);
+      const helmet = armor.helmet ? (armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet)) : "";
+      const accent = profile.accentColor;
+      const outline = "rgba(0,0,0,0.66)";
+
+      ctx.save();
+      if (opts.shadow !== false) {
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.beginPath();
+        ctx.ellipse(ox, p.y + p.h + 1, 14 * scale, 4 * scale, 0, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.translate(ox, oy + pose.bob * scale);
+      ctx.scale(facing * scale, scale);
+
+      const rect = (x, y, w, h, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      };
+      const piece = (x, y, w, h, color, hi) => {
+        rect(x, y, w, h, outline);
+        rect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2), color);
+        if (hi !== false) rect(x + 2, y + 2, Math.max(1, w - 4), 1, "rgba(255,255,255,0.20)");
+      };
+      const leg = (hipX, swing, color, bootColor) => {
+        const kneeX = hipX + swing * 1.5;
+        const footX = hipX + swing * 4;
+        piece(kneeX, 30, 5, 11, color);
+        rect(footX - 1, 40, 8, 3, outline);
+        rect(footX, 40, 6, 2, bootColor);
+      };
+      const arm = (shoulderX, swing, color, handColor) => {
+        const handX = shoulderX + swing * 3;
+        const handY = 30 + Math.abs(swing) * 1.2;
+        piece(handX, 19, 5, 14, color);
+        rect(handX + 1, handY, 3, 4, handColor);
+      };
+
+      if (this.offhand && /shield/i.test(this.offhand.id || "")) {
+        piece(-12, 18, 6, 17, "#6b7280", false);
+        rect(-11, 21, 4, 5, accent);
+      }
+
+      leg(-4, pose.backLeg, pantsDark, boots);
+      arm(-9, pose.backArm, shade46(this, shirtDark, -10), skinShade);
+      leg(2, pose.frontLeg, pants, bootLight);
+
+      piece(-8, 17, 16, 17, shirtDark);
+      rect(-6, 19, 12, 3, shirtLight);
+      rect(-2, 17, 3, 17, "rgba(255,255,255,0.10)");
+      rect(-4, 14, 8, 4, skinShade);
+
+      piece(-7, 3, 15, 14, skin);
+      rect(-8, 8, 2, 4, skinShade);
+      rect(-5, 5, 7, 10, skinLight);
+      rect(4, 7, 3, 3, "#ffffff");
+      rect(5, 8, 2, 2, accent);
+      rect(8, 10, 2, 2, skinShade);
+      rect(3, 14, 4, 1, "rgba(0,0,0,0.30)");
+      rect(-8, 2, 15, 4, hair);
+      rect(-8, 5, 4, 8, hair);
+      rect(2, 3, 6, 4, hair);
+
+      if (helmet) {
+        piece(-9, 1, 18, 5, helmet);
+        rect(-9, 6, 3, 7, shade46(this, helmet, -26));
+        rect(6, 6, 3, 5, shade46(this, helmet, -26));
+        if (armor.helmet && armor.helmet.id === "headTorch") rect(6, -2, 3, 4, "#ffd86b");
+      } else if (profile.style === "Builder") {
+        rect(-9, 1, 18, 4, BUILDER_GOLD_46);
+        rect(-4, -1, 8, 3, "#d99036");
+      } else if (profile.style === "Mage") {
+        rect(-8, 1, 16, 4, accent);
+        rect(-5, -4, 10, 6, shade46(this, accent, -30));
+      } else if (profile.style === "Knight") {
+        piece(-9, 1, 18, 5, "#b9c6d8");
+      }
+
+      arm(7, pose.frontArm, shirt, skin);
+
+      if (opts.hurt) {
+        ctx.fillStyle = "rgba(255,70,70,0.20)";
+        ctx.fillRect(-10, 0, 20, 42);
+      }
+      ctx.restore();
+
+      if (opts.held && opts.held.id) {
+        this.drawHeldItemInHand(ctx, opts.held.id, Math.round(ox + facing * 13 * scale), Math.round(oy + 29 * scale), Math.round(14 * scale), facing);
+      }
+    };
   })();
 
 

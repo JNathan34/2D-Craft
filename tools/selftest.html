@@ -62,6 +62,19 @@
       return { name, pass: !!condition, detail: detail || "" };
     }
 
+    function assertDraws(results, name, drawFn) {
+      try {
+        drawFn();
+        results.push(assert(name, true));
+      } catch (error) {
+        results.push(assert(name, false, error && error.message ? error.message : String(error)));
+      }
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
     if (new URLSearchParams(location.search).has("cleanup")) {
       cleanupSelfTestWorlds();
     } else {
@@ -74,7 +87,7 @@
         clearBlockboundStorage();
         game.savedWorlds = [];
         game.newGame("self-test");
-        results.push(assert("new game world", game.world.length === 120 && game.world[0].length === 260));
+        results.push(assert("new game world", game.world.length === 120 && game.world[0].length >= 1200));
         results.push(assert("spawn health", game.player.health === 100));
         results.push(assert("generated block textures", game.blockTextures && Object.keys(game.blockTextures).length >= 25));
         results.push(assert("texture report exists", game.textureReport().total > 40));
@@ -83,6 +96,36 @@
         results.push(assert("texture pack only targets items and blocks", textureKeys.length > 40 && textureKeys.every(key => key.startsWith("item.") || key.startsWith("block."))));
         results.push(assert("texture pack does not replace gui chrome", !game.textureFor("ui.button") && !game.textureFor("ui.slot") && !game.textureFor("ui.inventoryPanel")));
         results.push(assert("texture pack skips extracted gui fallback", triedTexturePaths.every(path => path.indexOf("imported_inventory_gui/") === -1)));
+        game.state = "mainMenu";
+        game.menuMode = "main";
+        game.drawMainMenu(game.ctx);
+        const landingButtons = game.buttons.map(b => b.text);
+        results.push(assert("modern landing exposes profile and multiplayer", landingButtons.includes("Play Worlds") && landingButtons.includes("Multiplayer Codes") && landingButtons.includes("Character")));
+        game.menuMode = "profile";
+        game.drawMainMenu(game.ctx);
+        const profileButtons = game.buttons.map(b => b.text);
+        results.push(assert("character editor has core controls", ["Randomize", "Save", "Back"].every(label => profileButtons.includes(label))));
+        game.SetUsername("Jacob Hero!!");
+        results.push(assert("username sanitizes for multiplayer", game.playerProfile.username === "Jacob Hero"));
+        game.SetUsername("Player");
+        game.menuMode = "profile";
+        game.profileEditingField = "username";
+        for (let i = 0; i < 6; i++) game.handleModernMenuTextKey("backspace", { key: "Backspace", preventDefault() {} });
+        results.push(assert("username can be fully cleared while editing", game.playerProfile.username === ""));
+        game.handleModernMenuTextKey("j", { key: "J", preventDefault() {} });
+        game.handleModernMenuTextKey("a", { key: "a", preventDefault() {} });
+        results.push(assert("username typing after clear works", game.playerProfile.username === "Ja"));
+        game.playerProfile.username = "";
+        game.profileEditingField = "username";
+        game.handleModernMenuTextKey("enter", { key: "Enter", preventDefault() {} });
+        results.push(assert("empty username finalizes on submit", game.playerProfile.username === "Player"));
+        const hostedCode = game.CreateRoomCode();
+        results.push(assert("room code hosts six safe characters", /^[A-Z0-9]{6}$/.test(hostedCode)));
+        game.menuMode = "multiplayer";
+        game.drawMainMenu(game.ctx);
+        const multiplayerButtons = game.buttons.map(b => b.text);
+        results.push(assert("multiplayer code menu has core actions", ["Host Room", "Join Code", "Copy Invite", "Back"].every(label => multiplayerButtons.includes(label))));
+        results.push(assert("room code join normalizes input", game.JoinRoomCode("abc123") && game.multiplayerState.roomCode === "ABC123" && game.multiplayerState.mode === "join"));
         game.state = "pause";
         game.drawPause(game.ctx);
         const pauseButtons = game.buttons.map(b => b.text);
@@ -96,12 +139,69 @@
         game.state = "playing";
         game.menuMode = "main";
         game.settingsTab = "Graphics";
+        game.inventoryOpen = true;
+        game.stationSlots = game.defaultStationSlots();
+        assertDraws(results, "modern chest gui draws", () => {
+          game.stationContext = "none";
+          game.chests = { smoke: Array.from({ length: 27 }, () => null) };
+          game.chests.smoke[0] = { id: "wood", count: 8 };
+          game.chestOpen = "smoke";
+          game.drawInventory(game.ctx);
+        });
+        game.chestOpen = null;
+        assertDraws(results, "modern furnace gui draws", () => {
+          game.stationContext = "furnace";
+          game.stationSlots.furnace.input = { id: "ironOre", count: 1 };
+          game.stationSlots.furnace.fuel = { id: "coal", count: 1 };
+          game.drawStationInventory(game.ctx);
+        });
+        assertDraws(results, "modern enchanting gui draws", () => {
+          game.stationContext = "enchanting";
+          game.stationSlots.enchanting.input = { id: "ironSword", count: 1 };
+          game.stationSlots.enchanting.lapis = { id: "lapis", count: 3 };
+          game.drawStationInventory(game.ctx);
+        });
+        assertDraws(results, "modern character draws", () => {
+          game.drawBlockboundCharacter(game.ctx, { x: 120, y: 120, w: 22, h: 42, facing: 1 }, { running: true, held: { id: "ironSword", count: 1 }, shadow: true });
+        });
+        const walkPose = game.characterWalkPose(144, true);
+        results.push(assert("character walk limbs alternate", walkPose.frontLeg * walkPose.backLeg < 0 && walkPose.frontArm * walkPose.frontLeg < 0 && walkPose.backArm * walkPose.backLeg < 0));
+        assertDraws(results, "character walk frames draw", () => {
+          game.drawBlockboundCharacter(game.ctx, { x: 150, y: 120, w: 22, h: 42, facing: 1 }, { running: true, animTime: 0, shadow: true });
+          game.drawBlockboundCharacter(game.ctx, { x: 180, y: 120, w: 22, h: 42, facing: 1 }, { running: true, animTime: 144, shadow: true });
+        });
+        game.stationContext = "none";
+        game.chestOpen = null;
+        game.recipeCategory = "all";
+        game.recipeScroll = 0;
+        game.recipeScrollTarget = 0;
+        assertDraws(results, "survival inventory draws cleanly", () => {
+          game.drawInventory(game.ctx);
+        });
+        const survivalLayout = game.inventoryLayout();
+        const craft = survivalLayout.crafting;
+        const craftBox = { x: craft.x - 16, y: craft.y - 34, w: 132, h: 126 };
+        const backpackBox = { x: survivalLayout.mainSlots[0].x - 10, y: survivalLayout.mainSlots[0].y - 28, w: 342, h: 134 };
+        const hotbarBox = { x: survivalLayout.hotbarSlots[0].x - 10, y: survivalLayout.hotbarSlots[0].y - 24, w: 342, h: 58 };
+        results.push(assert("survival inventory sections do not overlap", !rectsOverlap(survivalLayout.preview, backpackBox) && !rectsOverlap(craftBox, backpackBox) && !rectsOverlap(craftBox, hotbarBox)));
+        const recipeGrid = game.recipeGridLayout();
+        const recipePanel = survivalLayout.recipe;
+        const gridRight = recipeGrid.x + recipeGrid.cols * (recipeGrid.size + recipeGrid.gap) - recipeGrid.gap;
+        const gridBottom = recipeGrid.y + recipeGrid.rows * (recipeGrid.size + recipeGrid.gap) - recipeGrid.gap;
+        results.push(assert("survival recipe grid stays inside panel", gridRight <= recipePanel.x + recipePanel.w - 24 && gridBottom <= recipePanel.y + recipePanel.h - 60));
+        const firstRecipe = game.visibleRecipes()[0];
+        results.push(assert("survival recipe hitbox matches visible tile", !firstRecipe || game.recipeAt(recipeGrid.x + recipeGrid.size / 2, recipeGrid.y + recipeGrid.size / 2) === firstRecipe.id));
+        game.inventoryOpen = false;
+        game.stationContext = "none";
         results.push(assert("legacy bar helpers removed", typeof game.bar === "undefined" && typeof game.drawHudIcon === "undefined" && typeof game.drawSurvivalHud === "function"));
         const baseHudLayout = game.hotbarLayout();
         game.camera.zoom = 2.4;
         const zoomedHudLayout = game.hotbarLayout();
         delete game.camera.zoom;
         results.push(assert("hud layout ignores camera zoom", baseHudLayout.x === zoomedHudLayout.x && baseHudLayout.y === zoomedHudLayout.y && baseHudLayout.size === zoomedHudLayout.size));
+        localStorage.removeItem("blockbound-survival-settings-v1");
+        game.settings = {};
+        game.loadSettings();
         results.push(assert("mobile defaults are repaired", game.settings.controlMode === "Auto Detect" && game.settings.mobileButtonSize >= 46 && game.settings.mobileJoystickSize >= 70));
         results.push(assert("mobile mode can be forced", game.setControlMode("Mobile Touch") && game.usingMobileControls()));
         const mobileLayout = game.mobileControlLayout();
@@ -224,7 +324,7 @@
         results.push(assert("2x2 crafting consumes input safely", game.hand && game.hand.id === "planks" && game.hand.count === 4 && !game.craftingGrid[0]));
         game.hand = null;
         game.inventory = Array.from({ length: 36 }, () => null);
-        game.craftingGrid = [{ id: "planks", count: 4 }, null, null, null];
+        game.craftingGrid = [{ id: "planks", count: 2 }, null, { id: "planks", count: 2 }, null];
         game.takeCraftingOutput(true);
         results.push(assert("shift craft output crafts max", game.hasItem("sticks", 8) && !game.craftingGrid[0]));
 
@@ -268,16 +368,16 @@
         results.push(assert("zero durability shield clears safely", game.getOffhandShield() === null && game.offhand === null));
 
         game.inventory = Array.from({ length: 36 }, () => null);
-        game.addItemToInventory("stone", 8, true);
+        game.addItemToInventory("cobblestoneBlock", 8, true);
         game.stationContext = "table";
-        results.push(assert("craft furnace from stone", game.craftRecipe("furnace", 1) && game.hasItem("furnace", 1)));
+        results.push(assert("craft furnace from cobblestone", game.craftRecipe("furnace", 1) && game.hasItem("furnace", 1)));
 
         game.inventory = Array.from({ length: 36 }, () => null);
         game.furnaceState = game.defaultFurnaceState();
         game.addItemToInventory("ironOre", 4, true);
         game.addItemToInventory("wood", 2, true);
         game.stationContext = "furnace";
-        results.push(assert("furnace queues craft max", game.craftMaxRecipe("ironBar") && game.furnaceState.active && game.furnaceState.active.remaining === 2));
+        results.push(assert("furnace queues craft max", game.craftMaxRecipe("ironBar") && game.furnaceState.active && game.furnaceState.active.remaining === 3));
         game.updateFurnace(1.4);
         game.updateFurnace(1.4);
         results.push(assert("furnace smelts into output slot", game.furnaceState.output && game.furnaceState.output.id === "ironBar" && game.furnaceState.output.count === 2));
@@ -406,14 +506,19 @@
         game.addItemToInventory("stone", 13, true);
         game.dayNumber = 5;
         game.saveGame(true);
-        results.push(assert("worlds save separately", worldA !== worldB && game.loadWorld(worldA) && game.hasItem("wood", 11) && !game.hasItem("stone", 1) && game.dayNumber === 2));
-        results.push(assert("second world restores separately", game.loadWorld(worldB) && game.hasItem("stone", 13) && !game.hasItem("wood", 1) && game.dayNumber === 5));
+        const loadedA = game.loadWorld(worldA);
+        const worldADetail = JSON.stringify({ worldA, worldB, loadedA, wood: game.hasItem("wood", 11), stone: game.hasItem("stone", 1), day: game.dayNumber });
+        results.push(assert("worlds save separately", worldA !== worldB && loadedA && game.hasItem("wood", 11) && !game.hasItem("stone", 1) && game.dayNumber === 2, worldADetail));
+        const loadedB = game.loadWorld(worldB);
+        const worldBDetail = JSON.stringify({ worldA, worldB, loadedB, stone: game.hasItem("stone", 13), wood: game.hasItem("wood", 1), day: game.dayNumber });
+        results.push(assert("second world restores separately", loadedB && game.hasItem("stone", 13) && !game.hasItem("wood", 1) && game.dayNumber === 5, worldBDetail));
 
         const exported = game.exportWorld(worldB);
         const validation = game.validateImportedWorld(exported);
         const importedId = game.importWorldText(exported);
         results.push(assert("export validates", validation.ok && exported.indexOf("BlockboundWorld") > 0));
-        results.push(assert("import creates listed world", !!importedId && game.loadWorldList().some(w => w.id === importedId && w.imported)));
+        const importListed = game.loadWorldList().some(w => w.id === importedId && w.imported);
+        results.push(assert("import creates listed world", !!importedId && importListed, JSON.stringify({ importedId, validationOk: validation.ok, worldCount: game.loadWorldList().length, importListed })));
 
         const objectiveTexts = window.BlockboundRuntime.OBJECTIVES.slice(0, 12).map(o => o.text);
         results.push(assert("objective order starts correctly", objectiveTexts[0] === "Collect 10 wood" && objectiveTexts[1] === "Craft planks" && objectiveTexts[9] === "Smelt iron bars"));
