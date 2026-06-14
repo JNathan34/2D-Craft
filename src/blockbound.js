@@ -22318,16 +22318,1161 @@
     dbg("info", "loaded", PATCH59);
   })();
 
+  // Patch 60: shared multiplayer interactions for chests and workstations.
+  // Keeps the debug console build, but makes all players able to open/use chests,
+  // crafting stations, furnaces, anvils, enchanting tables, stonecutters, etc.
+  (function () {
+    const PATCH60 = "shared-interactions-2026-06-14";
+
+    function dbg(level) {
+      try {
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) {
+          window.BB_DEBUG.log.apply(window.BB_DEBUG, arguments);
+        }
+      } catch (e) {}
+    }
+
+    function clone(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function multiplayerState(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); } catch (e) { return game.multiplayerState || {}; }
+    }
+
+    function isConnected(game) {
+      try { return !!(game.multiplayerIsConnected && game.multiplayerIsConnected()); } catch (e) { return false; }
+    }
+
+    function sharedStationSnapshot(game) {
+      try { game.ensureStationSlots && game.ensureStationSlots(); } catch (e) {}
+      return {
+        chests: clone(game.chests || {}),
+        tombstones: clone(game.tombstones || {}),
+        stationSlots: clone(game.stationSlots || {}),
+        doorStates: clone(game.doorStates || {}),
+        fluidLevels: clone(game.fluidLevels || {}),
+        dayTime: game.dayTime || 75,
+        dayNumber: game.dayNumber || 1,
+        weather: game.weather || "Clear",
+        weatherTimer: game.weatherTimer || 90
+      };
+    }
+
+    function applySharedStationSnapshot(game, data) {
+      if (!data || typeof data !== "object") return false;
+      if (data.chests) game.chests = clone(data.chests) || {};
+      if (data.tombstones) game.tombstones = clone(data.tombstones) || {};
+      if (data.stationSlots) {
+        try { game.ensureStationSlots && game.ensureStationSlots(); } catch (e) {}
+        const incoming = clone(data.stationSlots) || {};
+        game.stationSlots = Object.assign({}, game.stationSlots || {}, incoming);
+      }
+      if (data.doorStates) game.doorStates = clone(data.doorStates) || {};
+      if (data.fluidLevels) game.fluidLevels = clone(data.fluidLevels) || {};
+      if (data.dayTime !== undefined) game.dayTime = Number(data.dayTime) || game.dayTime;
+      if (data.dayNumber !== undefined) game.dayNumber = Number(data.dayNumber) || game.dayNumber;
+      if (data.weather) game.weather = data.weather;
+      if (data.weatherTimer !== undefined) game.weatherTimer = Math.max(1, Number(data.weatherTimer) || game.weatherTimer || 90);
+      return true;
+    }
+
+    function sendSharedState(game, reason, delay) {
+      if (!game || game.multiplayerApplyingRemote || !isConnected(game)) return false;
+      game.__bb60SharedReason = reason || game.__bb60SharedReason || "shared";
+      if (game.__bb60SharedSendTimer) return true;
+      game.__bb60SharedSendTimer = setTimeout(function () {
+        game.__bb60SharedSendTimer = null;
+        if (game.multiplayerApplyingRemote || !isConnected(game)) return;
+        const shared = sharedStationSnapshot(game);
+        const message = Object.assign({ type: "worldPatch", reason: game.__bb60SharedReason || "shared-interactions", changes: [] }, shared);
+        game.__bb60SharedReason = "";
+        try {
+          game.multiplayerSend && game.multiplayerSend(message);
+          dbg("log", "Patch60 sent shared state", message.reason,
+            "chests=" + Object.keys(shared.chests || {}).length,
+            "stations=" + Object.keys(shared.stationSlots || {}).length);
+        } catch (e) {
+          dbg("error", "Patch60 shared send failed", e && (e.stack || e.message));
+        }
+      }, delay === undefined ? 80 : delay);
+      return true;
+    }
+
+    function stationAtMouseOrNear(game) {
+      if (!game || !game.player || !game.getBlock) return null;
+      try {
+        if (game.targetedStationAtMouse) {
+          const t = game.targetedStationAtMouse();
+          if (t && t.station) return t;
+        }
+      } catch (e) {}
+      try {
+        if (game.nearestStation) {
+          const n = game.nearestStation();
+          if (n && n.station) return n;
+        }
+      } catch (e) {}
+
+      // Fallback scanner with a slightly larger radius. This is deliberately generous so
+      // host/joiner latency or camera offsets do not stop F/tap Use from opening a station.
+      const p = game.player;
+      const cx = Math.floor((p.x + p.w / 2) / TILE);
+      const cy = Math.floor((p.y + p.h / 2) / TILE);
+      let best = null;
+      let bestD = Infinity;
+      for (let y = cy - 5; y <= cy + 5; y++) {
+        for (let x = cx - 5; x <= cx + 5; x++) {
+          if (!game.inWorld || !game.inWorld(x, y)) continue;
+          const id = game.getBlock(x, y);
+          const b = BLOCKS[id];
+          if (!b || !b.station) continue;
+          const dx = p.x + p.w / 2 - (x * TILE + TILE / 2);
+          const dy = p.y + p.h / 2 - (y * TILE + TILE / 2);
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < bestD && d <= TILE * 5.25) {
+            bestD = d;
+            best = { x, y, block: b, station: b.station };
+          }
+        }
+      }
+      return best;
+    }
+
+    function openStationDirect(game, station) {
+      if (!station || !station.station) return false;
+      if (station.station === "chest") {
+        game.chests = game.chests || {};
+        const key = station.x + "," + station.y;
+        const isTombstone = !!(game.tombstones && game.tombstones[key]);
+        if (!game.chests[key]) game.chests[key] = Array.from({ length: isTombstone ? 41 : 27 }, function () { return null; });
+        game.chestOpen = key;
+        game.openInventory && game.openInventory("chest");
+        game.addNotification && game.addNotification(isTombstone ? "Opened tombstone" : "Opened chest");
+        sendSharedState(game, "open-chest", 30);
+        dbg("info", "Patch60 opened chest", key, "role=" + (multiplayerState(game).mode || "single"));
+        return true;
+      }
+      if (station.station === "portal") {
+        game.summonBoss && game.summonBoss("overlord");
+        return true;
+      }
+      try { game.ensureStationSlots && game.ensureStationSlots(); } catch (e) {}
+      game.chestOpen = null;
+      game.openCraftingMode ? game.openCraftingMode(station.station) : (game.openInventory && game.openInventory(station.station));
+      const label = (typeof stationLabel === "function") ? stationLabel(station.station) : station.station;
+      game.addNotification && game.addNotification("Opened " + label);
+      sendSharedState(game, "open-station-" + station.station, 120);
+      dbg("info", "Patch60 opened station", station.station, "at=" + station.x + "," + station.y, "role=" + (multiplayerState(game).mode || "single"));
+      return true;
+    }
+
+    const oldOpenNearestStation = BlockboundGame.prototype.openNearestStation;
+    BlockboundGame.prototype.openNearestStation = function () {
+      // Use the direct shared opener first so host and joiner have identical rules.
+      const station = stationAtMouseOrNear(this);
+      if (station && openStationDirect(this, station)) return true;
+      return oldOpenNearestStation ? oldOpenNearestStation.call(this) : false;
+    };
+    BlockboundGame.prototype.OpenNearestStation = function () { return this.openNearestStation(); };
+
+    const oldSetSlotStack = BlockboundGame.prototype.setSlotStack;
+    BlockboundGame.prototype.setSlotStack = function (ref, stack) {
+      const result = oldSetSlotStack ? oldSetSlotStack.call(this, ref, stack) : false;
+      if (result !== false && ref && !this.multiplayerApplyingRemote) {
+        if (ref.kind === "chest") sendSharedState(this, "chest-slot", 60);
+        if (ref.kind === "station") sendSharedState(this, "station-slot-" + (ref.station || ""), 90);
+      }
+      return result;
+    };
+
+    const oldTakeStationOutput = BlockboundGame.prototype.takeStationOutput;
+    if (oldTakeStationOutput) {
+      BlockboundGame.prototype.takeStationOutput = function (ref, shift) {
+        const result = oldTakeStationOutput.call(this, ref, shift);
+        if (result && !this.multiplayerApplyingRemote) sendSharedState(this, "station-output-" + ((ref && ref.station) || this.stationContext || ""), 80);
+        return result;
+      };
+    }
+
+    const oldConsumeStationOutput = BlockboundGame.prototype.consumeStationOutput;
+    if (oldConsumeStationOutput) {
+      BlockboundGame.prototype.consumeStationOutput = function (station) {
+        const result = oldConsumeStationOutput.call(this, station);
+        if (result !== false && !this.multiplayerApplyingRemote) sendSharedState(this, "consume-station-" + station, 80);
+        return result;
+      };
+    }
+
+    const oldTransferTombstone = BlockboundGame.prototype.transferAllFromTombstone;
+    if (oldTransferTombstone) {
+      BlockboundGame.prototype.transferAllFromTombstone = function () {
+        const result = oldTransferTombstone.call(this);
+        if (result && !this.multiplayerApplyingRemote) sendSharedState(this, "tombstone-transfer", 50);
+        return result;
+      };
+    }
+
+    const oldUpdateStationFurnace = BlockboundGame.prototype.updateStationFurnace;
+    if (oldUpdateStationFurnace) {
+      BlockboundGame.prototype.updateStationFurnace = function (station, dt) {
+        const before = (() => { try { return JSON.stringify((this.stationSlots || {})[station] || null); } catch (e) { return ""; } })();
+        const result = oldUpdateStationFurnace.call(this, station, dt);
+        if (!this.multiplayerApplyingRemote && isConnected(this)) {
+          const after = (() => { try { return JSON.stringify((this.stationSlots || {})[station] || null); } catch (e) { return ""; } })();
+          if (before !== after) {
+            this.__bb60FurnaceSyncTimer = (this.__bb60FurnaceSyncTimer || 0) + (Number(dt) || 0);
+            if (this.__bb60FurnaceSyncTimer >= 0.5 || /\"output\"/.test(after) !== /\"output\"/.test(before)) {
+              this.__bb60FurnaceSyncTimer = 0;
+              sendSharedState(this, "furnace-tick-" + station, 120);
+            }
+          }
+        }
+        return result;
+      };
+    }
+
+    const oldWorldSnapshot = BlockboundGame.prototype.multiplayerWorldSnapshot;
+    if (oldWorldSnapshot) {
+      BlockboundGame.prototype.multiplayerWorldSnapshot = function () {
+        const snap = oldWorldSnapshot.call(this) || { type: "worldSnapshot" };
+        snap.stationSlots = clone(this.stationSlots || {});
+        return snap;
+      };
+    }
+
+    const oldApplyPatch = BlockboundGame.prototype.applyMultiplayerWorldPatch;
+    if (oldApplyPatch) {
+      BlockboundGame.prototype.applyMultiplayerWorldPatch = function (patch) {
+        const result = oldApplyPatch.call(this, patch);
+        if (patch && patch.stationSlots) {
+          this.multiplayerApplyingRemote = true;
+          try { applySharedStationSnapshot(this, patch); }
+          finally { this.multiplayerApplyingRemote = false; }
+          dbg("log", "Patch60 applied station slots", Object.keys(patch.stationSlots || {}).join(","));
+        }
+        return result;
+      };
+    }
+
+    const oldApplySnapshot = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    if (oldApplySnapshot) {
+      BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+        const result = oldApplySnapshot.call(this, snapshot);
+        if (snapshot && snapshot.stationSlots) applySharedStationSnapshot(this, snapshot);
+        return result;
+      };
+    }
+
+    const oldHandleChestClick = BlockboundGame.prototype.handleChestClick;
+    if (oldHandleChestClick) {
+      BlockboundGame.prototype.handleChestClick = function (index) {
+        const result = oldHandleChestClick.call(this, index);
+        if (!this.multiplayerApplyingRemote) sendSharedState(this, "chest-click", 60);
+        return result;
+      };
+    }
+
+    const oldCloseInventory = BlockboundGame.prototype.closeInventory;
+    BlockboundGame.prototype.closeInventory = function () {
+      const wasChest = !!this.chestOpen;
+      const wasStation = this.stationContext && this.stationContext !== "none" && this.stationContext !== "trader";
+      const result = oldCloseInventory ? oldCloseInventory.call(this) : undefined;
+      if (!this.multiplayerApplyingRemote && (wasChest || wasStation)) sendSharedState(this, wasChest ? "close-chest" : "close-station", 30);
+      return result;
+    };
+
+    const oldReceive = BlockboundGame.prototype.receiveMultiplayerMessage;
+    if (oldReceive) {
+      BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+        const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+        const result = oldReceive.call(this, raw);
+        if (msg && (msg.type === "worldPatch" || msg.type === "worldSnapshot") && msg.stationSlots) applySharedStationSnapshot(this, msg);
+        return result;
+      };
+    }
+
+    dbg("info", "loaded", PATCH60);
+  })();
+
+
+  // Patch 61: multiplayer polish - remote facing, shared drops, and freeze guards.
+  // Fixes remote players always facing one way, lets any player pick up dropped items,
+  // and avoids periodic full-world snapshot/debug spam freezes after a room has been running.
+  (function () {
+    const PATCH61 = "multiplayer-polish-2026-06-14";
+    const DROP_SYNC_LIMIT = 220;
+    let dropSeq = 0;
+
+    function clone61(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function dbg61(level) {
+      try {
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) {
+          window.BB_DEBUG.log.apply(window.BB_DEBUG, arguments);
+        } else if (typeof console !== "undefined") {
+          const args = Array.prototype.slice.call(arguments, 1);
+          (console[level] || console.log).apply(console, ["Patch61"].concat(args));
+        }
+      } catch (e) {}
+    }
+
+    function state61(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); } catch (e) { return {}; }
+    }
+
+    function own61(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; } catch (e) { return ""; }
+    }
+
+    function room61(game) {
+      try {
+        const m = state61(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+
+    function connected61(game) {
+      try {
+        const m = state61(game);
+        const t = game.multiplayerTransport || {};
+        const wsOpen = !!(t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN);
+        return !!(m.connected && (wsOpen || t.channel));
+      } catch (e) { return false; }
+    }
+
+    function send61(game, message) {
+      try {
+        if (!message || game.multiplayerApplyingRemote || !connected61(game)) return false;
+        message.protocol = message.protocol || 1;
+        message.room = message.room || room61(game);
+        message.clientId = message.clientId || own61(game);
+        message.sentAt = message.sentAt || Date.now();
+        return game.multiplayerSend ? game.multiplayerSend(message) : false;
+      } catch (e) {
+        dbg61("error", "drop/multiplayer send failed", e && (e.stack || e.message));
+        return false;
+      }
+    }
+
+    function itemDropPacket(game, drop) {
+      if (!drop || !drop.id || !drop.__bb61Id) return null;
+      return {
+        type: "itemDrop",
+        dropId: drop.__bb61Id,
+        itemId: drop.id,
+        count: Math.max(1, Math.floor(Number(drop.count) || 1)),
+        x: Math.round(Number(drop.x) || 0),
+        y: Math.round(Number(drop.y) || 0),
+        vx: Math.round(Number(drop.vx) || 0),
+        vy: Math.round(Number(drop.vy) || 0),
+        pickupDelay: Math.max(0, Math.min(2, Number(drop.pickupDelay) || 0)),
+        age: Math.max(0, Math.min(1200, Number(drop.age) || 0))
+      };
+    }
+
+    function snapshotDrops(game) {
+      const drops = Array.isArray(game.dropped) ? game.dropped : [];
+      return drops.filter(function (d) { return d && d.id && ITEMS[d.id] && !d.remove; }).slice(-DROP_SYNC_LIMIT).map(function (d) {
+        if (!d.__bb61Id) d.__bb61Id = "drop-" + own61(game).slice(0, 8) + "-" + Date.now().toString(36) + "-" + (++dropSeq).toString(36);
+        return itemDropPacket(game, d);
+      }).filter(Boolean);
+    }
+
+    function findDropIndex(game, id) {
+      if (!id || !Array.isArray(game.dropped)) return -1;
+      for (let i = 0; i < game.dropped.length; i++) {
+        if (game.dropped[i] && game.dropped[i].__bb61Id === id) return i;
+      }
+      return -1;
+    }
+
+    function spawnSyncedDrop(game, msg, fromSnapshot) {
+      try {
+        const dropId = String(msg.dropId || msg.__bb61Id || "");
+        const itemId = String(msg.itemId || msg.id || "");
+        if (!dropId || !ITEMS[itemId]) return false;
+        game.dropped = Array.isArray(game.dropped) ? game.dropped : [];
+        const existingIndex = findDropIndex(game, dropId);
+        if (existingIndex >= 0) {
+          const ex = game.dropped[existingIndex];
+          // Gently correct snapshot/remote positions without snapping every frame.
+          if (fromSnapshot) {
+            ex.x = Number(msg.x) || ex.x;
+            ex.y = Number(msg.y) || ex.y;
+            ex.vx = Number(msg.vx) || 0;
+            ex.vy = Number(msg.vy) || 0;
+          }
+          ex.count = Math.max(1, Math.floor(Number(msg.count) || ex.count || 1));
+          return true;
+        }
+        const d = {
+          id: itemId,
+          count: Math.max(1, Math.floor(Number(msg.count) || 1)),
+          x: Number(msg.x) || 0,
+          y: Number(msg.y) || 0,
+          vx: Number(msg.vx) || 0,
+          vy: Number(msg.vy) || 0,
+          age: Math.max(0, Number(msg.age) || 0),
+          pickupDelay: Math.max(0.06, Math.min(1.5, Number(msg.pickupDelay) || 0.08)),
+          grounded: false,
+          __bb61Id: dropId,
+          __bb61Remote: true
+        };
+        game.dropped.push(d);
+        const cap = game.settings && game.settings.mobilePerformanceMode && game.usingMobileControls && game.usingMobileControls() ? 90 : 180;
+        while (game.dropped.length > cap) game.dropped.shift();
+        return true;
+      } catch (e) {
+        dbg61("error", "spawn synced drop failed", e && (e.stack || e.message));
+        return false;
+      }
+    }
+
+    function removeSyncedDrop(game, dropId, collectorId) {
+      try {
+        const idx = findDropIndex(game, dropId);
+        if (idx >= 0) {
+          game.dropped.splice(idx, 1);
+          return true;
+        }
+      } catch (e) { dbg61("error", "remove synced drop failed", e && (e.stack || e.message)); }
+      return false;
+    }
+
+    function applySnapshotDrops(game, drops) {
+      if (!Array.isArray(drops)) return false;
+      for (const d of drops) spawnSyncedDrop(game, d, true);
+      return true;
+    }
+
+    // Reduce debug-console spam. High-frequency player/clock/chunk logs were making the page
+    // increasingly slow during longer multiplayer tests, which looked like joiners freezing.
+    if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log && !window.__bb61QuietDebugInstalled) {
+      window.__bb61QuietDebugInstalled = true;
+      const oldDebugLog = window.BB_DEBUG.log;
+      const skipped = { count: 0, last: 0 };
+      function safeText(v) {
+        try { return typeof v === "string" ? v : JSON.stringify(v); } catch (e) { return String(v); }
+      }
+      window.BB_DEBUG.log = function (level) {
+        const args = Array.prototype.slice.call(arguments, 1);
+        const text = args.map(safeText).join(" ");
+        const noisy = /\b(player|clock|worldSnapshotChunk)\b/i.test(text) && /\b(MP recv|MP send|WS message|Patch59|sent|recv)\b/i.test(text);
+        if (noisy && level !== "error" && level !== "warn") {
+          skipped.count++;
+          const now = Date.now();
+          if (now - skipped.last > 7000) {
+            skipped.last = now;
+            try { oldDebugLog.call(window.BB_DEBUG, "log", "Patch61", "quiet debug skipped " + skipped.count + " noisy multiplayer logs"); } catch (e) {}
+            skipped.count = 0;
+          }
+          return;
+        }
+        // Batch DOM redraws from the original debug console where possible.
+        try {
+          const state = window.__bbDebugConsole;
+          if (state && Array.isArray(state.logs)) {
+            const stamp = (function () { try { return new Date().toLocaleTimeString(); } catch (e) { return String(Date.now()); } })();
+            state.logs.push({ time: stamp, level: level || "log", text: text.slice(0, 4000) });
+            if (state.logs.length > 320) state.logs.splice(0, state.logs.length - 320);
+            if (!state.__bb61RenderScheduled && state.render) {
+              state.__bb61RenderScheduled = true;
+              setTimeout(function () {
+                state.__bb61RenderScheduled = false;
+                try { state.render(); } catch (e) {}
+              }, 180);
+            }
+            return;
+          }
+        } catch (e) {}
+        return oldDebugLog.apply(window.BB_DEBUG, arguments);
+      };
+      window.BB_DEBUG.log("info", "Patch61", "quiet debug installed");
+    }
+
+    // Make remote players face the way their real player is facing.
+    BlockboundGame.prototype.drawRemotePlayers = function (ctx) {
+      const remotes = Object.values(this.remotePlayers || {});
+      if (!remotes.length) return;
+      const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+      for (const r of remotes) {
+        const p = r.player || {};
+        const profile = this.normalizePlayerProfile ? this.normalizePlayerProfile(r.profile || {}) : (r.profile || {});
+        const scale = Math.max(0.85, Math.min(1.2, (p.h || 42) / 42));
+        const x = (Number(p.x) || 0) + ((Number(p.w) || 22) - 24 * scale) / 2;
+        const y = (Number(p.y) || 0) + ((Number(p.h) || 42) - 42 * scale);
+        const facing = (Number(p.facing) || 1) < 0 ? -1 : 1;
+        const moving = Math.abs(Number(p.vx) || 0) > 20;
+        this.drawProfileAvatar(ctx, profile, x, y, scale, { name: true, running: moving, facing, held: p.held && ITEMS[p.held] ? { id: p.held } : null });
+        // Warn visually if a peer has stopped sending updates, but keep the last position instead of crashing.
+        if (r.lastSeen && now - r.lastSeen > 4500) {
+          ctx.save();
+          ctx.fillStyle = "rgba(255,216,107,0.88)";
+          ctx.font = "bold " + Math.max(8, Math.round(7 * scale)) + "px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("sync...", x + 12 * scale, y - 17 * scale);
+          ctx.textAlign = "left";
+          ctx.restore();
+        }
+      }
+    };
+
+    // Always include facing in the outgoing player packet and recover connection state if the socket is open.
+    const oldPacket61 = BlockboundGame.prototype.multiplayerPlayerPacket;
+    BlockboundGame.prototype.multiplayerPlayerPacket = function () {
+      const packet = oldPacket61 ? (oldPacket61.call(this) || {}) : {};
+      const p = this.player || {};
+      packet.facing = (Number(p.facing) || 1) < 0 ? -1 : 1;
+      packet.vx = Math.round(Number(p.vx) || 0);
+      packet.vy = Math.round(Number(p.vy) || 0);
+      packet.x = Math.round(Number(p.x) || 0);
+      packet.y = Math.round(Number(p.y) || 0);
+      return packet;
+    };
+
+    // Avoid expensive full-world snapshot builds from old timers. Full snapshots are still allowed
+    // immediately after a joiner requests one; otherwise host status/sync uses tiny lite snapshots.
+    const oldSnapshot61 = BlockboundGame.prototype.multiplayerWorldSnapshot;
+    BlockboundGame.prototype.multiplayerWorldSnapshot = function () {
+      const m = state61(this);
+      const fullAllowed = m.mode === "host" && this.__bb59SnapshotAllowUntil && Date.now() < this.__bb59SnapshotAllowUntil;
+      let snap;
+      if (fullAllowed && oldSnapshot61) {
+        snap = oldSnapshot61.call(this) || { type: "worldSnapshot" };
+      } else {
+        snap = {
+          type: "worldSnapshot",
+          lite: true,
+          protocol: 1,
+          clientId: own61(this),
+          room: room61(this),
+          worldName: this.worldMeta && this.worldMeta.name || ("Multiplayer " + room61(this)),
+          seed: this.seed || 0,
+          worldOptions: clone61(this.worldOptions || {}),
+          worldMeta: clone61(Object.assign({}, this.worldMeta || {}, { multiplayerRoom: room61(this) })),
+          spawnPoint: clone61(this.spawnPoint || null),
+          changes: Object.values(this.multiplayerChangedTiles || {}).slice(-3000),
+          chests: clone61(this.chests || {}),
+          tombstones: clone61(this.tombstones || {}),
+          doorStates: clone61(this.doorStates || {}),
+          fluidLevels: clone61(this.fluidLevels || {}),
+          stationSlots: clone61(this.stationSlots || {}),
+          dayTime: this.dayTime || 75,
+          dayNumber: this.dayNumber || 1,
+          weather: this.weather || "Clear",
+          weatherTimer: this.weatherTimer || 90,
+          sentAt: Date.now()
+        };
+      }
+      snap.droppedItems = snapshotDrops(this);
+      return snap;
+    };
+
+    const oldApplySnapshot61 = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      const result = oldApplySnapshot61 ? oldApplySnapshot61.call(this, snapshot) : false;
+      if (snapshot && Array.isArray(snapshot.droppedItems)) applySnapshotDrops(this, snapshot.droppedItems);
+      const m = state61(this);
+      if (snapshot && (result || snapshot.lite || snapshot.full)) {
+        m.snapshotApplied = true;
+        m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+        if (!m.lastAction || /waiting|downloading|receiving/i.test(String(m.lastAction))) m.lastAction = "World synced. Multiplayer is live.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+      }
+      return result;
+    };
+
+    // Shared drops: when any player drops/mines/throws an item, everyone sees it and anyone can pick it up.
+    const oldDropItem61 = BlockboundGame.prototype.dropItem;
+    BlockboundGame.prototype.dropItem = function (id, count, x, y, options) {
+      const opts = options || {};
+      const beforeLen = Array.isArray(this.dropped) ? this.dropped.length : 0;
+      const result = oldDropItem61 ? oldDropItem61.call(this, id, count, x, y, options) : undefined;
+      try {
+        if (!Array.isArray(this.dropped) || !this.dropped.length) return result;
+        let d = this.dropped[this.dropped.length - 1];
+        if (!d || d.id !== id) {
+          for (let i = this.dropped.length - 1; i >= Math.max(0, beforeLen - 2); i--) {
+            if (this.dropped[i] && this.dropped[i].id === id) { d = this.dropped[i]; break; }
+          }
+        }
+        if (!d || d.id !== id) return result;
+        d.__bb61Id = opts.__bb61Id || opts.mpId || d.__bb61Id || ("drop-" + own61(this).slice(0, 8) + "-" + Date.now().toString(36) + "-" + (++dropSeq).toString(36));
+        if (opts.__bb61Remote) {
+          d.__bb61Remote = true;
+          return result;
+        }
+        if (!this.multiplayerApplyingRemote && connected61(this)) {
+          const packet = itemDropPacket(this, d);
+          if (packet) send61(this, packet);
+        }
+      } catch (e) { dbg61("error", "dropItem sync failed", e && (e.stack || e.message)); }
+      return result;
+    };
+
+    const oldUpdateDrops61 = BlockboundGame.prototype.updateDrops;
+    BlockboundGame.prototype.updateDrops = function (dt) {
+      this.__bb61InsideDropUpdate = true;
+      try { return oldUpdateDrops61 ? oldUpdateDrops61.call(this, dt) : undefined; }
+      finally {
+        this.__bb61InsideDropUpdate = false;
+        this.__bb61PickupCandidate = null;
+      }
+    };
+
+    const oldCanPickup61 = BlockboundGame.prototype.canPickupDrop;
+    BlockboundGame.prototype.canPickupDrop = function (d) {
+      const ok = oldCanPickup61 ? oldCanPickup61.call(this, d) : false;
+      if (ok && this.__bb61InsideDropUpdate && d && d.__bb61Id) this.__bb61PickupCandidate = d;
+      return ok;
+    };
+
+    const oldAddItem61 = BlockboundGame.prototype.addItemToInventory;
+    BlockboundGame.prototype.addItemToInventory = function (id, count, silent) {
+      const candidate = this.__bb61PickupCandidate;
+      const result = oldAddItem61 ? oldAddItem61.call(this, id, count, silent) : false;
+      if (result && candidate && candidate.__bb61Id && !candidate.__bb61PickupSent && !this.multiplayerApplyingRemote && connected61(this)) {
+        candidate.__bb61PickupSent = true;
+        send61(this, { type: "itemPickup", dropId: candidate.__bb61Id, itemId: candidate.id, count: candidate.count, collectorId: own61(this) });
+      }
+      return result;
+    };
+
+    const oldReceive61 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (msg && typeof msg === "object") {
+        const m = state61(this);
+        if (msg.room && m.roomCode && msg.room !== m.roomCode) return false;
+        if (msg.type === "itemDrop") {
+          if (msg.clientId && msg.clientId === own61(this)) return false;
+          const ok = spawnSyncedDrop(this, msg, false);
+          if (ok) dbg61("log", "received shared drop", msg.itemId || msg.id, msg.dropId || "");
+          return ok;
+        }
+        if (msg.type === "itemPickup") {
+          if (msg.clientId && msg.clientId === own61(this)) return false;
+          const ok = removeSyncedDrop(this, msg.dropId, msg.collectorId || msg.clientId);
+          if (ok) dbg61("log", "removed picked drop", msg.itemId || "item", msg.dropId || "");
+          return ok;
+        }
+        if (msg.type === "ping") {
+          send61(this, { type: "pong", pingId: msg.pingId || "", to: msg.clientId || "" });
+          return true;
+        }
+        if (msg.type === "pong") return true;
+      }
+      return oldReceive61 ? oldReceive61.call(this, raw) : false;
+    };
+
+    const oldUpdateMultiplayer61 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      const delta = Math.min(Math.max(Number(dt) || 0, 0), 0.05);
+      const result = oldUpdateMultiplayer61 ? oldUpdateMultiplayer61.call(this, delta) : undefined;
+      try {
+        const m = state61(this);
+        const t = this.multiplayerTransport || {};
+        if (t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN && !m.connected) {
+          m.connected = true;
+          m.transport = "websocket";
+          m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+        }
+        if (m.connected && this.player && this.state === "playing") {
+          this.__bb61Heartbeat = (this.__bb61Heartbeat || 0) + delta;
+          if (this.__bb61Heartbeat >= 12) {
+            this.__bb61Heartbeat = 0;
+            send61(this, { type: "ping", pingId: "p" + Date.now().toString(36) });
+          }
+          // If a joiner already has a world, make sure older request timers cannot keep asking
+          // for snapshots forever and making the host package worlds repeatedly.
+          if (m.mode !== "host" && m.snapshotApplied) this.multiplayerSnapshotRequestTimer = 0;
+          if (m.mode === "host") this.multiplayerSnapshotResendTimer = 0;
+        }
+      } catch (e) { dbg61("error", "update guard failed", e && (e.stack || e.message)); }
+      return result;
+    };
+
+    dbg61("info", "loaded", PATCH61);
+  })();
+
+
+  // Patch 62: persistent joiner state, tab player list, and snapshot freeze fix.
+  // Saves joiners' own position/inventory locally, makes the pause button say Leave Game
+  // for joiners, hides the room HUD until Tab is held, and blocks repeated full-world
+  // snapshots after the first join sync so clients do not freeze while still moving.
+  (function () {
+    const PATCH62 = "rejoin-tablist-freeze-2026-06-14";
+    const PLAYER_STATE_KEY = "blockbound-mp-player-states-v2";
+    const PERSISTENT_ID_KEY = "blockbound-mp-persistent-player-id-v1";
+
+    function dbg62(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) {
+          window.BB_DEBUG.log(level || "log", "Patch62", args.join(" "));
+        } else if (typeof console !== "undefined") {
+          (console[level] || console.log).apply(console, ["Patch62"].concat(args));
+        }
+      } catch (e) {}
+    }
+
+    function clone62(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function readJSON62(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : fallback;
+      } catch (e) { return fallback; }
+    }
+
+    function writeJSON62(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+      catch (e) { return false; }
+    }
+
+    function persistentId62() {
+      try {
+        let id = localStorage.getItem(PERSISTENT_ID_KEY);
+        if (!id) {
+          id = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : ("bbp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10));
+          localStorage.setItem(PERSISTENT_ID_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return "bbp-memory";
+      }
+    }
+
+    function state62(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); }
+      catch (e) { return {}; }
+    }
+
+    function own62(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; }
+      catch (e) { return ""; }
+    }
+
+    function room62(game) {
+      try {
+        const m = state62(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+
+    function worldId62(game) {
+      try { return String((game.worldMeta && game.worldMeta.id) || game.currentWorldId || ""); }
+      catch (e) { return ""; }
+    }
+
+    function isJoiner62(game) {
+      const m = state62(game);
+      return !!(m && m.mode && m.mode !== "host" && (m.connected || m.roomCode || m.joinCode));
+    }
+
+    function stack62(stack) {
+      if (!stack || !stack.id || !ITEMS[stack.id]) return null;
+      const out = clone62(stack) || {};
+      out.id = String(stack.id);
+      out.count = Math.max(1, Math.min(Number(out.count) || 1, (ITEMS[out.id] && ITEMS[out.id].maxStack) || 64));
+      return out;
+    }
+
+    function inventory62(inv, size) {
+      const out = Array.from({ length: size || 36 }, function () { return null; });
+      if (!Array.isArray(inv)) return out;
+      for (let i = 0; i < Math.min(out.length, inv.length); i++) out[i] = stack62(inv[i]);
+      return out;
+    }
+
+    function playerSnapshot62(game) {
+      const p = game.player || {};
+      const keep = clone62(p) || {};
+      keep.x = Math.round(Number(p.x) || 0);
+      keep.y = Math.round(Number(p.y) || 0);
+      keep.vx = 0;
+      keep.vy = 0;
+      keep.facing = (Number(p.facing) || 1) < 0 ? -1 : 1;
+      keep.grounded = !!p.grounded;
+      return keep;
+    }
+
+    function allStates62() {
+      const root = readJSON62(PLAYER_STATE_KEY, null) || {};
+      root.version = 2;
+      root.byRoom = root.byRoom && typeof root.byRoom === "object" ? root.byRoom : {};
+      root.byWorld = root.byWorld && typeof root.byWorld === "object" ? root.byWorld : {};
+      return root;
+    }
+
+    function stateKey62(key) {
+      return persistentId62() + ":" + String(key || "");
+    }
+
+    function savePlayerState62(game, reason) {
+      try {
+        if (!game || !game.player || !isJoiner62(game)) return false;
+        const room = room62(game);
+        const worldId = worldId62(game);
+        if (!room && !worldId) return false;
+        const payload = {
+          version: 2,
+          savedAt: Date.now(),
+          reason: reason || "auto",
+          room,
+          worldId,
+          profile: game.ensurePlayerProfile ? clone62(game.ensurePlayerProfile()) : null,
+          player: playerSnapshot62(game),
+          inventory: inventory62(game.inventory || [], 36),
+          armor: clone62(game.armor || {}),
+          offhand: stack62(game.offhand),
+          craftingGrid: inventory62(game.craftingGrid || [], 9),
+          selectedHotbar: Math.max(0, Math.min(8, Math.floor(Number(game.selectedHotbar) || 0))),
+          activeBuffs: clone62(game.activeBuffs || {})
+        };
+        const root = allStates62();
+        if (room) root.byRoom[stateKey62(room)] = payload;
+        if (worldId) root.byWorld[stateKey62(worldId)] = payload;
+        const ok = writeJSON62(PLAYER_STATE_KEY, root);
+        if (ok && reason && reason !== "auto") dbg62("info", "saved joiner state", reason, "room=" + (room || "?"), "world=" + (worldId || "?"));
+        return ok;
+      } catch (e) {
+        dbg62("error", "save player state failed", e && (e.stack || e.message));
+        return false;
+      }
+    }
+
+    function findSavedState62(game, snapshot) {
+      const root = allStates62();
+      const room = room62(game) || (snapshot && snapshot.room) || "";
+      const worldId = (snapshot && snapshot.worldMeta && snapshot.worldMeta.id) || (snapshot && snapshot.worldId) || worldId62(game) || "";
+      const byWorld = worldId ? root.byWorld[stateKey62(worldId)] : null;
+      const byRoom = room ? root.byRoom[stateKey62(room)] : null;
+      if (byWorld && byRoom) return (Number(byWorld.savedAt) || 0) >= (Number(byRoom.savedAt) || 0) ? byWorld : byRoom;
+      return byWorld || byRoom || null;
+    }
+
+    function restorePlayerState62(game, snapshot, reason) {
+      try {
+        if (!game || !game.player || !isJoiner62(game)) return false;
+        const saved = findSavedState62(game, snapshot);
+        if (!saved || !saved.player) return false;
+        const p = saved.player || {};
+        const widthTiles = game.world && game.world[0] ? game.world[0].length : (typeof WORLD_W !== "undefined" ? WORLD_W : 320);
+        const heightTiles = game.world ? game.world.length : 90;
+        const tile = typeof TILE !== "undefined" ? TILE : 32;
+        const maxX = Math.max(0, widthTiles * tile - (game.player.w || 22));
+        const maxY = Math.max(0, heightTiles * tile - (game.player.h || 42));
+        game.player = Object.assign(game.player || {}, clone62(p) || {});
+        game.player.x = Math.max(0, Math.min(maxX, Number(p.x) || game.player.x || 0));
+        game.player.y = Math.max(0, Math.min(maxY, Number(p.y) || game.player.y || 0));
+        game.player.vx = 0;
+        game.player.vy = 0;
+        game.player.facing = (Number(p.facing) || 1) < 0 ? -1 : 1;
+        game.player.spawnProtection = Math.max(Number(game.player.spawnProtection) || 0, 0.8);
+        game.inventory = inventory62(saved.inventory || [], 36);
+        game.craftingGrid = inventory62(saved.craftingGrid || [], 9);
+        const armor = saved.armor || {};
+        game.armor = Object.assign({ helmet: null, chest: null, legs: null, boots: null }, clone62(armor) || {});
+        for (const slot of ["helmet", "chest", "legs", "boots"]) game.armor[slot] = stack62(game.armor[slot]);
+        game.offhand = stack62(saved.offhand);
+        if (game.validateOffhandSlot) game.validateOffhandSlot();
+        game.selectedHotbar = Math.max(0, Math.min(8, Math.floor(Number(saved.selectedHotbar) || 0)));
+        if (saved.activeBuffs && typeof saved.activeBuffs === "object") game.activeBuffs = clone62(saved.activeBuffs) || {};
+        if (game.ensureRecipeDiscoveryFromInventory) game.ensureRecipeDiscoveryFromInventory();
+        if (game.updateStats) game.updateStats();
+        if (game.unstuckPlayer) game.unstuckPlayer();
+        dbg62("info", "restored joiner state", reason || "restore", "room=" + (saved.room || "?"), "world=" + (saved.worldId || "?"));
+        if (game.addNotification && reason !== "silent") game.addNotification("Restored your multiplayer inventory and position");
+        return true;
+      } catch (e) {
+        dbg62("error", "restore player state failed", e && (e.stack || e.message));
+        return false;
+      }
+    }
+
+    function drawTabList62(game, ctx) {
+      const m = state62(game);
+      if (!m || !m.connected || game.state !== "playing") return;
+      const remotes = game.remotePlayers || {};
+      const ownProfile = game.ensurePlayerProfile ? game.ensurePlayerProfile() : { username: "Player" };
+      const players = [{ own: true, id: own62(game), name: (ownProfile && ownProfile.username) || "You", ping: Number(m.latency) || 0 }];
+      Object.keys(remotes).forEach(function (id) {
+        const r = remotes[id] || {};
+        const prof = r.profile || {};
+        const age = Math.max(0, Math.round((((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - (r.lastSeen || 0)) / 1000));
+        players.push({ own: false, id, name: prof.username || ("Player " + String(id).slice(0, 4)), ping: Math.max(0, Math.round(Number(r.ping || r.latency || m.latency || 0))), age });
+      });
+      const cols = Math.min(2, Math.max(1, Math.ceil(players.length / 10)));
+      const rows = Math.ceil(players.length / cols);
+      const panelW = Math.max(390, cols * 250);
+      const panelH = 46 + rows * 24;
+      const x = Math.round((W - panelW) / 2);
+      const y = 12;
+      ctx.save();
+      ctx.fillStyle = "rgba(5,8,14,0.82)";
+      ctx.fillRect(x, y, panelW, panelH);
+      ctx.strokeStyle = "rgba(220,230,245,0.78)";
+      ctx.strokeRect(x + 0.5, y + 0.5, panelW - 1, panelH - 1);
+      ctx.fillStyle = "#fff7bf";
+      ctx.font = "bold 15px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Blockbound Multiplayer", x + panelW / 2, y + 20);
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#cfe0f7";
+      ctx.fillText("Room " + (m.roomCode || "?") + "  |  " + players.length + " player" + (players.length === 1 ? "" : "s") + "  |  " + (m.transport || "relay"), x + panelW / 2, y + 36);
+      ctx.textAlign = "left";
+      for (let i = 0; i < players.length; i++) {
+        const col = Math.floor(i / rows);
+        const row = i % rows;
+        const px = x + 18 + col * 250;
+        const py = y + 58 + row * 24;
+        const pl = players[i];
+        ctx.fillStyle = pl.own ? "rgba(255,216,107,0.18)" : "rgba(255,255,255,0.06)";
+        ctx.fillRect(px - 6, py - 15, 228, 20);
+        ctx.fillStyle = pl.own ? "#fff7bf" : "#eaf2ff";
+        ctx.font = "bold 12px monospace";
+        ctx.fillText((pl.own ? "★ " : "  ") + String(pl.name).slice(0, 16), px, py);
+        ctx.textAlign = "right";
+        const pingText = pl.ping ? (pl.ping + "ms") : (pl.own ? "--ms" : (pl.age > 4 ? "sync" : "--ms"));
+        ctx.fillStyle = pl.age > 4 ? "#ffd86b" : "#7be989";
+        ctx.fillText(pingText, px + 214, py);
+        ctx.textAlign = "left";
+      }
+      ctx.restore();
+    }
+
+    // Add a persistent identity to hello packets. This helps future host-side player storage too.
+    const oldHello62 = BlockboundGame.prototype.multiplayerHelloMessage;
+    BlockboundGame.prototype.multiplayerHelloMessage = function () {
+      const msg = oldHello62 ? (oldHello62.call(this) || {}) : { type: "hello" };
+      msg.playerSaveId = persistentId62();
+      return msg;
+    };
+
+    const oldPacket62 = BlockboundGame.prototype.multiplayerPlayerPacket;
+    BlockboundGame.prototype.multiplayerPlayerPacket = function () {
+      const packet = oldPacket62 ? (oldPacket62.call(this) || {}) : {};
+      packet.playerSaveId = persistentId62();
+      return packet;
+    };
+
+    const oldApplySnapshot62 = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      const wasJoiner = isJoiner62(this);
+      const result = oldApplySnapshot62 ? oldApplySnapshot62.call(this, snapshot) : false;
+      if (wasJoiner && (result || (snapshot && (snapshot.full || snapshot.lite)))) {
+        // Do this after the host world loads, because the old snapshot code intentionally
+        // replaces the world first. Then the joiner's own inventory/location is restored.
+        restorePlayerState62(this, snapshot, "snapshot");
+        savePlayerState62(this, "after-snapshot");
+      }
+      return result;
+    };
+
+    const oldJoin62 = BlockboundGame.prototype.joinRoomCode;
+    BlockboundGame.prototype.joinRoomCode = function (code) {
+      const result = oldJoin62 ? oldJoin62.call(this, code) : false;
+      restorePlayerState62(this, null, "join-start");
+      return result;
+    };
+
+    const oldDisconnect62 = BlockboundGame.prototype.disconnectMultiplayer;
+    BlockboundGame.prototype.disconnectMultiplayer = function (silent) {
+      savePlayerState62(this, "disconnect");
+      return oldDisconnect62 ? oldDisconnect62.call(this, silent) : true;
+    };
+
+    const oldSaveAndQuit62 = BlockboundGame.prototype.saveAndQuitToMenu;
+    BlockboundGame.prototype.saveAndQuitToMenu = function () {
+      if (isJoiner62(this)) {
+        savePlayerState62(this, "leave-game");
+        if (this.multiplayerSend) this.multiplayerSend({ type: "leave" });
+        if (this.multiplayerCloseTransport) this.multiplayerCloseTransport();
+        this.remotePlayers = {};
+        const m = state62(this);
+        m.connected = false;
+        m.transport = "offline";
+        m.host = false;
+        m.status = "Offline";
+        m.lastAction = "Left multiplayer. Your player state was saved locally.";
+        if (this.saveMultiplayerState) this.saveMultiplayerState();
+        this.popup = null;
+        this.inventoryOpen = false;
+        this.questOpen = false;
+        this.state = "mainMenu";
+        this.menuMode = "main";
+        this.returnToPause = false;
+        if (this.addNotification) this.addNotification("Left game. Your items and position were saved.");
+        return true;
+      }
+      return oldSaveAndQuit62 ? oldSaveAndQuit62.call(this) : false;
+    };
+
+    // Re-draw pause so joiners see Leave Game instead of Save & Quit.
+    const oldDrawPause62 = BlockboundGame.prototype.drawPause;
+    BlockboundGame.prototype.drawPause = function (ctx) {
+      if (!isJoiner62(this)) return oldDrawPause62 ? oldDrawPause62.call(this, ctx) : undefined;
+      ctx.fillStyle = "rgba(0,0,0,0.62)";
+      ctx.fillRect(0, 0, W, H);
+      this.drawPixelPanel(ctx, 260, 82, 440, 376, "rgba(8,12,22,0.94)", "#dce6f5");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 30px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Paused", W / 2, 120);
+      ctx.textAlign = "left";
+      const meta = this.worldMeta || {};
+      const achieved = OBJECTIVES.filter(o => o.done(this)).length;
+      const info = [
+        "World: " + (meta.name || "Multiplayer World"),
+        "Room " + (room62(this) || "?") + " | Joined online",
+        "Achievements: " + achieved + "/" + OBJECTIVES.length + "  |  Press K"
+      ];
+      ctx.font = "12px monospace";
+      info.forEach((line, i) => {
+        ctx.fillStyle = i === 1 ? "#7be989" : (i === 2 ? "#fff06b" : "#cfe0f7");
+        this.wrapText(ctx, line, 306, 158 + i * 24, 348, 14);
+      });
+      this.buttons = [
+        this.button(350, 252, 260, 38, "Resume", () => { this.state = "playing"; }),
+        this.button(350, 310, 260, 38, "Settings", () => this.openPauseSubmenu("settingsFromPause", "Controls")),
+        this.button(350, 368, 260, 38, "Leave Game", () => this.saveAndQuitToMenu())
+      ];
+      this.drawButtons(ctx);
+      this.drawPopup(ctx);
+    };
+
+    // Block the old 5-second full-world resend and ignore any repeated snapshot that still slips through.
+    const oldSend62 = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (message && message.type === "worldSnapshot") {
+        const m = state62(this);
+        const t = this.multiplayerTransport || {};
+        const web = !!t.ws;
+        const allowed = !!(this.__bb59SnapshotAllowUntil && Date.now() < this.__bb59SnapshotAllowUntil) || !!message.__bb62Force;
+        if (web && m && m.mode === "host" && !allowed) {
+          dbg62("log", "blocked old snapshot resend");
+          return true;
+        }
+      }
+      return oldSend62 ? oldSend62.call(this, message) : false;
+    };
+
+    const oldReceive62 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (msg && typeof msg === "object") {
+        const m = state62(this);
+        if (msg.type === "worldSnapshotStart" && m.mode !== "host" && m.snapshotApplied) {
+          this.__bb62IgnoreSnapshotIds = this.__bb62IgnoreSnapshotIds || {};
+          if (msg.snapshotId) this.__bb62IgnoreSnapshotIds[msg.snapshotId] = Date.now();
+          dbg62("log", "ignored repeated world snapshot", msg.snapshotId || "?");
+          return true;
+        }
+        if ((msg.type === "worldSnapshotChunk" || msg.type === "worldSnapshotEnd") && this.__bb62IgnoreSnapshotIds && this.__bb62IgnoreSnapshotIds[msg.snapshotId]) return true;
+        if (msg.type === "worldSnapshot" && m.mode !== "host" && m.snapshotApplied && msg.full) {
+          dbg62("log", "ignored repeated full snapshot");
+          return true;
+        }
+        if (msg.type === "ping") {
+          this.multiplayerSend && this.multiplayerSend({ type: "pong", pingId: msg.pingId || "", pingSentAt: msg.pingSentAt || msg.sentAt || Date.now(), targetClientId: msg.clientId || "" });
+        }
+        if (msg.type === "pong") {
+          const target = msg.targetClientId || msg.to || "";
+          if (!target || target === own62(this)) {
+            const sent = Number(msg.pingSentAt) || Number(msg.sentAt) || Date.now();
+            const rtt = Math.max(0, Math.min(9999, Date.now() - sent));
+            m.latency = Math.round(rtt);
+            if (msg.clientId && this.remotePlayers && this.remotePlayers[msg.clientId]) this.remotePlayers[msg.clientId].ping = Math.round(rtt);
+            if (this.saveMultiplayerState) this.saveMultiplayerState();
+            return true;
+          }
+        }
+      }
+      return oldReceive62 ? oldReceive62.call(this, raw) : false;
+    };
+
+    const oldUpdate62 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      const m = state62(this);
+      // This disables the older Patch54 host timer before it can hit 5 seconds.
+      if (m && m.mode === "host") this.multiplayerSnapshotResendTimer = -999999;
+      if (m && m.mode !== "host" && m.snapshotApplied) this.multiplayerSnapshotRequestTimer = 0;
+      const result = oldUpdate62 ? oldUpdate62.call(this, dt || 0) : undefined;
+      if (m && m.mode === "host") this.multiplayerSnapshotResendTimer = -999999;
+      if (m && m.mode !== "host" && m.snapshotApplied) this.multiplayerSnapshotRequestTimer = 0;
+      if (this.player && this.state === "playing" && isJoiner62(this)) {
+        this.__bb62SaveTimer = (this.__bb62SaveTimer || 0) + (dt || 0);
+        if (this.__bb62SaveTimer >= 4) {
+          this.__bb62SaveTimer = 0;
+          savePlayerState62(this, "auto");
+        }
+      }
+      if (m && m.connected && this.player && this.state === "playing") {
+        this.__bb62PingTimer = (this.__bb62PingTimer || 0) + (dt || 0);
+        if (this.__bb62PingTimer >= 2.5) {
+          this.__bb62PingTimer = 0;
+          this.__bb62PingSeq = (this.__bb62PingSeq || 0) + 1;
+          this.__bb62PingSent = Date.now();
+          this.multiplayerSend && this.multiplayerSend({ type: "ping", pingId: "bb62-" + this.__bb62PingSeq, pingSentAt: this.__bb62PingSent });
+        }
+      }
+      return result;
+    };
+
+    // Hide the small room code HUD unless Tab is held. Holding Tab shows a player list with ping.
+    BlockboundGame.prototype.drawMultiplayerHud = function (ctx) {
+      const m = this.multiplayerState || this.ensureMultiplayerState && this.ensureMultiplayerState();
+      if (!m || !m.connected || this.state !== "playing") return;
+      const tabHeld = !!(this.keys && this.keys.tab);
+      if (!tabHeld) return;
+      drawTabList62(this, ctx);
+    };
+
+    if (typeof window !== "undefined" && !window.__bb62BeforeUnload) {
+      window.__bb62BeforeUnload = true;
+      window.addEventListener("beforeunload", function () {
+        try {
+          if (window.BlockboundRuntime && window.BlockboundRuntime.instance) savePlayerState62(window.BlockboundRuntime.instance, "beforeunload");
+        } catch (e) {}
+      });
+    }
+
+    // Expose for manual debugging from DevTools if needed.
+    if (typeof window !== "undefined") {
+      window.BLOCKBOUND_MP_SAVE_PLAYER = function () {
+        try { return savePlayerState62(window.BlockboundRuntime && window.BlockboundRuntime.instance, "manual"); } catch (e) { return false; }
+      };
+    }
+
+    dbg62("info", "loaded", PATCH62);
+  })();
+
   function mount(options) {
-    return new BlockboundGame(options || {});
+    const instance = new BlockboundGame(options || {});
+    try { window.BlockboundRuntime = window.BlockboundRuntime || {}; window.BlockboundRuntime.instance = instance; } catch (e) {}
+    return instance;
   }
 
-  window.BlockboundRuntime = {
+  window.BlockboundRuntime = Object.assign(window.BlockboundRuntime || {}, {
     mount,
     BLOCK,
     BLOCKS,
     ITEMS,
     RECIPES,
     OBJECTIVES
-  };
+  });
 })();
