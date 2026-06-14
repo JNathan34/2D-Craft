@@ -20597,6 +20597,290 @@
   })();
 
 
+  // Patch 55: authoritative lightweight multiplayer sync for blocks, weather, and late joiners.
+  // This stops relying on huge full-world WebSocket snapshots. Every room uses the same seed,
+  // then only changed tiles, chests, doors, fluids, and clock/weather are relayed live.
+  (function () {
+    const PATCH55_PROTOCOL = 1;
+
+    function p55Clone(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function p55Key(layer, x, y) {
+      return String(layer || "world") + ":" + Math.floor(Number(x) || 0) + "," + Math.floor(Number(y) || 0);
+    }
+
+    function p55Tile(game, layer, x, y) {
+      x = Math.floor(Number(x) || 0);
+      y = Math.floor(Number(y) || 0);
+      if (!game.inWorld || !game.inWorld(x, y)) return null;
+      if (layer === "wall") {
+        return { layer: "wall", x, y, id: game.getWallBlock ? game.getWallBlock(x, y) : 0 };
+      }
+      const id = game.getBlock ? game.getBlock(x, y) : 0;
+      const out = { layer: "world", x, y, id };
+      try {
+        out.fluid = game.isFluidId && game.isFluidId(id) && game.fluidLevelAt ? game.fluidLevelAt(x, y) : null;
+      } catch (e) { out.fluid = null; }
+      return out;
+    }
+
+    function p55RoomCode(game) {
+      try {
+        const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : game.multiplayerState;
+        return game.normalizeRoomCode ? game.normalizeRoomCode((m && m.roomCode) || (m && m.joinCode) || "") : String((m && m.roomCode) || "");
+      } catch (e) { return ""; }
+    }
+
+    function p55RecordChange(game, change) {
+      if (!change) return;
+      game.multiplayerChangedTiles = game.multiplayerChangedTiles || {};
+      const key = p55Key(change.layer, change.x, change.y);
+      game.multiplayerChangedTiles[key] = change;
+      const keys = Object.keys(game.multiplayerChangedTiles);
+      // Prevent an endless memory build-up if someone stress-tests fluids/explosions.
+      if (keys.length > 3000) {
+        keys.slice(0, keys.length - 3000).forEach(k => { delete game.multiplayerChangedTiles[k]; });
+      }
+    }
+
+    BlockboundGame.prototype.queueMultiplayerTileChange = function (layer, x, y, reason) {
+      if (this.multiplayerApplyingRemote || !this.inWorld || !this.inWorld(x, y)) return false;
+      const change = p55Tile(this, layer, x, y);
+      if (!change) return false;
+      p55RecordChange(this, change);
+      this.multiplayerPatchQueue = this.multiplayerPatchQueue || {};
+      this.multiplayerPatchQueue[p55Key(change.layer, change.x, change.y)] = change;
+      this.multiplayerPatchReason = reason || this.multiplayerPatchReason || "tile";
+      return true;
+    };
+
+    BlockboundGame.prototype.flushMultiplayerPatchQueue = function (reason) {
+      if (this.multiplayerApplyingRemote || !this.multiplayerIsConnected || !this.multiplayerIsConnected()) return false;
+      const queue = this.multiplayerPatchQueue || {};
+      const changes = Object.values(queue);
+      if (!changes.length) return false;
+      this.multiplayerPatchQueue = {};
+      return this.multiplayerSend({
+        type: "worldPatch",
+        reason: reason || this.multiplayerPatchReason || "tiles",
+        changes,
+        chests: p55Clone(this.chests || {}),
+        tombstones: p55Clone(this.tombstones || {}),
+        doorStates: p55Clone(this.doorStates || {}),
+        fluidLevels: p55Clone(this.fluidLevels || {}),
+        dayTime: this.dayTime || 75,
+        dayNumber: this.dayNumber || 1,
+        weather: this.weather || "Clear",
+        weatherTimer: this.weatherTimer || 90
+      });
+    };
+
+    const __bb55SetBlock = BlockboundGame.prototype.setBlock;
+    BlockboundGame.prototype.setBlock = function (x, y, id) {
+      const oldId = this.getBlock ? this.getBlock(x, y) : undefined;
+      const oldFluid = this.isFluidId && this.isFluidId(oldId) && this.fluidLevelAt ? this.fluidLevelAt(x, y) : null;
+      const result = __bb55SetBlock.call(this, x, y, id);
+      const newId = this.getBlock ? this.getBlock(x, y) : undefined;
+      const newFluid = this.isFluidId && this.isFluidId(newId) && this.fluidLevelAt ? this.fluidLevelAt(x, y) : null;
+      if ((oldId !== newId || oldFluid !== newFluid) && this.queueMultiplayerTileChange) this.queueMultiplayerTileChange("world", x, y, "setBlock");
+      return result;
+    };
+
+    const __bb55SetFluidBlock = BlockboundGame.prototype.setFluidBlock;
+    BlockboundGame.prototype.setFluidBlock = function (x, y, id, level) {
+      const oldId = this.getBlock ? this.getBlock(x, y) : undefined;
+      const oldFluid = this.isFluidId && this.isFluidId(oldId) && this.fluidLevelAt ? this.fluidLevelAt(x, y) : null;
+      const result = __bb55SetFluidBlock.call(this, x, y, id, level);
+      const newId = this.getBlock ? this.getBlock(x, y) : undefined;
+      const newFluid = this.isFluidId && this.isFluidId(newId) && this.fluidLevelAt ? this.fluidLevelAt(x, y) : null;
+      if ((oldId !== newId || oldFluid !== newFluid) && this.queueMultiplayerTileChange) this.queueMultiplayerTileChange("world", x, y, "fluid");
+      return result;
+    };
+
+    const __bb55SetWallBlock = BlockboundGame.prototype.setWallBlock;
+    BlockboundGame.prototype.setWallBlock = function (x, y, id) {
+      const oldId = this.getWallBlock ? this.getWallBlock(x, y) : undefined;
+      const result = __bb55SetWallBlock.call(this, x, y, id);
+      const newId = this.getWallBlock ? this.getWallBlock(x, y) : undefined;
+      if (oldId !== newId && this.queueMultiplayerTileChange) this.queueMultiplayerTileChange("wall", x, y, "wall");
+      return result;
+    };
+
+    const __bb55ClearFluidMeta = BlockboundGame.prototype.clearFluidMeta;
+    BlockboundGame.prototype.clearFluidMeta = function (x, y) {
+      const result = __bb55ClearFluidMeta.call(this, x, y);
+      if (this.queueMultiplayerTileChange) this.queueMultiplayerTileChange("world", x, y, "fluidMeta");
+      return result;
+    };
+
+    const __bb55ApplyPatch = BlockboundGame.prototype.applyMultiplayerWorldPatch;
+    BlockboundGame.prototype.applyMultiplayerWorldPatch = function (patch) {
+      if (!patch) return false;
+      if (Array.isArray(patch.changes)) {
+        for (const c of patch.changes) p55RecordChange(this, c);
+      }
+      const ok = __bb55ApplyPatch.call(this, patch);
+      if (patch.chests) this.chests = p55Clone(patch.chests) || {};
+      if (patch.tombstones) this.tombstones = p55Clone(patch.tombstones) || {};
+      if (patch.doorStates) this.doorStates = p55Clone(patch.doorStates) || {};
+      if (patch.fluidLevels) this.fluidLevels = p55Clone(patch.fluidLevels) || {};
+      if (patch.dayTime !== undefined) this.dayTime = Number(patch.dayTime) || this.dayTime;
+      if (patch.dayNumber !== undefined) this.dayNumber = Number(patch.dayNumber) || this.dayNumber;
+      if (patch.weather) this.weather = patch.weather;
+      if (patch.weatherTimer !== undefined) this.weatherTimer = Math.max(1, Number(patch.weatherTimer) || this.weatherTimer || 90);
+      if (patch.weather || patch.dayTime !== undefined) this.multiplayerRemoteClockTime = Date.now();
+      return ok || true;
+    };
+
+    // Use small deterministic snapshots. Both clients generate the same base room world locally,
+    // then this applies all block/chest/weather differences the host knows about.
+    BlockboundGame.prototype.multiplayerWorldSnapshot = function () {
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : {};
+      const room = p55RoomCode(this);
+      return {
+        type: "worldSnapshot",
+        lite: true,
+        protocol: PATCH55_PROTOCOL,
+        clientId: this.ensureMultiplayerClientId ? this.ensureMultiplayerClientId() : "",
+        room,
+        worldName: this.worldMeta && this.worldMeta.name || ("Multiplayer " + room),
+        seed: this.seed || 0,
+        worldOptions: p55Clone(this.worldOptions || {}),
+        worldMeta: p55Clone(Object.assign({}, this.worldMeta || {}, { multiplayerRoom: room })),
+        spawnPoint: p55Clone(this.spawnPoint || null),
+        changes: Object.values(this.multiplayerChangedTiles || {}),
+        chests: p55Clone(this.chests || {}),
+        tombstones: p55Clone(this.tombstones || {}),
+        doorStates: p55Clone(this.doorStates || {}),
+        fluidLevels: p55Clone(this.fluidLevels || {}),
+        dayTime: this.dayTime || 75,
+        dayNumber: this.dayNumber || 1,
+        weather: this.weather || "Clear",
+        weatherTimer: this.weatherTimer || 90,
+        sentAt: Date.now()
+      };
+    };
+
+    const __bb55ApplySnapshot = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      if (snapshot && snapshot.lite) {
+        const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : {};
+        const room = this.normalizeRoomCode ? this.normalizeRoomCode(snapshot.room || m.roomCode || m.joinCode || "") : String(snapshot.room || m.roomCode || "");
+        if (room && this.ensureMultiplayerWorld) this.ensureMultiplayerWorld(m.mode || "join", room);
+        this.multiplayerApplyingRemote = true;
+        try {
+          this.applyMultiplayerWorldPatch({
+            changes: Array.isArray(snapshot.changes) ? snapshot.changes : [],
+            chests: snapshot.chests || {},
+            tombstones: snapshot.tombstones || {},
+            doorStates: snapshot.doorStates || {},
+            fluidLevels: snapshot.fluidLevels || {},
+            dayTime: snapshot.dayTime,
+            dayNumber: snapshot.dayNumber,
+            weather: snapshot.weather,
+            weatherTimer: snapshot.weatherTimer
+          });
+        } finally {
+          this.multiplayerApplyingRemote = false;
+        }
+        this.spawnPoint = p55Clone(snapshot.spawnPoint || this.spawnPoint || null);
+        this.worldOptions = Object.assign({}, this.worldOptions || {}, snapshot.worldOptions || {});
+        this.worldMeta = Object.assign({}, this.worldMeta || {}, snapshot.worldMeta || {}, {
+          name: snapshot.worldName || (snapshot.worldMeta && snapshot.worldMeta.name) || "Multiplayer World",
+          multiplayerRoom: room
+        });
+        this.state = "playing";
+        this.menuMode = "main";
+        this.inventoryOpen = false;
+        m.snapshotApplied = true;
+        m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+        m.lastAction = "Room synced. Blocks and weather are live.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        return true;
+      }
+      return __bb55ApplySnapshot.call(this, snapshot);
+    };
+
+    BlockboundGame.prototype.sendMultiplayerClock = function (reason) {
+      if (!this.multiplayerIsConnected || !this.multiplayerIsConnected()) return false;
+      return this.multiplayerSend({
+        type: "clock",
+        reason: reason || "clock",
+        dayTime: this.dayTime || 75,
+        dayNumber: this.dayNumber || 1,
+        weather: this.weather || "Clear",
+        weatherTimer: this.weatherTimer || 90
+      });
+    };
+
+    const __bb55Receive = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (msg && msg.type === "clock" && msg.weather) this.multiplayerRemoteClockTime = Date.now();
+      return __bb55Receive.call(this, raw);
+    };
+
+    const __bb55UpdateTime = BlockboundGame.prototype.updateTime;
+    BlockboundGame.prototype.updateTime = function (dt) {
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : null;
+      const connected = this.multiplayerIsConnected && this.multiplayerIsConnected();
+      const nonHost = connected && m && m.mode !== "host";
+      const oldWeather = this.weather;
+      const oldWeatherTimer = this.weatherTimer;
+      const oldDay = this.dayNumber;
+      __bb55UpdateTime.call(this, dt);
+      if (nonHost && oldWeather && this.weather !== oldWeather && (!this.multiplayerRemoteClockTime || Date.now() - this.multiplayerRemoteClockTime > 1400)) {
+        // A joiner should not invent its own weather while connected. The host's clock controls it.
+        this.weather = oldWeather;
+        this.weatherTimer = Math.max(5, oldWeatherTimer || 90);
+      }
+      if (connected && m && m.mode === "host") {
+        if (this.weather !== oldWeather || this.dayNumber !== oldDay) this.sendMultiplayerClock && this.sendMultiplayerClock("time-change");
+      }
+    };
+
+    const __bb55UpdateMultiplayer = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      __bb55UpdateMultiplayer.call(this, dt || 0);
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : null;
+      if (!m || !this.multiplayerIsConnected || !this.multiplayerIsConnected() || !this.player || this.state !== "playing") return;
+
+      this.multiplayerPatchFlushTimer = (this.multiplayerPatchFlushTimer || 0) + (dt || 0);
+      if (this.multiplayerPatchFlushTimer >= 0.10) {
+        this.multiplayerPatchFlushTimer = 0;
+        this.flushMultiplayerPatchQueue && this.flushMultiplayerPatchQueue("queued");
+      }
+
+      if (m.mode === "host") {
+        const sig = [this.weather || "Clear", Math.floor(this.weatherTimer || 0), this.dayNumber || 1, Math.floor((this.dayTime || 0) * 2)].join(":");
+        this.multiplayerClockFastTimer = (this.multiplayerClockFastTimer || 0) + (dt || 0);
+        if (sig !== this.multiplayerLastClockSig || this.multiplayerClockFastTimer >= 0.75) {
+          this.multiplayerLastClockSig = sig;
+          this.multiplayerClockFastTimer = 0;
+          this.sendMultiplayerClock && this.sendMultiplayerClock("host-clock");
+        }
+      } else {
+        // Keep joiners from rolling their own random weather between host clock packets.
+        this.weatherTimer = Math.max(3, Number(this.weatherTimer) || 3);
+      }
+    };
+
+    const __bb55RunChatInput = BlockboundGame.prototype.runChatInput;
+    BlockboundGame.prototype.runChatInput = function (text) {
+      const before = { weather: this.weather, weatherTimer: this.weatherTimer, dayTime: this.dayTime, dayNumber: this.dayNumber };
+      const result = __bb55RunChatInput.call(this, text);
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : null;
+      if (m && m.mode === "host" && this.multiplayerIsConnected && this.multiplayerIsConnected()) {
+        if (before.weather !== this.weather || before.dayTime !== this.dayTime || before.dayNumber !== this.dayNumber) this.sendMultiplayerClock && this.sendMultiplayerClock("command");
+      }
+      return result;
+    };
+  })();
+
+
   function mount(options) {
     return new BlockboundGame(options || {});
   }
