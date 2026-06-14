@@ -313,3 +313,14 @@ Patch 40:
 - HUD now uses the texture-pack HUD food/armor/air/XP assets where available.
 - Added drowning air bubbles that only show while in water.
 - Added active potion effect icons and timers.
+
+## Patch 5 multiplayer notes
+
+This build simplifies the multiplayer menu and fixes stale "Connecting" states.
+
+Flow:
+1. Multiplayer -> Host World -> choose a saved world -> Host.
+2. Share the room code shown in the multiplayer HUD.
+3. Second player opens Multiplayer -> enters code -> Join Room.
+
+The game now uses the Cloudflare Worker relay URL directly and sends a full compressed world snapshot when hosting, so joiners receive the actual hosted world instead of a separate local room world. Live block, chest, door, fluid, time, and weather patches are then relayed after joining.

@@ -20881,6 +20881,452 @@
   })();
 
 
+
+  // Patch 56: simplified multiplayer menu, selected-world hosting, and clearer relay connection state.
+  (function () {
+    const PATCH56_PROTOCOL = 1;
+    const PATCH56_ENDPOINT = "https://blockbound-multiplayer.jacobnathan1718.workers.dev/api/multiplayer";
+
+    function p56Clone(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function p56Room(game) {
+      const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {});
+      return game.normalizeRoomCode ? game.normalizeRoomCode(m.roomCode || m.joinCode || "") : String(m.roomCode || m.joinCode || "").toUpperCase();
+    }
+
+    function p56Profile(game) {
+      const p = game.ensurePlayerProfile ? game.ensurePlayerProfile() : {};
+      return {
+        username: String(p.username || "Player").slice(0, 16),
+        skinTone: p.skinTone,
+        hairColor: p.hairColor,
+        shirtColor: p.shirtColor,
+        pantsColor: p.pantsColor,
+        accentColor: p.accentColor,
+        style: p.style || "Explorer"
+      };
+    }
+
+    function p56ResetStaleState(game) {
+      const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : null;
+      if (!m) return m;
+      if (!game.multiplayerTransport && (m.connected || m.transport === "connecting" || /^connecting/i.test(String(m.status || "")))) {
+        m.connected = false;
+        m.transport = "offline";
+        m.host = false;
+        m.status = "Offline";
+        m.players = 0;
+        m.lastAction = "Choose Host World, or enter a friend's room code to join.";
+        if (game.saveMultiplayerState) game.saveMultiplayerState();
+      }
+      return m;
+    }
+
+    // Always prefer the real Worker URL over old saved endpoint values from previous test builds.
+    BlockboundGame.prototype.multiplayerEndpointSetting = function () {
+      return String((typeof window !== "undefined" && window.BLOCKBOUND_MULTIPLAYER_URL) || PATCH56_ENDPOINT).trim();
+    };
+
+    // Use full compressed snapshots so choosing an existing saved world actually sends that exact world.
+    BlockboundGame.prototype.multiplayerWorldSnapshot = function () {
+      this.ensureWallLayer && this.ensureWallLayer();
+      const room = p56Room(this);
+      return {
+        type: "worldSnapshot",
+        full: true,
+        protocol: PATCH56_PROTOCOL,
+        clientId: this.ensureMultiplayerClientId ? this.ensureMultiplayerClientId() : "",
+        room,
+        worldName: this.worldMeta && this.worldMeta.name || ("Multiplayer " + room),
+        seed: this.seed || 0,
+        worldOptions: p56Clone(this.worldOptions || {}),
+        worldMeta: p56Clone(Object.assign({}, this.worldMeta || {}, { multiplayerRoom: room })),
+        spawnPoint: p56Clone(this.spawnPoint || null),
+        surface: p56Clone(this.surface || []),
+        world: this.encodeSaveLayer ? this.encodeSaveLayer(this.world) : p56Clone(this.world || []),
+        walls: this.encodeSaveLayer ? this.encodeSaveLayer(this.worldWalls || []) : p56Clone(this.worldWalls || []),
+        chests: p56Clone(this.chests || {}),
+        tombstones: p56Clone(this.tombstones || {}),
+        doorStates: p56Clone(this.doorStates || {}),
+        fluidLevels: p56Clone(this.fluidLevels || {}),
+        dayTime: this.dayTime || 75,
+        dayNumber: this.dayNumber || 1,
+        weather: this.weather || "Clear",
+        weatherTimer: this.weatherTimer || 90,
+        objectiveIndex: this.objectiveIndex || 0,
+        bossesDefeated: p56Clone(this.bossesDefeated || {}),
+        knownMaterials: p56Clone(this.knownMaterials || {}),
+        sentAt: Date.now()
+      };
+    };
+
+    const __bb56Receive = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (msg && msg.type === "welcome") {
+        const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : (this.multiplayerState || {});
+        m.connected = true;
+        m.transport = this.multiplayerTransport && this.multiplayerTransport.kind || "websocket";
+        m.players = Math.max(1, Number(msg.peers || 1));
+        m.host = msg.hostId ? msg.hostId === (this.ensureMultiplayerClientId && this.ensureMultiplayerClientId()) : !!m.host;
+        m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+        m.lastAction = "Relay connected. Room " + (msg.room || m.roomCode || "") + " has " + m.players + " player" + (m.players === 1 ? "" : "s") + ".";
+        if (this.saveMultiplayerState) this.saveMultiplayerState();
+        return true;
+      }
+      return __bb56Receive.call(this, raw);
+    };
+
+    // Clearer WebSocket connection handling. It no longer hides old failed attempts as Connecting forever.
+    BlockboundGame.prototype.multiplayerOpenWebSocket = function (role, code) {
+      const url = this.multiplayerWebSocketUrl ? this.multiplayerWebSocketUrl(code) : "";
+      if (!url) return this.multiplayerOpenLocalRelay ? this.multiplayerOpenLocalRelay(role, code, "No Worker URL was available, so local preview is active.") : false;
+      this.multiplayerCloseTransport && this.multiplayerCloseTransport();
+      this.remotePlayers = {};
+      const m = this.ensureMultiplayerState();
+      m.mode = role;
+      m.roomCode = code;
+      m.joinCode = code;
+      m.connected = false;
+      m.transport = "connecting";
+      m.host = role === "host";
+      m.clientId = this.ensureMultiplayerClientId ? this.ensureMultiplayerClientId() : "";
+      m.status = "Connecting to relay";
+      m.lastAction = "Opening " + url.replace(/^wss?:\/\//, "") + " ...";
+      m.lastError = "";
+      this.saveMultiplayerState && this.saveMultiplayerState();
+
+      let opened = false;
+      let ws;
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        m.status = "Relay blocked";
+        m.transport = "offline";
+        m.lastError = e && e.message ? e.message : String(e);
+        m.lastAction = "The browser blocked the Worker WebSocket.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        this.addNotification && this.addNotification("Relay blocked");
+        return false;
+      }
+
+      this.multiplayerTransport = { kind: "websocket", ws, role, roomCode: code, closedByUs: false };
+      this.multiplayerReconnectTimer = setTimeout(() => {
+        if (!opened && this.multiplayerTransport && this.multiplayerTransport.ws === ws) {
+          m.status = "Relay timeout";
+          m.transport = "offline";
+          m.connected = false;
+          m.lastAction = "The Cloudflare Worker did not answer. Open /multiplayer-test.html to test it.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+          try { ws.close(); } catch (e) {}
+        }
+      }, 7000);
+
+      ws.onopen = () => {
+        opened = true;
+        if (this.multiplayerReconnectTimer) {
+          clearTimeout(this.multiplayerReconnectTimer);
+          this.multiplayerReconnectTimer = null;
+        }
+        m.connected = true;
+        m.transport = "websocket";
+        m.status = role === "host" ? "Hosting online" : "Joined online";
+        m.lastAction = role === "host" ? "Relay connected. Sending your world to joiners." : "Relay connected. Waiting for the host world.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        this.multiplayerSend && this.multiplayerSend(this.multiplayerHelloMessage ? this.multiplayerHelloMessage() : { type: "hello", profile: p56Profile(this) });
+        if (role === "host") this.multiplayerSend && this.multiplayerSend(this.multiplayerWorldSnapshot());
+        else this.multiplayerSend && this.multiplayerSend({ type: "requestSnapshot" });
+        this.addNotification && this.addNotification(m.status + ": " + code);
+      };
+
+      ws.onmessage = event => {
+        try { this.receiveMultiplayerMessage(JSON.parse(event.data)); } catch (e) {}
+      };
+
+      ws.onerror = () => {
+        m.lastError = "Relay WebSocket error";
+        if (!opened) {
+          m.connected = false;
+          m.transport = "offline";
+          m.status = "Relay error";
+          m.lastAction = "The Cloudflare Worker WebSocket errored before it opened.";
+        }
+        this.saveMultiplayerState && this.saveMultiplayerState();
+      };
+
+      ws.onclose = event => {
+        if (!this.multiplayerTransport || this.multiplayerTransport.ws !== ws || this.multiplayerTransport.closedByUs) return;
+        m.connected = false;
+        m.transport = "offline";
+        m.status = opened ? "Disconnected" : "Relay closed";
+        m.lastAction = opened ? "Connection to the room relay closed." : ("Relay closed before connecting. Code " + (event && event.code || "?") + ".");
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        this.addNotification && this.addNotification(m.status);
+      };
+      return true;
+    };
+
+    BlockboundGame.prototype.hostCurrentWorldRoom = function () {
+      if (!this.player || !Array.isArray(this.world)) {
+        this.newGame("host-" + Date.now(), Object.assign(defaultWorldOptions(this.nextWorldName ? this.nextWorldName() : "World"), {
+          name: this.nextWorldName ? this.nextWorldName() : "World",
+          difficulty: this.settings && this.settings.difficulty || "Normal",
+          texturePack: this.settings && this.settings.texturePack || "Imported",
+          startingChest: true
+        }));
+      }
+      if (this.saveGame) this.saveGame(true);
+      const m = this.ensureMultiplayerState();
+      const code = this.generateRoomCode ? this.generateRoomCode() : Math.random().toString(36).slice(2, 8).toUpperCase();
+      m.mode = "host";
+      m.host = true;
+      m.roomCode = code;
+      m.joinCode = code;
+      m.connected = false;
+      m.transport = "connecting";
+      m.status = "Connecting to relay";
+      m.lastAction = "Hosting " + ((this.worldMeta && this.worldMeta.name) || "this world") + ".";
+      m.snapshotApplied = true;
+      this.saveMultiplayerState && this.saveMultiplayerState();
+      this.state = "playing";
+      this.menuMode = "main";
+      this.inventoryOpen = false;
+      this.questOpen = false;
+      this.playTone && this.playTone(760, 0.06);
+      if (this.multiplayerUseLocalRelay && this.multiplayerUseLocalRelay()) return this.multiplayerOpenLocalRelay("host", code);
+      return this.multiplayerOpenWebSocket("host", code);
+    };
+
+    BlockboundGame.prototype.hostWorldRoom = function (worldId) {
+      if (worldId) {
+        if (this.player && this.saveGame) this.saveGame(true);
+        const ok = this.loadWorld ? this.loadWorld(worldId) : false;
+        if (!ok) {
+          this.addNotification && this.addNotification("Could not load that world");
+          return false;
+        }
+      }
+      return this.hostCurrentWorldRoom();
+    };
+
+    BlockboundGame.prototype.hostRoomCode = function () {
+      this.menuMode = "multiplayerHostWorlds";
+      this.state = "mainMenu";
+      p56ResetStaleState(this);
+      return true;
+    };
+
+    BlockboundGame.prototype.joinRoomCode = function (code) {
+      const m = this.ensureMultiplayerState();
+      const next = this.normalizeRoomCode ? this.normalizeRoomCode(code || m.joinCode) : String(code || m.joinCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      if (next.length < 4) {
+        m.status = "Enter a longer code";
+        m.lastAction = "Room codes need at least 4 characters.";
+        this.playTone && this.playTone(120, 0.04);
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        return false;
+      }
+      m.mode = "join";
+      m.host = false;
+      m.roomCode = next;
+      m.joinCode = next;
+      m.connected = false;
+      m.transport = "connecting";
+      m.status = "Connecting to relay";
+      m.lastAction = "Joining room " + next + ". Waiting for the host world.";
+      m.snapshotApplied = false;
+      this.saveMultiplayerState && this.saveMultiplayerState();
+      this.ensurePlayerProfile && this.ensurePlayerProfile();
+      if (this.ensureMultiplayerWorld) this.ensureMultiplayerWorld("join", next);
+      this.state = "playing";
+      this.menuMode = "main";
+      this.inventoryOpen = false;
+      this.questOpen = false;
+      this.playTone && this.playTone(650, 0.05);
+      if (this.multiplayerUseLocalRelay && this.multiplayerUseLocalRelay()) return this.multiplayerOpenLocalRelay("join", next);
+      return this.multiplayerOpenWebSocket("join", next);
+    };
+
+    const __bb56Disconnect = BlockboundGame.prototype.disconnectMultiplayer;
+    BlockboundGame.prototype.disconnectMultiplayer = function (silent) {
+      const ok = __bb56Disconnect ? __bb56Disconnect.call(this, silent) : true;
+      const m = this.ensureMultiplayerState();
+      m.connected = false;
+      m.transport = "offline";
+      m.status = "Offline";
+      m.players = 0;
+      m.lastAction = "Disconnected. Choose Host World or enter a room code.";
+      this.saveMultiplayerState && this.saveMultiplayerState();
+      return ok;
+    };
+
+    function p56PanelText(game, ctx, text, x, y, w) {
+      ctx.fillStyle = "#aebbd0";
+      ctx.font = "12px monospace";
+      if (game.wrapText) game.wrapText(ctx, text, x, y, w, 16);
+      else ctx.fillText(text, x, y);
+    }
+
+    function p56Input(game, ctx, x, y, w, h, value, focused) {
+      ctx.fillStyle = focused ? "rgba(112,214,255,0.18)" : "rgba(255,255,255,0.07)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = focused ? "#70d6ff" : "rgba(255,255,255,0.22)";
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 20px monospace";
+      ctx.fillText((value || "") + (focused && Math.floor(performance.now() / 420) % 2 === 0 ? "_" : ""), x + 14, y + 27);
+      const b = game.button(x, y, w, h, "roomCode", () => { game.profileEditingField = "roomCode"; }, true);
+      b.customDraw = true;
+      game.buttons.push(b);
+    }
+
+    BlockboundGame.prototype.drawMultiplayerMenu = function (ctx) {
+      p56ResetStaleState(this);
+      const m = this.ensureMultiplayerState();
+      const p = this.ensurePlayerProfile ? this.ensurePlayerProfile() : {};
+      const relayHost = (() => { try { return new URL(this.multiplayerEndpointSetting(), location.href).host; } catch (e) { return "not set"; } })();
+      this.drawMenuBackdrop(ctx);
+      this.buttons = [];
+      this.drawPixelPanel(ctx, 76, 50, 808, 438, "rgba(12,18,31,0.93)", "rgba(180,210,255,0.34)");
+      if (this.drawModernText) this.drawModernText(ctx, "Multiplayer", 116, 100, "#fff7bf", "bold 30px monospace");
+      else { ctx.fillStyle = "#fff7bf"; ctx.font = "bold 30px monospace"; ctx.fillText("Multiplayer", 116, 100); }
+      p56PanelText(this, ctx, "Host one of your saved worlds, or enter a friend's room code to join. Relay: " + relayHost, 116, 126, 720);
+
+      // Player card
+      this.drawPixelPanel(ctx, 116, 168, 210, 210, "rgba(20,29,46,0.88)", "rgba(112,214,255,0.22)");
+      if (this.drawProfileAvatar) this.drawProfileAvatar(ctx, p, 150, 246, 2.2, { name: true, running: true });
+      ctx.fillStyle = "#8fa2bd";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText("PLAYER", 234, 224);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 17px monospace";
+      ctx.fillText(String(p.username || "Player").slice(0, 14), 234, 250);
+      this.buttons.push(this.button(210, 315, 96, 30, "Edit", () => { this.menuMode = "profile"; }, true));
+
+      // Host card
+      this.drawPixelPanel(ctx, 350, 168, 236, 210, "rgba(20,29,46,0.88)", "rgba(246,211,101,0.24)");
+      ctx.fillStyle = "#fff7bf";
+      ctx.font = "bold 21px monospace";
+      ctx.fillText("Host World", 378, 214);
+      p56PanelText(this, ctx, "Pick a saved world to host. Other players join with your room code and see your blocks, chests, and weather.", 378, 242, 178);
+      const hostBtn = this.button(378, 322, 176, 38, "Choose World", () => { this.menuMode = "multiplayerHostWorlds"; this.worldListScroll = 0; }, true);
+      hostBtn.primary = true;
+      this.buttons.push(hostBtn);
+
+      // Join card
+      this.drawPixelPanel(ctx, 610, 168, 236, 210, "rgba(20,29,46,0.88)", "rgba(112,214,255,0.22)");
+      ctx.fillStyle = "#fff7bf";
+      ctx.font = "bold 21px monospace";
+      ctx.fillText("Join Code", 638, 214);
+      p56Input(this, ctx, 638, 244, 160, 38, m.joinCode || "", this.profileEditingField === "roomCode");
+      const joinBtn = this.button(638, 294, 160, 38, "Join Room", () => this.joinRoomCode(), true);
+      joinBtn.primary = true;
+      this.buttons.push(joinBtn);
+      ctx.fillStyle = m.connected ? "#7be989" : m.status && /error|timeout|closed|blocked/i.test(m.status) ? "#ff8f8f" : "#f6d365";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("Status: " + (m.status || "Offline"), 638, 352);
+
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "12px monospace";
+      ctx.fillText(m.lastAction || "Ready.", 116, 414);
+      this.buttons.push(this.button(680, 422, 116, 36, "Disconnect", () => this.disconnectMultiplayer(), !!(m.connected || m.transport === "connecting")));
+      this.buttons.push(this.button(808, 422, 60, 36, "Back", () => { this.profileEditingField = ""; this.menuMode = "main"; }, true));
+      this.drawButtons(ctx);
+    };
+
+    BlockboundGame.prototype.drawMultiplayerHostWorldsMenu = function (ctx) {
+      p56ResetStaleState(this);
+      const worlds = this.loadWorldList ? this.loadWorldList() : [];
+      this.savedWorlds = worlds;
+      this.drawMenuBackdrop(ctx);
+      this.buttons = [];
+      this.drawPixelPanel(ctx, 110, 42, 740, 456, "rgba(12,18,31,0.93)", "rgba(180,210,255,0.34)");
+      if (this.drawModernText) this.drawModernText(ctx, "Choose World to Host", 148, 92, "#fff7bf", "bold 28px monospace");
+      else { ctx.fillStyle = "#fff7bf"; ctx.font = "bold 28px monospace"; ctx.fillText("Choose World to Host", 148, 92); }
+      p56PanelText(this, ctx, "The selected world becomes the shared room world. Joiners use the room code you get after hosting.", 148, 118, 620);
+
+      const pageSize = 4;
+      const maxPage = Math.max(0, Math.ceil(worlds.length / pageSize) - 1);
+      this.worldListScroll = clamp(this.worldListScroll || 0, 0, maxPage);
+      const visible = worlds.slice(this.worldListScroll * pageSize, this.worldListScroll * pageSize + pageSize);
+      const listX = 148, rowY = 172, rowW = 664, rowH = 62;
+      if (!visible.length) {
+        ctx.fillStyle = "rgba(16,22,34,0.88)";
+        ctx.fillRect(listX, rowY, rowW, rowH);
+        ctx.strokeStyle = "#8aa0bf";
+        ctx.strokeRect(listX, rowY, rowW, rowH);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 17px monospace";
+        ctx.fillText("No saved worlds found", listX + 18, rowY + 28);
+        ctx.fillStyle = "#9fb0c8";
+        ctx.font = "12px monospace";
+        ctx.fillText("Create a new world and host it straight away.", listX + 18, rowY + 48);
+      }
+      visible.forEach((meta, i) => {
+        const y = rowY + i * 68;
+        ctx.fillStyle = "rgba(16,22,34,0.92)";
+        ctx.fillRect(listX, y, rowW, rowH);
+        ctx.strokeStyle = "#8aa0bf";
+        ctx.strokeRect(listX, y, rowW, rowH);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 18px monospace";
+        ctx.fillText(String(meta.name || "World").slice(0, 30), listX + 18, y + 25);
+        ctx.fillStyle = "#9fb0c8";
+        ctx.font = "bold 13px monospace";
+        ctx.fillText((meta.gameMode || "Survival") + "  •  " + (meta.difficulty || "Normal") + "  •  " + (meta.worldSize || "Medium"), listX + 18, y + 47);
+        const btn = this.button(listX + rowW - 126, y + 12, 96, 38, "Host", () => this.hostWorldRoom(meta.id), true);
+        btn.primary = true;
+        this.buttons.push(btn);
+      });
+
+      const createBtn = this.button(148, 442, 190, 36, "Create New & Host", () => {
+        this.newGame("host-" + Date.now(), Object.assign(defaultWorldOptions(this.nextWorldName ? this.nextWorldName() : "World"), {
+          name: this.nextWorldName ? this.nextWorldName() : "World",
+          difficulty: this.settings && this.settings.difficulty || "Normal",
+          texturePack: this.settings && this.settings.texturePack || "Imported",
+          startingChest: true
+        }));
+        this.hostCurrentWorldRoom();
+      }, true);
+      createBtn.primary = true;
+      this.buttons.push(createBtn);
+      if (maxPage > 0) {
+        this.buttons.push(this.button(510, 442, 82, 36, "Prev", () => { this.worldListScroll = Math.max(0, this.worldListScroll - 1); }, this.worldListScroll > 0));
+        this.buttons.push(this.button(602, 442, 82, 36, "Next", () => { this.worldListScroll = Math.min(maxPage, this.worldListScroll + 1); }, this.worldListScroll < maxPage));
+      }
+      this.buttons.push(this.button(704, 442, 108, 36, "Back", () => { this.menuMode = "multiplayer"; }, true));
+      this.drawButtons(ctx);
+    };
+
+    const __bb56DrawMainMenu = BlockboundGame.prototype.drawMainMenu;
+    BlockboundGame.prototype.drawMainMenu = function (ctx) {
+      if (this.menuMode === "multiplayer") return this.drawMultiplayerMenu(ctx);
+      if (this.menuMode === "multiplayerHostWorlds") return this.drawMultiplayerHostWorldsMenu(ctx);
+      return __bb56DrawMainMenu.call(this, ctx);
+    };
+
+    const __bb56DrawHud = BlockboundGame.prototype.drawMultiplayerHud;
+    BlockboundGame.prototype.drawMultiplayerHud = function (ctx) {
+      const m = this.multiplayerState;
+      if (!m || this.state !== "playing" || (!m.connected && m.transport !== "connecting")) return;
+      const count = Object.keys(this.remotePlayers || {}).length + (m.connected ? 1 : 0);
+      ctx.save();
+      ctx.fillStyle = "rgba(4,8,16,0.70)";
+      ctx.fillRect(W - 276, 18, 256, 44);
+      ctx.strokeStyle = m.connected ? "#7be989" : "#f6d365";
+      ctx.strokeRect(W - 276.5, 18.5, 255, 43);
+      ctx.fillStyle = "#eaf2ff";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText((m.mode === "host" ? "Hosting" : "Joined") + " room " + (m.roomCode || "?"), W - 266, 34);
+      ctx.fillStyle = m.connected ? "#7be989" : "#f6d365";
+      ctx.fillText((m.status || "Offline") + " | " + count + " player" + (count === 1 ? "" : "s"), W - 266, 50);
+      ctx.restore();
+    };
+  })();
+
   function mount(options) {
     return new BlockboundGame(options || {});
   }
