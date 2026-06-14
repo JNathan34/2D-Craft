@@ -24142,6 +24142,322 @@
     setTimeout(function () { installDebugGuard64(); log64("info", "loaded", PATCH64); }, 1250);
   })();
 
+
+  // Patch 65: input-safe multiplayer queue and hard freeze watchdog.
+  // This pass stops websocket bursts from applying directly during key input/sprint,
+  // clears stuck movement keys on tab/blur/snapshot, and keeps the render loop alive
+  // even if a multiplayer packet or remote player draw misbehaves.
+  (function () {
+    const PATCH65 = "input-queue-freeze-watchdog-2026-06-14";
+    const QUEUE_MAX = 80;
+    const WORLD_PATCH_MIN_GAP = 240;
+    const SAFE_MODE_MS = 2500;
+
+    function now65() { return Date.now ? Date.now() : new Date().getTime(); }
+    function perf65() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : now65(); }
+    function clamp65(v, a, b) { v = Number(v); if (!Number.isFinite(v)) v = 0; return Math.max(a, Math.min(b, v)); }
+    function log65(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) window.BB_DEBUG.log(level || "log", "Patch65", args.join(" "));
+        else if (typeof console !== "undefined") (console[level] || console.log).apply(console, ["Patch65"].concat(args));
+      } catch (e) {}
+    }
+    function state65(game) { try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); } catch (e) { return game.multiplayerState || {}; } }
+    function own65(game) { try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; } catch (e) { return ""; } }
+    function room65(game) { try { const m = state65(game); return String((m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); } catch (e) { return ""; } }
+    function connected65(game) {
+      try {
+        const m = state65(game), t = game.multiplayerTransport || {};
+        const wsOpen = !!(t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN);
+        return !!(m && m.connected && (wsOpen || t.channel));
+      } catch (e) { return false; }
+    }
+    function msg65(raw) { return raw && raw.data && typeof raw.data === "object" ? raw.data : raw; }
+    function msgType65(raw) { const m = msg65(raw); return m && typeof m === "object" ? String(m.type || "") : ""; }
+    function isMovementKey65(key) { return /^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| |shift|control)$/i.test(String(key || "")); }
+    function clearStuckKeys65(game, keepTab) {
+      try {
+        if (!game || !game.keys) return;
+        const tab = !!game.keys.tab;
+        game.keys = Object.create(null);
+        if (keepTab && tab) game.keys.tab = true;
+        if (game.mouse) { game.mouse.down = false; game.mouse.right = false; game.mouse.clicked = false; game.mouse.rightClicked = false; }
+        if (game.touch) {
+          game.touch.buttons = Object.create(null);
+          game.touch.activeButtons = Object.create(null);
+          if (game.touch.joystick) { game.touch.joystick.active = false; game.touch.joystick.dx = 0; game.touch.joystick.dy = 0; game.touch.joystick.mag = 0; }
+          game.touch.worldMining = false;
+        }
+      } catch (e) {}
+    }
+    function sanitizePlayer65(game) {
+      try {
+        const p = game.player;
+        if (!p) return;
+        const maxX = (game.world && game.world[0] ? game.world[0].length : WORLD_W) * TILE - 48;
+        const maxY = (game.world ? game.world.length : WORLD_H) * TILE + 400;
+        if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) {
+          const spawn = game.spawnPoint || { x: 6 * TILE, y: 40 * TILE };
+          p.x = Number(spawn.x) || 6 * TILE;
+          p.y = Number(spawn.y) || 40 * TILE;
+          p.vx = 0; p.vy = 0;
+          log65("warn", "recovered invalid player position");
+        }
+        p.x = clamp65(p.x, 0, Math.max(64, maxX));
+        p.y = clamp65(p.y, -200, Math.max(400, maxY));
+        p.vx = clamp65(p.vx, -900, 900);
+        p.vy = clamp65(p.vy, -1200, 1400);
+        p.facing = (Number(p.facing) || 1) < 0 ? -1 : 1;
+        if (game.camera) {
+          if (!Number.isFinite(Number(game.camera.x))) game.camera.x = Math.max(0, p.x - W / 2);
+          if (!Number.isFinite(Number(game.camera.y))) game.camera.y = Math.max(0, p.y - H / 2);
+          game.camera.x = clamp65(game.camera.x, 0, Math.max(0, (game.world && game.world[0] ? game.world[0].length : WORLD_W) * TILE));
+          game.camera.y = clamp65(game.camera.y, 0, Math.max(0, (game.world ? game.world.length : WORLD_H) * TILE));
+        }
+      } catch (e) {}
+    }
+    function normalizeRemote65(game) {
+      try {
+        const remotes = game.remotePlayers || {};
+        let count = 0;
+        for (const id of Object.keys(remotes)) {
+          const r = remotes[id];
+          if (!r || typeof r !== "object") { delete remotes[id]; continue; }
+          const p = r.player = r.player && typeof r.player === "object" ? r.player : {};
+          p.x = clamp65(p.x, -2000, WORLD_W * TILE + 2000);
+          p.y = clamp65(p.y, -2000, WORLD_H * TILE + 2000);
+          p.w = clamp65(p.w || 22, 8, 60);
+          p.h = clamp65(p.h || 42, 12, 90);
+          p.vx = clamp65(p.vx, -900, 900);
+          p.vy = clamp65(p.vy, -1200, 1400);
+          p.facing = (Number(p.facing) || 1) < 0 ? -1 : 1;
+          count++;
+          if (count > 12) delete remotes[id];
+        }
+      } catch (e) {}
+    }
+
+    // Ignore held-key repeat for action keys. Movement still works because the key state stays true.
+    const oldHandleKey65 = BlockboundGame.prototype.handleKeyPress;
+    BlockboundGame.prototype.handleKeyPress = function (key, event) {
+      try {
+        key = String(key || "").toLowerCase();
+        this.__bb65LastKeyAt = now65();
+        if (event && event.repeat && !isMovementKey65(key)) {
+          if (["e", "q", "f", "escape", "1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(key)) event.preventDefault();
+          return;
+        }
+        if (event && (key === "tab" || key === "shift" || key === "control" || key === " ")) event.preventDefault();
+      } catch (e) {}
+      return oldHandleKey65 ? oldHandleKey65.call(this, key, event) : undefined;
+    };
+
+    // Process noisy websocket packets inside the game loop instead of directly in the browser message event.
+    const coreReceive65 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const message = msg65(raw);
+      const type = msgType65(raw);
+      if (!message || typeof message !== "object") return coreReceive65 ? coreReceive65.call(this, raw) : false;
+      if (this.__bb65ProcessingQueue || this.__bb65ImmediateReceive) return coreReceive65 ? coreReceive65.call(this, raw) : false;
+      const m = state65(this);
+      if (message.room && m.roomCode && message.room !== m.roomCode) return false;
+      if (message.clientId && message.clientId === own65(this) && type !== "welcome" && type !== "pong") return false;
+      // Handshake and snapshot packets must stay immediate so joining still feels quick.
+      if (/^(welcome|hello|requestSnapshot|worldSnapshotStart|worldSnapshotChunk|worldSnapshotEnd|worldSnapshot|leave|hostChanged|chat)$/i.test(type)) {
+        this.__bb65ImmediateReceive = true;
+        try {
+          const out = coreReceive65 ? coreReceive65.call(this, raw) : false;
+          if (/^worldSnapshot(End)?$/i.test(type) || type === "worldSnapshotEnd" || type === "worldSnapshot") {
+            this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+            clearStuckKeys65(this, false);
+            sanitizePlayer65(this);
+          }
+          return out;
+        } finally { this.__bb65ImmediateReceive = false; }
+      }
+      if (type === "player") {
+        this.__bb65LatestPlayers = this.__bb65LatestPlayers || Object.create(null);
+        const id = String(message.clientId || "");
+        if (id) this.__bb65LatestPlayers[id] = raw;
+        return true;
+      }
+      if (type === "clock") { this.__bb65LatestClock = raw; return true; }
+      if (type === "worldPatch") {
+        this.__bb65PatchQueue = this.__bb65PatchQueue || [];
+        if (this.__bb65PatchQueue.length >= 12) this.__bb65PatchQueue.shift();
+        this.__bb65PatchQueue.push(raw);
+        return true;
+      }
+      if (type === "ping" || type === "pong" || type === "itemDrop" || type === "itemPickup") {
+        this.__bb65FastQueue = this.__bb65FastQueue || [];
+        if (this.__bb65FastQueue.length < QUEUE_MAX) this.__bb65FastQueue.push(raw);
+        return true;
+      }
+      return coreReceive65 ? coreReceive65.call(this, raw) : false;
+    };
+
+    function processQueued65(game, budget) {
+      const start = perf65();
+      game.__bb65ProcessingQueue = true;
+      try {
+        if (game.__bb65FastQueue && game.__bb65FastQueue.length) {
+          let n = 0;
+          while (game.__bb65FastQueue.length && n++ < 8 && perf65() - start < budget) {
+            coreReceive65 && coreReceive65.call(game, game.__bb65FastQueue.shift());
+          }
+        }
+        if (game.__bb65LatestClock && perf65() - start < budget) {
+          const raw = game.__bb65LatestClock; game.__bb65LatestClock = null;
+          coreReceive65 && coreReceive65.call(game, raw);
+        }
+        if (game.__bb65LatestPlayers && perf65() - start < budget) {
+          const latest = game.__bb65LatestPlayers; game.__bb65LatestPlayers = Object.create(null);
+          for (const id of Object.keys(latest).slice(-12)) {
+            if (perf65() - start >= budget) { game.__bb65LatestPlayers[id] = latest[id]; continue; }
+            coreReceive65 && coreReceive65.call(game, latest[id]);
+          }
+        }
+        const n = now65();
+        if (game.__bb65PatchQueue && game.__bb65PatchQueue.length && n - (game.__bb65LastPatchApplyAt || 0) >= WORLD_PATCH_MIN_GAP && perf65() - start < budget) {
+          const raw = game.__bb65PatchQueue.pop();
+          game.__bb65PatchQueue.length = 0;
+          game.__bb65LastPatchApplyAt = n;
+          coreReceive65 && coreReceive65.call(game, raw);
+        }
+      } catch (e) {
+        log65("error", "queue processing failed", e && (e.stack || e.message));
+        game.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+      } finally { game.__bb65ProcessingQueue = false; }
+    }
+
+    const oldUpdateMultiplayer65 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      dt = clamp65(dt, 0, 0.05);
+      processQueued65(this, 4.5);
+      const before = perf65();
+      const result = oldUpdateMultiplayer65 ? oldUpdateMultiplayer65.call(this, dt) : undefined;
+      const took = perf65() - before;
+      if (took > 70) {
+        this.__bb65SlowFrames = (this.__bb65SlowFrames || 0) + 1;
+        this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+        if (!this.__bb65LastSlowLog || now65() - this.__bb65LastSlowLog > 4000) {
+          this.__bb65LastSlowLog = now65();
+          log65("warn", "slow multiplayer update", Math.round(took) + "ms", "slow=" + this.__bb65SlowFrames);
+        }
+      }
+      sanitizePlayer65(this);
+      normalizeRemote65(this);
+      return result;
+    };
+
+    const oldLoop65 = BlockboundGame.prototype.loop;
+    BlockboundGame.prototype.loop = function (now) {
+      const frameStart = perf65();
+      const limit = Number(this.settings && this.settings.fpsLimit);
+      if (limit > 0) {
+        const minFrame = 1000 / limit;
+        if (this._bbLastFrameTime && now - this._bbLastFrameTime < minFrame - 1) {
+          requestAnimationFrame(this.loop);
+          return;
+        }
+        this._bbLastFrameTime = now;
+      }
+      const dt = Math.min(0.033, Math.max(0, (now - (this.last || now)) / 1000 || 0));
+      this.last = now;
+      this.fpsAccum += dt; this.fpsFrames++;
+      if (this.fpsAccum >= 0.5) { this.fps = Math.round(this.fpsFrames / this.fpsAccum); this.fpsAccum = 0; this.fpsFrames = 0; }
+      try {
+        if (this.__bb65SafeModeUntil && perf65() < this.__bb65SafeModeUntil) {
+          // During recovery after a snapshot/slow frame, do less optional work but keep movement/rendering alive.
+          if (this.keys && (this.keys.shift || this.keys.control) && this.__bb65LastKeyAt && now65() - this.__bb65LastKeyAt > 3000) clearStuckKeys65(this, !!this.keys.tab);
+        }
+        this.update(dt);
+        sanitizePlayer65(this);
+      } catch (error) {
+        this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+        clearStuckKeys65(this, false);
+        log65("error", "update crashed", error && (error.stack || error.message));
+        try { this.reportRuntimeError(error); } catch (e) {}
+      }
+      try {
+        normalizeRemote65(this);
+        this.draw();
+      } catch (error) {
+        this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+        log65("error", "draw crashed", error && (error.stack || error.message));
+        try { this.reportRuntimeError(error); } catch (e) {}
+      }
+      try { this.writeStatus(); } catch (e) {}
+      if (this.mouse) { this.mouse.clicked = false; this.mouse.rightClicked = false; }
+      const took = perf65() - frameStart;
+      if (took > 120) {
+        this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+        if (!this.__bb65LastFrameLog || now65() - this.__bb65LastFrameLog > 4000) {
+          this.__bb65LastFrameLog = now65();
+          log65("warn", "slow frame recovered", Math.round(took) + "ms");
+        }
+      }
+      requestAnimationFrame(this.loop);
+    };
+
+    const oldDrawRemote65 = BlockboundGame.prototype.drawRemotePlayers;
+    BlockboundGame.prototype.drawRemotePlayers = function (ctx) {
+      try {
+        normalizeRemote65(this);
+        if (this.__bb65SafeModeUntil && perf65() < this.__bb65SafeModeUntil) {
+          const remotes = Object.values(this.remotePlayers || {}).slice(0, 8);
+          if (!remotes.length) return;
+          ctx.save();
+          for (const r of remotes) {
+            const p = r.player || {};
+            ctx.fillStyle = "rgba(80,170,255,0.86)";
+            ctx.fillRect(Math.round((p.x || 0) + 3), Math.round((p.y || 0) + 4), 18, 34);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "9px monospace";
+            const name = r.profile && r.profile.username ? String(r.profile.username).slice(0, 12) : "Player";
+            ctx.fillText(name, Math.round((p.x || 0) - 4), Math.round((p.y || 0) - 6));
+          }
+          ctx.restore();
+          return;
+        }
+        return oldDrawRemote65 ? oldDrawRemote65.call(this, ctx) : undefined;
+      } catch (e) {
+        this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+        log65("error", "remote draw failed", e && (e.message || e));
+      }
+    };
+
+    const oldApplySnapshot65 = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    if (oldApplySnapshot65) {
+      BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+        const result = oldApplySnapshot65.call(this, snapshot);
+        this.__bb65SafeModeUntil = perf65() + SAFE_MODE_MS;
+        this.__bb65PatchQueue = [];
+        this.__bb65LatestPlayers = Object.create(null);
+        this.__bb65LatestClock = null;
+        clearStuckKeys65(this, false);
+        sanitizePlayer65(this);
+        return result;
+      };
+    }
+
+    // Reset stuck keys when focus is lost or Tab/Shift leaves the browser in an odd state.
+    if (typeof window !== "undefined" && !window.__bb65KeySafetyInstalled) {
+      window.__bb65KeySafetyInstalled = true;
+      window.addEventListener("blur", function () { try { clearStuckKeys65(window.BlockboundRuntime && window.BlockboundRuntime.instance, false); } catch (e) {} }, true);
+      document.addEventListener("visibilitychange", function () { try { if (document.hidden) clearStuckKeys65(window.BlockboundRuntime && window.BlockboundRuntime.instance, false); } catch (e) {} }, true);
+      window.addEventListener("keyup", function (event) {
+        try {
+          const g = window.BlockboundRuntime && window.BlockboundRuntime.instance;
+          if (g && g.keys) g.keys[String(event.key || "").toLowerCase()] = false;
+        } catch (e) {}
+      }, true);
+    }
+
+    setTimeout(function () { log65("info", "loaded", PATCH65); }, 300);
+  })();
+
   function mount(options) {
     const instance = new BlockboundGame(options || {});
     try { window.BlockboundRuntime = window.BlockboundRuntime || {}; window.BlockboundRuntime.instance = instance; } catch (e) {}

@@ -332,3 +332,9 @@ The game now uses the Cloudflare Worker relay URL directly and sends a full comp
 - Blocked joiners from sending passive/open/close/furnace tick patches; joiners still send block changes and actual chest/station slot edits.
 - Deduplicated and throttled shared chest/station patches to reduce freeze risk.
 - Removed duplicate ping/pong handling from older multiplayer patches.
+
+## Patch 65 - input queue freeze watchdog
+- Added safer multiplayer message queue so player/clock/worldPatch packets apply inside the game loop instead of directly from WebSocket callbacks.
+- Added movement/sprint key safety, stuck-key reset on blur/snapshot, and repeat-key protection.
+- Added hard render/update watchdog with recovery logs if a frame stalls.
+- Added safer remote-player drawing and data sanitising to stop bad packets freezing the canvas.
