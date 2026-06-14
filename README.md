@@ -324,3 +324,11 @@ Flow:
 3. Second player opens Multiplayer -> enters code -> Join Room.
 
 The game now uses the Cloudflare Worker relay URL directly and sends a full compressed world snapshot when hosting, so joiners receive the actual hosted world instead of a separate local room world. Live block, chest, door, fluid, time, and weather patches are then relayed after joining.
+
+
+## Patch 63 - multiplayer freeze throttle
+- Quieted debug-console traffic spam so player/clock/worldPatch logs no longer re-render the console hundreds of times.
+- Blocked repeated shared-state worldPatch echoes after receiving remote patches.
+- Blocked joiners from sending passive/open/close/furnace tick patches; joiners still send block changes and actual chest/station slot edits.
+- Deduplicated and throttled shared chest/station patches to reduce freeze risk.
+- Removed duplicate ping/pong handling from older multiplayer patches.

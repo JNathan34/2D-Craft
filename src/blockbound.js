@@ -23461,6 +23461,290 @@
     dbg62("info", "loaded", PATCH62);
   })();
 
+
+
+  // Patch 63: multiplayer freeze fix - quiet traffic logs and stop joiners/hosts echoing huge shared patches.
+  // This keeps the debug console useful but prevents repeated worldPatch/player/clock logs from locking the screen.
+  (function () {
+    const PATCH63 = "mp-freeze-throttle-2026-06-14";
+
+    function state63(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); }
+      catch (e) { return game.multiplayerState || {}; }
+    }
+    function own63(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; }
+      catch (e) { return ""; }
+    }
+    function now63() { return Date.now ? Date.now() : new Date().getTime(); }
+    function safeStr63(value) {
+      try {
+        if (value === undefined) return "undefined";
+        if (value === null) return "null";
+        if (typeof value === "string") return value;
+        if (typeof value === "number" || typeof value === "boolean") return String(value);
+        return JSON.stringify(value);
+      } catch (e) { try { return String(value); } catch (_) { return "[unprintable]"; } }
+    }
+    function log63(level) {
+      try {
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) {
+          window.BB_DEBUG.log.apply(window.BB_DEBUG, arguments);
+        } else if (typeof console !== "undefined") {
+          const args = Array.prototype.slice.call(arguments, 1);
+          (console[level] || console.log).apply(console, ["Patch63"].concat(args));
+        }
+      } catch (e) {}
+    }
+    function cloneLite63(value) {
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+    function patchKind63(msg) {
+      if (!msg || msg.type !== "worldPatch") return "other";
+      const changes = Array.isArray(msg.changes) ? msg.changes.length : 0;
+      if (changes > 0) return "tiles";
+      if (msg.chests || msg.stationSlots || msg.tombstones || msg.doorStates || msg.fluidLevels || msg.droppedItems) return "shared";
+      return "empty";
+    }
+    function slimPatch63(msg) {
+      if (!msg || typeof msg !== "object") return msg;
+      const changes = Array.isArray(msg.changes) ? msg.changes.slice(0, 600) : [];
+      return {
+        reason: msg.reason || "",
+        kind: patchKind63(msg),
+        changes: changes,
+        changeCount: Array.isArray(msg.changes) ? msg.changes.length : 0,
+        chests: msg.chests || null,
+        stationSlots: msg.stationSlots || null,
+        doorStates: msg.doorStates || null,
+        tombstones: msg.tombstones || null,
+        fluidLevels: msg.fluidLevels || null,
+        droppedItems: msg.droppedItems || null
+      };
+    }
+    function fp63(value) {
+      try { return JSON.stringify(slimPatch63(value)); }
+      catch (e) { return String((value && value.reason) || "") + ":" + String((value && value.type) || ""); }
+    }
+    function isConnected63(game) {
+      const m = state63(game);
+      const t = game.multiplayerTransport || {};
+      return !!(m && m.connected) || !!(t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN) || !!t.channel;
+    }
+    function role63(game) {
+      const m = state63(game);
+      return (m && (m.mode || (m.host ? "host" : "join"))) || "";
+    }
+    function reason63(msg) { return String((msg && msg.reason) || ""); }
+    function isNoisyReason63(reason) {
+      return /^(open-|close-|furnace-tick-|open-chest|open-station|close-chest|close-station)/i.test(reason || "");
+    }
+    function isCriticalReason63(reason) {
+      return /^(chest-slot|chest-click|station-slot|station-output|consume-station|tombstone-transfer|tile|block|door|fluid|shared-drop|item)/i.test(reason || "");
+    }
+
+    // Replace the temporary debug console logger with a filtered version.
+    // The old debug console was doing a DOM render for every player/clock packet, which could freeze the canvas.
+    if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log && !window.__bb63FilteredDebug) {
+      window.__bb63FilteredDebug = true;
+      const rawLog = window.BB_DEBUG.log.bind(window.BB_DEBUG);
+      const counters = { player: 0, clock: 0, patch: 0, ping: 0, other: 0 };
+      let lastSummary = 0;
+      function flushSummary(force) {
+        const now = now63();
+        if (!force && now - lastSummary < 8000) return;
+        lastSummary = now;
+        const total = counters.player + counters.clock + counters.patch + counters.ping + counters.other;
+        if (!total) return;
+        const line = "traffic quieted: player=" + counters.player + " clock=" + counters.clock + " patch=" + counters.patch + " ping=" + counters.ping + " other=" + counters.other;
+        counters.player = counters.clock = counters.patch = counters.ping = counters.other = 0;
+        rawLog("info", "Patch63", line);
+      }
+      window.BB_DEBUG.log = function () {
+        try {
+          const args = Array.prototype.slice.call(arguments);
+          const level = String(args[0] || "log").toLowerCase();
+          const text = args.slice(1).map(safeStr63).join(" ");
+          if (/MP recv player|recv player from=|sent player|Patch59 sent player/i.test(text)) { counters.player++; flushSummary(false); return; }
+          if (/MP recv clock|recv clock from=|sent clock/i.test(text)) { counters.clock++; flushSummary(false); return; }
+          if (/MP recv worldPatch|recv worldPatch from=|Patch59 recv worldPatch|Patch59 sent worldPatch|sent shared state|applied station slots/i.test(text)) { counters.patch++; flushSummary(false); return; }
+          if (/sent ping|recv ping|sent pong|recv pong|Patch59 sent ping|Patch59 sent pong/i.test(text)) { counters.ping++; flushSummary(false); return; }
+          if (level === "log" && /worldSnapshotChunk/i.test(text)) { counters.other++; flushSummary(false); return; }
+          flushSummary(false);
+          return rawLog.apply(window.BB_DEBUG, args);
+        } catch (e) {
+          try { return rawLog.apply(window.BB_DEBUG, arguments); } catch (_) {}
+        }
+      };
+      window.BB_DEBUG.flushTrafficSummary = function () { flushSummary(true); };
+      rawLog("info", "Patch63 loaded quiet traffic logger");
+    }
+
+    const oldSend63 = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (message && typeof message === "object") {
+        const m = state63(this);
+        if (!message.clientId) message.clientId = own63(this);
+        if (!message.room && m && m.roomCode) message.room = m.roomCode;
+        if (!message.sentAt) message.sentAt = now63();
+
+        if (message.type === "worldPatch") {
+          const kind = patchKind63(message);
+          const reason = reason63(message);
+          const mode = role63(this);
+          const now = now63();
+
+          // Do not let a remote patch application schedule a patch echo back to the relay.
+          if (this.multiplayerApplyingRemote || now < (this.__bb63RemoteQuietUntil || 0)) {
+            this.__bb63BlockedEchoes = (this.__bb63BlockedEchoes || 0) + 1;
+            return true;
+          }
+
+          // Opening/closing chests/stations should be local UI only. It does not need a 7KB shared patch.
+          if (kind === "shared" && isNoisyReason63(reason)) {
+            this.__bb63BlockedNoisyShared = (this.__bb63BlockedNoisyShared || 0) + 1;
+            return true;
+          }
+
+          // Joiners should only send shared patches for actual item/slot actions, not furnace ticking or passive syncing.
+          if (mode !== "host" && kind === "shared" && reason && !isCriticalReason63(reason)) {
+            this.__bb63BlockedJoinShared = (this.__bb63BlockedJoinShared || 0) + 1;
+            return true;
+          }
+
+          // Deduplicate identical shared patches. Furnace progress/chests were spamming these and freezing joiners.
+          if (kind === "shared") {
+            const fp = fp63(message);
+            const lastFp = this.__bb63LastSharedOutFp || "";
+            const lastAt = this.__bb63LastSharedOutAt || 0;
+            const minGap = mode === "host" ? 900 : 1600;
+            if (fp === lastFp && now - lastAt < 15000) {
+              this.__bb63BlockedDuplicateShared = (this.__bb63BlockedDuplicateShared || 0) + 1;
+              return true;
+            }
+            if (now - lastAt < minGap) {
+              // Keep the latest important chest/station edit and send it once the gap passes.
+              this.__bb63QueuedSharedPatch = cloneLite63(message);
+              if (!this.__bb63QueuedSharedTimer) {
+                const game = this;
+                this.__bb63QueuedSharedTimer = setTimeout(function () {
+                  game.__bb63QueuedSharedTimer = null;
+                  const queued = game.__bb63QueuedSharedPatch;
+                  game.__bb63QueuedSharedPatch = null;
+                  if (!queued || !isConnected63(game)) return;
+                  const qfp = fp63(queued);
+                  if (qfp === game.__bb63LastSharedOutFp && now63() - (game.__bb63LastSharedOutAt || 0) < 15000) return;
+                  game.__bb63LastSharedOutFp = qfp;
+                  game.__bb63LastSharedOutAt = now63();
+                  try { oldSend63.call(game, queued); } catch (e) { log63("error", "Patch63 queued shared send failed", e && (e.stack || e.message)); }
+                }, minGap + 60);
+              }
+              return true;
+            }
+            this.__bb63LastSharedOutFp = fp;
+            this.__bb63LastSharedOutAt = now;
+          }
+
+          // Tile patches are important. Still prevent accidental huge one-frame floods.
+          if (kind === "tiles" && Array.isArray(message.changes) && message.changes.length > 1200) {
+            message.changes = message.changes.slice(-1200);
+            log63("warn", "Patch63 trimmed huge tile patch to 1200 changes");
+          }
+        }
+
+        // One clean ping/pong implementation so older patches do not send duplicate pongs.
+        if (message.type === "ping" || message.type === "pong") {
+          const now = now63();
+          if (message.type === "ping" && now - (this.__bb63LastPingOut || 0) < 1800) return true;
+          if (message.type === "pong" && now - (this.__bb63LastPongOut || 0) < 350) return true;
+          if (message.type === "ping") this.__bb63LastPingOut = now;
+          if (message.type === "pong") this.__bb63LastPongOut = now;
+        }
+      }
+      return oldSend63 ? oldSend63.call(this, message) : false;
+    };
+
+    const oldReceive63 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (msg && typeof msg === "object") {
+        const m = state63(this);
+        if (msg.room && m.roomCode && msg.room !== m.roomCode) return false;
+        if (msg.clientId && msg.clientId === own63(this)) return false;
+
+        if (msg.type === "ping") {
+          this.multiplayerSend && this.multiplayerSend({ type: "pong", pingId: msg.pingId || "", pingSentAt: msg.pingSentAt || msg.sentAt || now63(), targetClientId: msg.clientId || "" });
+          return true;
+        }
+        if (msg.type === "pong") {
+          const target = msg.targetClientId || msg.to || "";
+          if (!target || target === own63(this)) {
+            const sent = Number(msg.pingSentAt) || Number(msg.sentAt) || now63();
+            const rtt = Math.max(0, Math.min(9999, now63() - sent));
+            m.latency = Math.round(rtt);
+            if (msg.clientId && this.remotePlayers && this.remotePlayers[msg.clientId]) this.remotePlayers[msg.clientId].ping = Math.round(rtt);
+            return true;
+          }
+        }
+
+        if (msg.type === "worldPatch") {
+          const now = now63();
+          const kind = patchKind63(msg);
+          const source = msg.clientId || "unknown";
+          const fp = fp63(msg);
+          this.__bb63InboundPatchSeen = this.__bb63InboundPatchSeen || {};
+          const prev = this.__bb63InboundPatchSeen[source] || { fp: "", at: 0 };
+          if (prev.fp === fp && now - prev.at < 6000) return true;
+          if (kind === "shared" && now - (this.__bb63LastSharedInAt || 0) < 250) {
+            // Drop very rapid shared-state floods; slot changes are resent/debounced by the sender if needed.
+            this.__bb63DroppedInboundShared = (this.__bb63DroppedInboundShared || 0) + 1;
+            return true;
+          }
+          this.__bb63InboundPatchSeen[source] = { fp, at: now };
+          if (kind === "shared") this.__bb63LastSharedInAt = now;
+          // Stop delayed setSlotStack/furnace timers from echoing this remote patch back.
+          this.__bb63RemoteQuietUntil = now + 700;
+        }
+
+        if (msg.type === "worldSnapshot" || msg.type === "worldSnapshotStart" || msg.type === "worldSnapshotChunk" || msg.type === "worldSnapshotEnd") {
+          this.__bb63RemoteQuietUntil = now63() + 1000;
+        }
+      }
+      return oldReceive63 ? oldReceive63.call(this, raw) : false;
+    };
+
+    const oldApplyPatch63 = BlockboundGame.prototype.applyMultiplayerWorldPatch;
+    if (oldApplyPatch63) {
+      BlockboundGame.prototype.applyMultiplayerWorldPatch = function (patch) {
+        this.__bb63RemoteQuietUntil = now63() + 700;
+        return oldApplyPatch63.call(this, patch);
+      };
+    }
+
+    const oldUpdate63 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      const result = oldUpdate63 ? oldUpdate63.call(this, Math.min(Math.max(Number(dt) || 0, 0), 0.05)) : undefined;
+      const now = now63();
+      if (now - (this.__bb63StatusLogAt || 0) > 12000) {
+        this.__bb63StatusLogAt = now;
+        const blocked = (this.__bb63BlockedEchoes || 0) + (this.__bb63BlockedNoisyShared || 0) + (this.__bb63BlockedJoinShared || 0) + (this.__bb63BlockedDuplicateShared || 0) + (this.__bb63DroppedInboundShared || 0);
+        if (blocked > 0) {
+          log63("info", "Patch63 protected multiplayer", "blocked=" + blocked,
+            "echo=" + (this.__bb63BlockedEchoes || 0),
+            "ui=" + (this.__bb63BlockedNoisyShared || 0),
+            "join=" + (this.__bb63BlockedJoinShared || 0),
+            "dup=" + (this.__bb63BlockedDuplicateShared || 0),
+            "in=" + (this.__bb63DroppedInboundShared || 0));
+          this.__bb63BlockedEchoes = this.__bb63BlockedNoisyShared = this.__bb63BlockedJoinShared = this.__bb63BlockedDuplicateShared = this.__bb63DroppedInboundShared = 0;
+        }
+      }
+      return result;
+    };
+
+    log63("info", "loaded", PATCH63);
+  })();
+
+
   function mount(options) {
     const instance = new BlockboundGame(options || {});
     try { window.BlockboundRuntime = window.BlockboundRuntime || {}; window.BlockboundRuntime.instance = instance; } catch (e) {}
