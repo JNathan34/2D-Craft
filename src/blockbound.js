@@ -25161,6 +25161,393 @@
     setTimeout(function () { log67("info", "loaded", PATCH67); }, 700);
   })();
 
+  // Patch 68: authoritative host map sync.
+  // Older multiplayer passes could reuse a remembered "snapshot applied" flag or fall back to a
+  // locally generated room world. This makes the host's map the source of truth for every join.
+  (function () {
+    const PATCH68 = "authoritative-map-sync-2026-06-14";
+    const SNAPSHOT_ACCEPT_MS = 18000;
+    const HASH_LOG_MS = 12000;
+
+    function now68() { return Date.now ? Date.now() : new Date().getTime(); }
+    function clone68(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+    function state68(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); }
+      catch (e) { return game.multiplayerState || {}; }
+    }
+    function own68(game) {
+      try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; }
+      catch (e) { return ""; }
+    }
+    function room68(game) {
+      try {
+        const m = state68(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+    function role68(game) {
+      const m = state68(game);
+      return (m && (m.mode || (m.host ? "host" : "join"))) || "";
+    }
+    function msg68(raw) { return raw && raw.data && typeof raw.data === "object" ? raw.data : raw; }
+    function log68(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) window.BB_DEBUG.log(level || "log", "Patch68", args.join(" "));
+        else if (typeof console !== "undefined") (console[level] || console.log).apply(console, ["Patch68"].concat(args));
+      } catch (e) {}
+    }
+    function mix68(hash, value) {
+      let n = Number(value);
+      if (!Number.isFinite(n)) n = 0;
+      n = n | 0;
+      hash ^= n & 255; hash = Math.imul(hash, 16777619) >>> 0;
+      hash ^= (n >>> 8) & 255; hash = Math.imul(hash, 16777619) >>> 0;
+      hash ^= (n >>> 16) & 255; hash = Math.imul(hash, 16777619) >>> 0;
+      hash ^= (n >>> 24) & 255; hash = Math.imul(hash, 16777619) >>> 0;
+      return hash >>> 0;
+    }
+    function hashLayer68(layer, hash) {
+      layer = Array.isArray(layer) ? layer : [];
+      hash = mix68(hash, layer.length);
+      for (let y = 0; y < layer.length; y++) {
+        const row = Array.isArray(layer[y]) ? layer[y] : [];
+        hash = mix68(hash, row.length);
+        for (let x = 0; x < row.length; x++) hash = mix68(hash, row[x]);
+      }
+      return hash >>> 0;
+    }
+    function worldHash68(game) {
+      let hash = 2166136261;
+      hash = hashLayer68(game.world || [], hash);
+      hash = hashLayer68(game.worldWalls || [], hash);
+      const surface = Array.isArray(game.surface) ? game.surface : [];
+      hash = mix68(hash, surface.length);
+      for (let i = 0; i < surface.length; i++) hash = mix68(hash, surface[i]);
+      return (hash >>> 0).toString(16).padStart(8, "0");
+    }
+    function decodeLayer68(game, layer) {
+      try { return game.decodeSaveLayer ? game.decodeSaveLayer(layer) : layer; }
+      catch (e) { return layer; }
+    }
+    function stack68(stack) {
+      if (!stack || !stack.id || !ITEMS[stack.id]) return null;
+      const out = clone68(stack) || {};
+      out.count = Math.max(1, Math.min(Math.floor(Number(out.count) || 1), (ITEMS[out.id] && ITEMS[out.id].maxStack) || 64));
+      return out;
+    }
+    function inv68(inv, size) {
+      const out = Array.from({ length: size || 36 }, function () { return null; });
+      if (!Array.isArray(inv)) return out;
+      for (let i = 0; i < Math.min(out.length, inv.length); i++) out[i] = stack68(inv[i]);
+      return out;
+    }
+    function dropped68(game) {
+      const drops = Array.isArray(game.dropped) ? game.dropped : [];
+      return drops.slice(-220).map(function (d, i) {
+        if (!d || !ITEMS[d.id]) return null;
+        return {
+          dropId: d.__bb61Id || ("snap68-" + i + "-" + String(d.id)),
+          itemId: d.id,
+          count: Math.max(1, Math.floor(Number(d.count) || 1)),
+          x: Math.round(Number(d.x) || 0),
+          y: Math.round(Number(d.y) || 0),
+          vx: Math.round(Number(d.vx) || 0),
+          vy: Math.round(Number(d.vy) || 0),
+          age: Math.max(0, Number(d.age) || 0),
+          pickupDelay: Math.max(0, Number(d.pickupDelay) || 0)
+        };
+      }).filter(Boolean);
+    }
+    function annotateSnapshot68(game, snap, reason) {
+      if (!snap || typeof snap !== "object") return snap;
+      snap.type = "worldSnapshot";
+      snap.full = true;
+      snap.lite = false;
+      snap.authoritative = true;
+      snap.snapshotKind = PATCH68;
+      snap.protocol = snap.protocol || 1;
+      snap.room = snap.room || room68(game);
+      snap.clientId = snap.clientId || own68(game);
+      snap.sentAt = snap.sentAt || now68();
+      snap.reason = snap.reason || reason || "authoritative";
+      snap.worldHash = worldHash68(game);
+      snap.worldSize = ((game.world && game.world[0] && game.world[0].length) || 0) + "x" + ((game.world && game.world.length) || 0);
+      if (!snap.stationSlots) snap.stationSlots = clone68(game.stationSlots || {});
+      if (!Array.isArray(snap.droppedItems)) snap.droppedItems = dropped68(game);
+      return snap;
+    }
+    function buildFullSnapshot68(game, reason) {
+      game.ensureWallLayer && game.ensureWallLayer();
+      return annotateSnapshot68(game, {
+        type: "worldSnapshot",
+        full: true,
+        protocol: 1,
+        clientId: own68(game),
+        room: room68(game),
+        worldName: (game.worldMeta && game.worldMeta.name) || "Multiplayer World",
+        seed: game.seed || 0,
+        worldOptions: clone68(game.worldOptions || {}),
+        worldMeta: clone68(Object.assign({}, game.worldMeta || {}, { multiplayerRoom: room68(game) })),
+        spawnPoint: clone68(game.spawnPoint || null),
+        surface: clone68(game.surface || []),
+        world: game.encodeSaveLayer ? game.encodeSaveLayer(game.world || []) : clone68(game.world || []),
+        walls: game.encodeSaveLayer ? game.encodeSaveLayer(game.worldWalls || []) : clone68(game.worldWalls || []),
+        chests: clone68(game.chests || {}),
+        tombstones: clone68(game.tombstones || {}),
+        doorStates: clone68(game.doorStates || {}),
+        fluidLevels: clone68(game.fluidLevels || {}),
+        stationSlots: clone68(game.stationSlots || {}),
+        droppedItems: dropped68(game),
+        dayTime: game.dayTime || 75,
+        dayNumber: game.dayNumber || 1,
+        weather: game.weather || "Clear",
+        weatherTimer: game.weatherTimer || 90,
+        objectiveIndex: game.objectiveIndex || 0,
+        bossesDefeated: clone68(game.bossesDefeated || {}),
+        knownMaterials: clone68(game.knownMaterials || {})
+      }, reason);
+    }
+    function resetJoinSnapshot68(game, code, reason) {
+      try {
+        const m = state68(game);
+        m.mode = "join";
+        m.host = false;
+        m.roomCode = code || m.roomCode || m.joinCode || "";
+        m.joinCode = m.roomCode;
+        m.snapshotApplied = false;
+        m.status = "Downloading world";
+        m.lastAction = "Waiting for the host's exact map...";
+        game.__bb64SnapshotAppliedOnce = false;
+        game.__bb66SnapshotAppliedOnce = false;
+        game.__bb66SnapshotQueue = [];
+        game.__bb66SnapshotChunks = Object.create(null);
+        game.__bb65PatchQueue = [];
+        game.multiplayerChangedTiles = {};
+        game.multiplayerSnapshotChunks = {};
+        game.__bb68AuthoritativeApplied = false;
+        game.__bb68AcceptSnapshotUntil = now68() + SNAPSHOT_ACCEPT_MS;
+        game.__bb68Room = m.roomCode;
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        log68("info", "join snapshot reset", "room=" + (m.roomCode || "?"), "reason=" + (reason || "join"));
+      } catch (e) {}
+    }
+    function clearPatchQueues68(game, reason) {
+      try {
+        game.multiplayerChangedTiles = {};
+        game.__bb65PatchQueue = [];
+        game.__bb63InboundPatchSeen = {};
+        game.__bb68LastPatchQueueClear = now68();
+        if (reason) log68("info", "cleared stale patches", "room=" + (room68(game) || "?"), "reason=" + reason);
+      } catch (e) {}
+    }
+    function clampPlayer68(game) {
+      if (!game.player) return;
+      const width = Math.max(1, game.world && game.world[0] ? game.world[0].length : WORLD_W);
+      const height = Math.max(1, game.world ? game.world.length : WORLD_H);
+      game.player.x = Math.max(0, Math.min(width * TILE - (game.player.w || 22), Number(game.player.x) || 0));
+      game.player.y = Math.max(0, Math.min(height * TILE - (game.player.h || 42), Number(game.player.y) || 0));
+      game.player.vx = 0;
+      game.player.vy = 0;
+      if (game.unstuckPlayer) game.unstuckPlayer();
+      if (game.cameraFollow) game.cameraFollow(1);
+    }
+    function directApplySnapshot68(game, snapshot) {
+      const keepPlayer = game.player ? clone68(game.player) : null;
+      const keepInventory = inv68(game.inventory || [], 36);
+      const keepArmor = clone68(game.armor || {});
+      const keepOffhand = stack68(game.offhand);
+      const keepCrafting = inv68(game.craftingGrid || [], 9);
+      const keepHotbar = Math.max(0, Math.min(8, Math.floor(Number(game.selectedHotbar) || 0)));
+      const world = decodeLayer68(game, snapshot.world);
+      const walls = decodeLayer68(game, snapshot.walls);
+      if (!Array.isArray(world) || !Array.isArray(snapshot.surface)) return false;
+      game.seed = snapshot.seed || game.seed || 1;
+      game.rand = randFrom(game.seed || 1);
+      game.world = world;
+      game.surface = clone68(snapshot.surface || []);
+      game.worldWalls = Array.isArray(walls) ? walls : [];
+      game.chests = clone68(snapshot.chests || {});
+      game.tombstones = clone68(snapshot.tombstones || {});
+      game.doorStates = clone68(snapshot.doorStates || {});
+      game.fluidLevels = clone68(snapshot.fluidLevels || {});
+      game.fluidAges = {};
+      game.stationSlots = clone68(snapshot.stationSlots || game.stationSlots || {});
+      game.ensureWorldDimensions && game.ensureWorldDimensions();
+      game.ensureWallLayer && game.ensureWallLayer();
+      game.spawnPoint = clone68(snapshot.spawnPoint || game.spawnPoint || null);
+      game.worldOptions = Object.assign({}, game.worldOptions || {}, snapshot.worldOptions || {});
+      game.worldMeta = Object.assign({}, game.worldMeta || {}, snapshot.worldMeta || {}, {
+        name: snapshot.worldName || (snapshot.worldMeta && snapshot.worldMeta.name) || "Multiplayer World",
+        multiplayerRoom: room68(game),
+        multiplayerRole: "join"
+      });
+      if (keepPlayer) game.player = Object.assign(game.player || {}, keepPlayer);
+      game.inventory = keepInventory;
+      game.armor = Object.assign({ helmet: null, chest: null, legs: null, boots: null }, keepArmor || {});
+      game.offhand = keepOffhand;
+      game.craftingGrid = keepCrafting;
+      game.selectedHotbar = keepHotbar;
+      game.dayTime = snapshot.dayTime || game.dayTime || 75;
+      game.dayNumber = snapshot.dayNumber || game.dayNumber || 1;
+      game.weather = snapshot.weather || game.weather || "Clear";
+      game.weatherTimer = snapshot.weatherTimer || game.weatherTimer || 90;
+      game.objectiveIndex = snapshot.objectiveIndex || 0;
+      game.bossesDefeated = Object.assign(defaultBosses(), snapshot.bossesDefeated || {});
+      game.knownMaterials = Object.assign({}, snapshot.knownMaterials || game.knownMaterials || {});
+      game.state = "playing";
+      game.menuMode = "main";
+      game.inventoryOpen = false;
+      game.questOpen = false;
+      clampPlayer68(game);
+      return true;
+    }
+    function markApplied68(game, snapshot, result, source) {
+      if (!snapshot || !snapshot.full || !snapshot.world || !result) return result;
+      const m = state68(game);
+      clearPatchQueues68(game, "snapshot-applied");
+      const got = worldHash68(game);
+      const want = snapshot.worldHash || "";
+      game.__bb68AuthoritativeApplied = true;
+      game.__bb68WorldHash = got;
+      game.__bb68AcceptSnapshotUntil = 0;
+      game.__bb68SnapshotAppliedAt = now68();
+      game.__bb68PatchQuietUntil = now68() + 1200;
+      m.snapshotApplied = true;
+      m.connected = true;
+      m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+      m.lastAction = "Exact host map synced. Multiplayer is live.";
+      game.saveMultiplayerState && game.saveMultiplayerState();
+      if (want && want !== got) log68("warn", "map hash mismatch", "host=" + want, "local=" + got, "source=" + source);
+      else log68("info", "authoritative snapshot applied", "hash=" + got, "room=" + (room68(game) || "?"), "source=" + source);
+      return result;
+    }
+
+    const oldSnapshot68 = BlockboundGame.prototype.multiplayerWorldSnapshot;
+    BlockboundGame.prototype.multiplayerWorldSnapshot = function () {
+      const m = state68(this);
+      const allowFull = role68(this) === "host" && this.__bb59SnapshotAllowUntil && now68() < this.__bb59SnapshotAllowUntil;
+      let snap = oldSnapshot68 ? oldSnapshot68.call(this) : null;
+      if (allowFull) {
+        if (!snap || !snap.full || !snap.world || !Array.isArray(snap.surface)) {
+          snap = buildFullSnapshot68(this, "replace-lite");
+          log68("warn", "rebuilt full snapshot", "room=" + (room68(this) || "?"));
+        } else {
+          annotateSnapshot68(this, snap, "host-full");
+        }
+      }
+      if (m && m.mode === "host" && snap && snap.full) annotateSnapshot68(this, snap, "host-full");
+      if (allowFull && snap && snap.full) {
+        clearPatchQueues68(this, "snapshot-built");
+        this.__bb68HostSnapshotSentAt = now68();
+        this.__bb68HostPatchQuietUntil = now68() + 1600;
+      }
+      return snap;
+    };
+
+    const oldHostCurrent68 = BlockboundGame.prototype.hostCurrentWorldRoom;
+    if (oldHostCurrent68) {
+      BlockboundGame.prototype.hostCurrentWorldRoom = function () {
+        const result = oldHostCurrent68.call(this);
+        clearPatchQueues68(this, "host-start");
+        this.__bb68HostPatchQuietUntil = now68() + 1600;
+        return result;
+      };
+    }
+
+    const oldJoin68 = BlockboundGame.prototype.joinRoomCode;
+    BlockboundGame.prototype.joinRoomCode = function (code) {
+      const next = this.normalizeRoomCode ? this.normalizeRoomCode(code || (state68(this).joinCode || state68(this).roomCode || "")) : String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      resetJoinSnapshot68(this, next, "join-click");
+      return oldJoin68 ? oldJoin68.call(this, code) : false;
+    };
+
+    const oldReceive68 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const message = msg68(raw);
+      if (message && typeof message === "object") {
+        const type = String(message.type || "");
+        const snapshotPacket = /^worldSnapshot/.test(type);
+        const target = message.targetClientId || message.to || "";
+        if (type === "worldPatch") {
+          if (role68(this) !== "host" && (!this.__bb68AuthoritativeApplied || (this.__bb68PatchQuietUntil && now68() < this.__bb68PatchQuietUntil))) {
+            this.__bb68DroppedPreSnapshotPatches = (this.__bb68DroppedPreSnapshotPatches || 0) + 1;
+            return true;
+          }
+          if (role68(this) === "host" && this.__bb68HostPatchQuietUntil && now68() < this.__bb68HostPatchQuietUntil) {
+            this.__bb68DroppedHostWarmupPatches = (this.__bb68DroppedHostWarmupPatches || 0) + 1;
+            return true;
+          }
+        }
+        if (snapshotPacket && role68(this) !== "host" && (!target || target === own68(this))) {
+          const m = state68(this);
+          const shouldAccept = !this.__bb68AuthoritativeApplied || (this.__bb68AcceptSnapshotUntil && now68() < this.__bb68AcceptSnapshotUntil);
+          if (shouldAccept) {
+            m.snapshotApplied = false;
+            this.__bb64SnapshotAppliedOnce = false;
+            this.__bb66SnapshotAppliedOnce = false;
+            if (type === "worldSnapshotStart") log68("info", "accepting host snapshot", "room=" + (room68(this) || "?"), "chunks=" + (message.total || "?"));
+          }
+        }
+      }
+      return oldReceive68 ? oldReceive68.call(this, raw) : false;
+    };
+
+    const oldApply68 = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      let result = false;
+      if (oldApply68) result = oldApply68.call(this, snapshot);
+      if (!result && snapshot && snapshot.full && snapshot.world && Array.isArray(snapshot.surface)) result = directApplySnapshot68(this, snapshot);
+      return markApplied68(this, snapshot, result, result ? "normal" : "fallback");
+    };
+
+    const oldUpdateFluids68 = BlockboundGame.prototype.updateFluids;
+    if (oldUpdateFluids68) {
+      BlockboundGame.prototype.updateFluids = function (dt) {
+        const m = state68(this);
+        const online = !!(m && (m.connected || m.transport === "connecting") && this.state === "playing");
+        if (online) return;
+        return oldUpdateFluids68.call(this, dt);
+      };
+    }
+
+    const oldUpdate68 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      const result = oldUpdate68 ? oldUpdate68.call(this, dt) : undefined;
+      try {
+        const m = state68(this);
+        if (m && m.connected && this.state === "playing" && now68() - (this.__bb68LastHashLog || 0) > HASH_LOG_MS) {
+          this.__bb68LastHashLog = now68();
+          this.__bb68WorldHash = worldHash68(this);
+          log68("info", "world hash", "role=" + (role68(this) || "?"), "room=" + (room68(this) || "?"), "hash=" + this.__bb68WorldHash, "applied=" + (!!this.__bb68AuthoritativeApplied || role68(this) === "host"));
+        }
+      } catch (e) {}
+      return result;
+    };
+
+    if (typeof window !== "undefined") {
+      const oldStatus68 = window.BLOCKBOUND_MP_STATUS;
+      window.BLOCKBOUND_MP_STATUS = function () {
+        const out = oldStatus68 ? oldStatus68() : {};
+        try {
+          const game = window.BlockboundRuntime && window.BlockboundRuntime.instance;
+          if (game) {
+            out.worldHash = worldHash68(game);
+            game.__bb68WorldHash = out.worldHash;
+            out.authoritativeMap = !!game.__bb68AuthoritativeApplied || role68(game) === "host";
+          }
+        } catch (e) {}
+        return out;
+      };
+    }
+
+    setTimeout(function () { log68("info", "loaded", PATCH68); }, 850);
+  })();
+
   function mount(options) {
     const instance = new BlockboundGame(options || {});
     try { window.BlockboundRuntime = window.BlockboundRuntime || {}; window.BlockboundRuntime.instance = instance; } catch (e) {}
