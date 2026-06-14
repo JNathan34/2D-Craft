@@ -20358,6 +20358,245 @@
   })();
 
 
+  // Patch 54: reliable multiplayer room worlds, visible peers, and chest/world-state sync.
+  (function () {
+    const PATCH54_PROTOCOL = 1;
+    function patch54Clone(value) {
+      try {
+        if (typeof cloneSaveValue === "function") return cloneSaveValue(value);
+      } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+    function patch54Profile(game) {
+      const p = game.ensurePlayerProfile ? game.ensurePlayerProfile() : {};
+      return {
+        username: String(p.username || "Player").slice(0, 16),
+        skinTone: p.skinTone,
+        hairColor: p.hairColor,
+        shirtColor: p.shirtColor,
+        pantsColor: p.pantsColor,
+        accentColor: p.accentColor,
+        style: p.style || "Explorer"
+      };
+    }
+    function patch54SelectedItem(game) {
+      try { return game.getSelectedItem ? game.getSelectedItem() : null; } catch (e) { return null; }
+    }
+    function patch54PlayerPacket(game) {
+      const p = game.player || {};
+      const held = patch54SelectedItem(game);
+      return {
+        x: Math.round(Number(p.x) || 0),
+        y: Math.round(Number(p.y) || 0),
+        w: Math.round(Number(p.w) || 22),
+        h: Math.round(Number(p.h) || 42),
+        vx: Math.round(Number(p.vx) || 0),
+        vy: Math.round(Number(p.vy) || 0),
+        facing: p.facing || 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: held && held.id ? held.id : "",
+        mode: game.gameMode ? game.gameMode() : "Survival"
+      };
+    }
+    function patch54RoomWorldId(game, code) {
+      return "multiplayer-" + game.normalizeRoomCode(code).toLowerCase();
+    }
+    function patch54SpreadSpawn(game, role, code) {
+      if (!game.player || !game.spawnPoint) return;
+      const own = game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : String(Math.random());
+      let offset = 0;
+      if (role !== "host") {
+        offset = (Math.abs(hashSeed(own + ":" + code)) % 7) - 3;
+        if (offset === 0) offset = 2;
+      }
+      game.player.x = clamp(game.spawnPoint.x + offset * TILE * 2, 0, WORLD_W * TILE - game.player.w);
+      game.player.y = game.spawnPoint.y;
+      game.player.vx = 0;
+      game.player.vy = 0;
+      game.cameraFollow && game.cameraFollow(1);
+    }
+
+    // The old multiplayer setup kept the current single-player world if one was already loaded.
+    // That made the host and joiner play in different worlds. Always enter the room world unless
+    // this tab is already inside the exact same room.
+    BlockboundGame.prototype.ensureMultiplayerWorld = function (role, code) {
+      code = this.normalizeRoomCode(code);
+      const roomWorldId = patch54RoomWorldId(this, code);
+      const alreadyInRoom = !!(this.player && Array.isArray(this.world) && this.currentWorldId === roomWorldId && this.worldMeta && this.worldMeta.multiplayerRoom === code);
+      if (alreadyInRoom) {
+        patch54SpreadSpawn(this, role, code);
+        return false;
+      }
+      const name = (role === "host" ? "Hosted Room " : "Joined Room ") + code;
+      this.newGame("multiplayer-" + code, {
+        worldId: roomWorldId,
+        name,
+        seed: "multiplayer-" + code,
+        gameMode: "Survival",
+        difficulty: "Normal",
+        worldSize: "Medium",
+        startBiome: "Mixed",
+        keepInventory: false,
+        cheats: false,
+        texturePack: this.settings && this.settings.texturePack || "Imported",
+        startingChest: true
+      });
+      this.currentWorldId = roomWorldId;
+      if (this.worldMeta) {
+        this.worldMeta.id = roomWorldId;
+        this.worldMeta.name = name;
+        this.worldMeta.multiplayerRoom = code;
+        this.worldMeta.multiplayerRole = role;
+      }
+      patch54SpreadSpawn(this, role, code);
+      return true;
+    };
+
+    // Make snapshots safe to apply and keep the player's own inventory/position after the world syncs.
+    const __bb54ApplySnapshot = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      const ownPlayer = this.player ? Object.assign({}, this.player) : null;
+      const ownInventory = patch54Clone(this.inventory || []);
+      const ownArmor = patch54Clone(this.armor || {});
+      const ownOffhand = patch54Clone(this.offhand || null);
+      const ok = __bb54ApplySnapshot.call(this, snapshot);
+      if (ok) {
+        if (ownPlayer && this.player) {
+          this.player = Object.assign(this.player, ownPlayer);
+          this.unstuckPlayer && this.unstuckPlayer();
+        }
+        if (Array.isArray(ownInventory)) this.inventory = ownInventory;
+        if (ownArmor) this.armor = ownArmor;
+        this.offhand = ownOffhand || null;
+        const m = this.ensureMultiplayerState();
+        m.snapshotApplied = true;
+        m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+        m.lastAction = "World synced. Player movement, blocks, doors, and chests now sync live.";
+        this.saveMultiplayerState();
+      }
+      return ok;
+    };
+
+    BlockboundGame.prototype.sendMultiplayerChestState = function (reason) {
+      if (this.multiplayerApplyingRemote || !this.multiplayerIsConnected()) return false;
+      return this.multiplayerSend({
+        type: "worldPatch",
+        changes: [],
+        reason: reason || "chests",
+        chests: patch54Clone(this.chests || {}),
+        tombstones: patch54Clone(this.tombstones || {}),
+        doorStates: patch54Clone(this.doorStates || {}),
+        fluidLevels: patch54Clone(this.fluidLevels || {})
+      });
+    };
+
+    const __bb54SendTileDiff = BlockboundGame.prototype.sendMultiplayerTileDiff;
+    BlockboundGame.prototype.sendMultiplayerTileDiff = function (before) {
+      if (!this.multiplayerIsConnected()) return false;
+      const changes = this.diffMultiplayerTiles ? this.diffMultiplayerTiles(before) : [];
+      if (!changes.length) return false;
+      return this.multiplayerSend({
+        type: "worldPatch",
+        changes,
+        chests: patch54Clone(this.chests || {}),
+        tombstones: patch54Clone(this.tombstones || {}),
+        doorStates: patch54Clone(this.doorStates || {}),
+        fluidLevels: patch54Clone(this.fluidLevels || {})
+      });
+    };
+
+    const __bb54ApplyPatch = BlockboundGame.prototype.applyMultiplayerWorldPatch;
+    BlockboundGame.prototype.applyMultiplayerWorldPatch = function (patch) {
+      const ok = __bb54ApplyPatch.call(this, patch);
+      if (patch && patch.chests) this.chests = patch54Clone(patch.chests) || {};
+      if (patch && patch.tombstones) this.tombstones = patch54Clone(patch.tombstones) || {};
+      if (patch && patch.doorStates) this.doorStates = patch54Clone(patch.doorStates) || {};
+      if (patch && patch.fluidLevels) this.fluidLevels = patch54Clone(patch.fluidLevels) || {};
+      return ok;
+    };
+
+    const __bb54OpenStation = BlockboundGame.prototype.openNearestStation;
+    BlockboundGame.prototype.openNearestStation = function () {
+      const result = __bb54OpenStation.call(this);
+      if (result && this.stationContext === "chest" && !this.multiplayerApplyingRemote) this.sendMultiplayerChestState("openChest");
+      return result;
+    };
+
+    const __bb54ChestClick = BlockboundGame.prototype.handleChestClick;
+    BlockboundGame.prototype.handleChestClick = function (index) {
+      const result = __bb54ChestClick.call(this, index);
+      if (!this.multiplayerApplyingRemote) this.sendMultiplayerChestState("chestClick");
+      return result;
+    };
+
+    const __bb54DropChest = BlockboundGame.prototype.dropChestContents;
+    BlockboundGame.prototype.dropChestContents = function (tx, ty) {
+      const result = __bb54DropChest.call(this, tx, ty);
+      if (result && !this.multiplayerApplyingRemote) this.sendMultiplayerChestState("dropChest");
+      return result;
+    };
+
+    // Send player packets immediately after connecting and keep asking the host for a snapshot until one lands.
+    const __bb54StartSession = BlockboundGame.prototype.startMultiplayerSession;
+    BlockboundGame.prototype.startMultiplayerSession = function (role, code) {
+      this.multiplayerSnapshotRequestTimer = 0;
+      this.multiplayerSnapshotResendTimer = 0;
+      this.multiplayerHelloPulseTimer = 0;
+      this.remotePlayers = {};
+      return __bb54StartSession.call(this, role, code);
+    };
+
+    const __bb54UpdateMultiplayer = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      __bb54UpdateMultiplayer.call(this, dt);
+      const m = this.ensureMultiplayerState();
+      if (!this.multiplayerIsConnected() || !this.player || this.state !== "playing") return;
+
+      this.multiplayerHelloPulseTimer = (this.multiplayerHelloPulseTimer || 0) + dt;
+      if (this.multiplayerHelloPulseTimer >= 1.0) {
+        this.multiplayerHelloPulseTimer = 0;
+        this.multiplayerSend({ type: "player", profile: patch54Profile(this), player: patch54PlayerPacket(this) });
+      }
+
+      if (m.mode !== "host" && !m.snapshotApplied) {
+        this.multiplayerSnapshotRequestTimer = (this.multiplayerSnapshotRequestTimer || 0) + dt;
+        if (this.multiplayerSnapshotRequestTimer >= 1.25) {
+          this.multiplayerSnapshotRequestTimer = 0;
+          this.multiplayerSend({ type: "requestSnapshot" });
+          m.status = "Joined online";
+          m.lastAction = "Connected. Waiting for the host world snapshot...";
+          this.saveMultiplayerState();
+        }
+      }
+
+      if (m.mode === "host" && Object.keys(this.remotePlayers || {}).length > 0) {
+        this.multiplayerSnapshotResendTimer = (this.multiplayerSnapshotResendTimer || 0) + dt;
+        if (this.multiplayerSnapshotResendTimer >= 5) {
+          this.multiplayerSnapshotResendTimer = 0;
+          this.multiplayerSend(this.multiplayerWorldSnapshot());
+        }
+      }
+    };
+
+    // Make the HUD more useful while testing so you can instantly see if both players are in the same room.
+    const __bb54DrawHud = BlockboundGame.prototype.drawMultiplayerHud;
+    BlockboundGame.prototype.drawMultiplayerHud = function (ctx) {
+      __bb54DrawHud.call(this, ctx);
+      const m = this.multiplayerState;
+      if (!m || !m.connected || this.state !== "playing") return;
+      const count = Object.keys(this.remotePlayers || {}).length + 1;
+      ctx.save();
+      ctx.fillStyle = "rgba(4,8,16,0.64)";
+      ctx.fillRect(W - 250, 56, 230, 20);
+      ctx.fillStyle = "#eaf2ff";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText("Room " + (m.roomCode || "?") + " | " + count + " player" + (count === 1 ? "" : "s") + " | " + (m.transport || "offline"), W - 242, 70);
+      ctx.restore();
+    };
+  })();
+
+
   function mount(options) {
     return new BlockboundGame(options || {});
   }
