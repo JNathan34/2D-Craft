@@ -23745,6 +23745,403 @@
   })();
 
 
+  // Patch 64: full multiplayer freeze pass.
+  // Replaces the stacked multiplayer update/receive chain with one quiet path so old patches
+  // cannot spam the debug console, resend clocks from multiple timers, or re-apply snapshots.
+  (function () {
+    const PATCH64 = "mp-freeze-final-pass-2026-06-14";
+    const MAX_REMOTE_AGE = 12000;
+    const PLAYER_MOVING_RATE = 0.12;
+    const PLAYER_IDLE_RATE = 0.55;
+    const PLAYER_FORCE_RATE = 1.75;
+    const CLOCK_RATE = 4.0;
+    const PATCH_RATE = 0.20;
+    const SAVE_RATE = 8.0;
+    const PING_RATE = 5.0;
+    const DEBUG_RENDER_MS = 350;
+    const PLAYER_STATE_KEY = "blockbound-mp-player-states-v2";
+    const PERSISTENT_ID_KEY = "blockbound-mp-persistent-player-id-v1";
+
+    function now64() { return Date.now ? Date.now() : new Date().getTime(); }
+    function perf64() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : now64(); }
+    function clamp64(v, a, b) { v = Number(v) || 0; return Math.max(a, Math.min(b, v)); }
+    function clone64(value) { try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {} try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; } }
+    function text64(v) { try { return typeof v === "string" ? v : JSON.stringify(v); } catch (e) { try { return String(v); } catch (_) { return "[unprintable]"; } } }
+    function state64(game) { try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); } catch (e) { return game.multiplayerState || {}; } }
+    function own64(game) { try { return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : ""; } catch (e) { return ""; } }
+    function room64(game) {
+      try {
+        const m = state64(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+    function role64(game) { const m = state64(game); return (m && (m.mode || (m.host ? "host" : "join"))) || ""; }
+    function connected64(game) {
+      const m = state64(game);
+      const t = game.multiplayerTransport || {};
+      const wsOpen = !!(t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN);
+      return !!((m && m.connected) && (wsOpen || t.channel));
+    }
+    function profile64(game) { try { return game.ensurePlayerProfile ? game.ensurePlayerProfile() : {}; } catch (e) { return {}; } }
+    function shortProfile64(profile) {
+      profile = profile || {};
+      return {
+        username: String(profile.username || profile.name || "Player").slice(0, 16),
+        skinTone: profile.skinTone || profile.skin || "#f1c27d",
+        hairColor: profile.hairColor || "#6b3f1d",
+        shirtColor: profile.shirtColor || "#4da3ff",
+        pantsColor: profile.pantsColor || "#345",
+        eyeColor: profile.eyeColor || "#1b2430",
+        accessory: profile.accessory || "none"
+      };
+    }
+    function log64(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) window.BB_DEBUG.log(level || "log", "Patch64", args.join(" "));
+        else if (typeof console !== "undefined") (console[level] || console.log).apply(console, ["Patch64"].concat(args));
+      } catch (e) {}
+    }
+
+    function installDebugGuard64() {
+      try {
+        if (typeof window === "undefined") return;
+        const state = window.__bbDebugConsole;
+        if (state && !state.__bb64Guarded) {
+          state.__bb64Guarded = true;
+          const originalCopy = state.copyText;
+          state.copyText = function () {
+            try {
+              return (state.logs || []).filter(function (l) {
+                const t = String((l && l.text) || "");
+                return !/\b(MP recv|WS message)\s+(player|clock|worldSnapshotChunk)\b/i.test(t);
+              }).map(function (l) { return "[" + l.time + "] " + String(l.level || "log").toUpperCase() + " " + l.text; }).join("\n");
+            } catch (e) { return originalCopy ? originalCopy.call(state) : ""; }
+          };
+          state.render = function () {
+            if (state.__bb64RenderWaiting) return;
+            state.__bb64RenderWaiting = true;
+            setTimeout(function () {
+              state.__bb64RenderWaiting = false;
+              try {
+                if (Array.isArray(state.logs) && state.logs.length > 160) state.logs.splice(0, state.logs.length - 160);
+                const visible = (state.logs || []).filter(function (l) {
+                  const t = String((l && l.text) || "");
+                  return !/\b(MP recv|WS message)\s+(player|clock|worldSnapshotChunk)\b/i.test(t);
+                }).slice(-70);
+                const body = state.body;
+                if (body) {
+                  body.textContent = visible.map(function (l) { return "[" + l.time + "] " + String(l.level || "log").toUpperCase() + " " + l.text; }).join("\n") || "No important logs yet. Noisy player/clock traffic is hidden.";
+                  body.scrollTop = body.scrollHeight;
+                }
+                const root = state.root;
+                if (root) {
+                  const spans = root.getElementsByTagName ? root.getElementsByTagName("span") : [];
+                  if (spans && spans[0]) spans[0].textContent = visible.length + " shown / " + (state.logs || []).length + " kept";
+                }
+              } catch (e) {}
+            }, DEBUG_RENDER_MS);
+          };
+          try { state.render(); } catch (e) {}
+        }
+        if (window.BB_DEBUG && window.BB_DEBUG.log && !window.BB_DEBUG.__bb64Filtered) {
+          const old = window.BB_DEBUG.log;
+          const counts = { player: 0, clock: 0, chunk: 0, patch: 0, ping: 0, other: 0, last: 0 };
+          window.BB_DEBUG.log = function (level) {
+            const args = Array.prototype.slice.call(arguments, 1);
+            const t = args.map(text64).join(" ");
+            if (/\b(MP recv|WS message|Patch59 recv)\s+player\b/i.test(t)) { counts.player++; return; }
+            if (/\b(MP recv|WS message|Patch59 recv)\s+clock\b/i.test(t)) { counts.clock++; return; }
+            if (/worldSnapshotChunk/i.test(t)) { counts.chunk++; return; }
+            if (/\b(MP recv|Patch59 recv|Patch59 sent)\s+worldPatch\b/i.test(t)) { counts.patch++; return; }
+            if (/\b(sent|recv)\s+(ping|pong)\b/i.test(t)) { counts.ping++; return; }
+            const n = now64();
+            if (n - counts.last > 10000) {
+              const total = counts.player + counts.clock + counts.chunk + counts.patch + counts.ping + counts.other;
+              if (total) {
+                counts.last = n;
+                try { old.call(window.BB_DEBUG, "info", "Patch64 traffic hidden player=" + counts.player + " clock=" + counts.clock + " chunks=" + counts.chunk + " patch=" + counts.patch + " ping=" + counts.ping); } catch (e) {}
+                counts.player = counts.clock = counts.chunk = counts.patch = counts.ping = counts.other = 0;
+              }
+            }
+            return old.apply(window.BB_DEBUG, arguments);
+          };
+          window.BB_DEBUG.__bb64Filtered = true;
+        }
+      } catch (e) {}
+    }
+
+    function packet64(game) {
+      const p = game.player || {};
+      const held = game.getSelectedItem ? game.getSelectedItem() : null;
+      return {
+        x: Math.round(Number(p.x) || 0),
+        y: Math.round(Number(p.y) || 0),
+        w: Math.round(Number(p.w) || 22),
+        h: Math.round(Number(p.h) || 42),
+        vx: Math.round(Number(p.vx) || 0),
+        vy: Math.round(Number(p.vy) || 0),
+        facing: (Number(p.facing) || 1) < 0 ? -1 : 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: held && held.id ? held.id : "",
+        mode: game.gameMode ? game.gameMode() : "Survival"
+      };
+    }
+    function packetSig64(p) {
+      return [Math.round((p.x || 0) / 3), Math.round((p.y || 0) / 3), Math.round((p.vx || 0) / 10), Math.round((p.vy || 0) / 10), p.facing, p.held || "", p.health || 0].join(":");
+    }
+    function rawSend64(game, msg) {
+      try {
+        if (!msg || game.multiplayerApplyingRemote) return false;
+        const t = game.multiplayerTransport || {};
+        const m = state64(game);
+        msg.protocol = msg.protocol || 1;
+        msg.room = msg.room || room64(game) || m.roomCode || m.joinCode || "";
+        msg.clientId = msg.clientId || own64(game);
+        msg.sentAt = msg.sentAt || now64();
+        if (t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN) { t.ws.send(JSON.stringify(msg)); return true; }
+        if (t.channel) { t.channel.postMessage(msg); return true; }
+      } catch (e) { log64("error", "send failed", e && (e.message || e)); }
+      return false;
+    }
+    function sendSnapshot64(game, reason, peerId) {
+      try {
+        if (role64(game) !== "host" || !connected64(game)) return false;
+        const key = String(peerId || "all");
+        const n = now64();
+        game.__bb64SnapshotSentAt = game.__bb64SnapshotSentAt || {};
+        if (game.__bb64SnapshotSending) return true;
+        if (game.__bb64SnapshotSentAt[key] && n - game.__bb64SnapshotSentAt[key] < 20000) return true;
+        game.__bb64SnapshotSentAt[key] = n;
+        game.__bb64SnapshotSending = true;
+        game.__bb59SnapshotAllowUntil = n + 12000;
+        const snap = game.multiplayerWorldSnapshot ? game.multiplayerWorldSnapshot() : null;
+        if (snap) {
+          snap.reason = reason || "snapshot";
+          if (peerId) snap.targetClientId = peerId;
+          game.multiplayerSend ? game.multiplayerSend(snap) : rawSend64(game, snap);
+        }
+        setTimeout(function () { game.__bb64SnapshotSending = false; }, 2500);
+        return true;
+      } catch (e) { game.__bb64SnapshotSending = false; log64("error", "snapshot send failed", e && (e.stack || e.message)); return false; }
+    }
+
+    function readJSON64(key, fallback) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; } }
+    function writeJSON64(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
+    function persistentId64() { try { let id = localStorage.getItem(PERSISTENT_ID_KEY); if (!id) { id = (crypto && crypto.randomUUID) ? crypto.randomUUID() : "bbp-" + Math.random().toString(36).slice(2); localStorage.setItem(PERSISTENT_ID_KEY, id); } return id; } catch (e) { return "bbp"; } }
+    function stack64(s) { if (!s || !s.id || !ITEMS[s.id]) return null; const out = clone64(s) || {}; out.count = clamp64(out.count || 1, 1, (ITEMS[out.id] && ITEMS[out.id].maxStack) || 64); return out; }
+    function inventory64(inv, size) { const out = Array.from({ length: size || 36 }, function () { return null; }); if (!Array.isArray(inv)) return out; for (let i = 0; i < Math.min(out.length, inv.length); i++) out[i] = stack64(inv[i]); return out; }
+    function saveJoiner64(game) {
+      try {
+        if (!game.player || role64(game) === "host") return false;
+        const room = room64(game); if (!room) return false;
+        const root = readJSON64(PLAYER_STATE_KEY, null) || { version: 2, byRoom: {}, byWorld: {} };
+        root.version = 2; root.byRoom = root.byRoom || {}; root.byWorld = root.byWorld || {};
+        const worldId = String((game.worldMeta && game.worldMeta.id) || game.currentWorldId || "");
+        const id = persistentId64() + ":";
+        const p = game.player || {};
+        const payload = {
+          version: 2, savedAt: now64(), reason: "patch64-auto", room, worldId,
+          profile: game.ensurePlayerProfile ? clone64(game.ensurePlayerProfile()) : null,
+          player: Object.assign({}, clone64(p), { x: Math.round(Number(p.x) || 0), y: Math.round(Number(p.y) || 0), vx: 0, vy: 0, facing: (Number(p.facing) || 1) < 0 ? -1 : 1 }),
+          inventory: inventory64(game.inventory || [], 36), armor: clone64(game.armor || {}), offhand: stack64(game.offhand),
+          craftingGrid: inventory64(game.craftingGrid || [], 9), selectedHotbar: Math.max(0, Math.min(8, Math.floor(Number(game.selectedHotbar) || 0))), activeBuffs: clone64(game.activeBuffs || {})
+        };
+        root.byRoom[id + room] = payload; if (worldId) root.byWorld[id + worldId] = payload;
+        return writeJSON64(PLAYER_STATE_KEY, root);
+      } catch (e) { return false; }
+    }
+
+    function findDropIndex64(game, id) { if (!id || !Array.isArray(game.dropped)) return -1; for (let i = 0; i < game.dropped.length; i++) if (game.dropped[i] && game.dropped[i].__bb61Id === id) return i; return -1; }
+    function spawnDrop64(game, msg, fromSnapshot) {
+      try {
+        const dropId = String(msg.dropId || msg.__bb61Id || ""); const itemId = String(msg.itemId || msg.id || "");
+        if (!dropId || !ITEMS[itemId]) return false;
+        game.dropped = Array.isArray(game.dropped) ? game.dropped : [];
+        const idx = findDropIndex64(game, dropId);
+        if (idx >= 0) { const d = game.dropped[idx]; if (fromSnapshot) { d.x = Number(msg.x) || d.x; d.y = Number(msg.y) || d.y; d.vx = Number(msg.vx) || 0; d.vy = Number(msg.vy) || 0; } d.count = Math.max(1, Math.floor(Number(msg.count) || d.count || 1)); return true; }
+        game.dropped.push({ id: itemId, count: Math.max(1, Math.floor(Number(msg.count) || 1)), x: Number(msg.x) || 0, y: Number(msg.y) || 0, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, age: Math.max(0, Number(msg.age) || 0), pickupDelay: Math.max(0.06, Math.min(1.5, Number(msg.pickupDelay) || 0.08)), grounded: false, __bb61Id: dropId, __bb61Remote: true });
+        while (game.dropped.length > 180) game.dropped.shift();
+        return true;
+      } catch (e) { return false; }
+    }
+    function removeDrop64(game, id) { const idx = findDropIndex64(game, id); if (idx >= 0) { game.dropped.splice(idx, 1); return true; } return false; }
+
+    const previousSend64 = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (!message) return false;
+      if (message.type === "clock") {
+        const n = now64();
+        const sig = [message.weather || "", Math.floor(Number(message.weatherTimer) || 0), message.dayNumber || 1, Math.floor(Number(message.dayTime) || 0)].join(":");
+        if (sig === this.__bb64LastClockOutSig && n - (this.__bb64LastClockOutAt || 0) < 3000) return true;
+        this.__bb64LastClockOutSig = sig; this.__bb64LastClockOutAt = n;
+      }
+      if (message.type === "player") {
+        const n = now64();
+        if (n - (this.__bb64LastPlayerRawOutAt || 0) < 80) return true;
+        this.__bb64LastPlayerRawOutAt = n;
+      }
+      if (message.type === "worldPatch" && this.multiplayerApplyingRemote) return true;
+      return previousSend64 ? previousSend64.call(this, message) : rawSend64(this, message);
+    };
+
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (!msg || typeof msg !== "object") return false;
+      const m = state64(this);
+      const own = own64(this);
+      if (msg.room && m.roomCode && msg.room !== m.roomCode) return false;
+      if (msg.clientId && msg.clientId === own && msg.type !== "welcome" && msg.type !== "pong") return false;
+      const type = msg.type || "";
+      try {
+        if (type === "welcome") {
+          m.connected = true; m.transport = this.multiplayerTransport && this.multiplayerTransport.kind || "websocket"; m.players = Math.max(1, Number(msg.peers || m.players || 1));
+          m.host = msg.hostId ? msg.hostId === own : !!m.host; m.status = m.mode === "host" ? "Hosting online" : "Joined online"; m.lastAction = "Relay connected. Room " + (msg.room || m.roomCode || "") + ".";
+          this.saveMultiplayerState && this.saveMultiplayerState(); return true;
+        }
+        if (type === "hello" || type === "player") {
+          const id = String(msg.clientId || ""); if (!id) return false;
+          this.remotePlayers = this.remotePlayers || {};
+          const old = this.remotePlayers[id] || {};
+          this.remotePlayers[id] = Object.assign(old, { id, profile: shortProfile64(msg.profile || old.profile || {}), player: msg.player || old.player || {}, lastSeen: perf64(), lastPacket: msg.sentAt || now64(), ping: old.ping || 0 });
+          m.players = Object.keys(this.remotePlayers || {}).length + 1;
+          if (type === "hello" && m.mode === "host") setTimeout(() => sendSnapshot64(this, "hello", id), 100);
+          return true;
+        }
+        if (type === "requestSnapshot") { if (m.mode === "host") setTimeout(() => sendSnapshot64(this, "request", msg.clientId || "all"), 80); return true; }
+        if (type === "worldSnapshotStart") {
+          if (m.mode === "host") return true;
+          if (m.snapshotApplied && this.__bb64SnapshotAppliedOnce) return true;
+          this.multiplayerSnapshotChunks = this.multiplayerSnapshotChunks || {};
+          this.multiplayerSnapshotChunks[msg.snapshotId] = { total: Math.max(1, Math.floor(Number(msg.total) || 1)), parts: [], count: 0, startedAt: now64() };
+          m.status = "Downloading world"; m.lastAction = "Downloading hosted world..."; this.saveMultiplayerState && this.saveMultiplayerState(); return true;
+        }
+        if (type === "worldSnapshotChunk") {
+          if (m.mode === "host") return true;
+          if (m.snapshotApplied && this.__bb64SnapshotAppliedOnce) return true;
+          this.multiplayerSnapshotChunks = this.multiplayerSnapshotChunks || {};
+          const id = msg.snapshotId || "default";
+          const pending = this.multiplayerSnapshotChunks[id] || (this.multiplayerSnapshotChunks[id] = { total: Math.max(1, Math.floor(Number(msg.total) || 1)), parts: [], count: 0, startedAt: now64() });
+          const idx = Math.max(0, Math.floor(Number(msg.index) || 0));
+          if (pending.parts[idx] === undefined) { pending.parts[idx] = String(msg.data || ""); pending.count++; }
+          return true;
+        }
+        if (type === "worldSnapshotEnd") {
+          if (m.mode === "host") return true;
+          const id = msg.snapshotId || "default"; const pending = this.multiplayerSnapshotChunks && this.multiplayerSnapshotChunks[id];
+          if (!pending) return true;
+          delete this.multiplayerSnapshotChunks[id];
+          if (m.snapshotApplied && this.__bb64SnapshotAppliedOnce) return true;
+          const text = pending.parts.join("");
+          let snapshot = null; try { snapshot = JSON.parse(text); } catch (e) { log64("error", "snapshot parse failed", e && e.message); return true; }
+          this.multiplayerApplyingRemote = true;
+          try { this.applyMultiplayerWorldSnapshot && this.applyMultiplayerWorldSnapshot(snapshot); }
+          finally { this.multiplayerApplyingRemote = false; }
+          m.snapshotApplied = true; this.__bb64SnapshotAppliedOnce = true; m.status = "Joined online"; m.lastAction = "World downloaded. Multiplayer is live.";
+          this.saveMultiplayerState && this.saveMultiplayerState(); return true;
+        }
+        if (type === "worldSnapshot") {
+          if (m.mode === "host") return true;
+          if (m.snapshotApplied && this.__bb64SnapshotAppliedOnce) return true;
+          this.multiplayerApplyingRemote = true;
+          try { this.applyMultiplayerWorldSnapshot && this.applyMultiplayerWorldSnapshot(msg); }
+          finally { this.multiplayerApplyingRemote = false; }
+          m.snapshotApplied = true; this.__bb64SnapshotAppliedOnce = true; m.status = "Joined online"; m.lastAction = "World synced. Multiplayer is live.";
+          this.saveMultiplayerState && this.saveMultiplayerState(); return true;
+        }
+        if (type === "worldPatch") {
+          this.multiplayerApplyingRemote = true;
+          try { this.applyMultiplayerWorldPatch && this.applyMultiplayerWorldPatch(msg); }
+          finally { this.multiplayerApplyingRemote = false; }
+          if (Array.isArray(msg.droppedItems)) for (const d of msg.droppedItems) spawnDrop64(this, d, true);
+          return true;
+        }
+        if (type === "clock") {
+          if (m.mode !== "host") {
+            if (msg.dayTime !== undefined) this.dayTime = Number(msg.dayTime) || this.dayTime;
+            if (msg.dayNumber !== undefined) this.dayNumber = Number(msg.dayNumber) || this.dayNumber;
+            if (msg.weather) this.weather = msg.weather;
+            if (msg.weatherTimer !== undefined) this.weatherTimer = Math.max(1, Number(msg.weatherTimer) || this.weatherTimer || 90);
+            this.multiplayerRemoteClockTime = now64();
+          }
+          return true;
+        }
+        if (type === "itemDrop") return spawnDrop64(this, msg, false);
+        if (type === "itemPickup") return removeDrop64(this, msg.dropId);
+        if (type === "ping") { rawSend64(this, { type: "pong", pingId: msg.pingId || "", pingSentAt: msg.pingSentAt || msg.sentAt || now64(), targetClientId: msg.clientId || "" }); return true; }
+        if (type === "pong") {
+          const target = msg.targetClientId || msg.to || "";
+          if (!target || target === own) {
+            const rtt = Math.max(0, Math.min(9999, now64() - (Number(msg.pingSentAt) || Number(msg.sentAt) || now64())));
+            m.latency = Math.round(rtt);
+            if (msg.clientId && this.remotePlayers && this.remotePlayers[msg.clientId]) this.remotePlayers[msg.clientId].ping = Math.round(rtt);
+          }
+          return true;
+        }
+        if (type === "chat") {
+          const name = msg.profile && msg.profile.username ? msg.profile.username : "Player";
+          this.chatHistory = this.chatHistory || []; this.chatHistory.push("<" + name + "> " + String(msg.text || "").slice(0, 96)); if (this.chatHistory.length > 6) this.chatHistory.shift(); return true;
+        }
+        if (type === "leave" && msg.clientId) { if (this.remotePlayers) delete this.remotePlayers[msg.clientId]; m.players = Object.keys(this.remotePlayers || {}).length + 1; return true; }
+        if (type === "hostChanged") { m.host = msg.hostId === own; m.mode = m.host ? "host" : "join"; m.status = m.host ? "Hosting online" : "Joined online"; this.saveMultiplayerState && this.saveMultiplayerState(); return true; }
+      } catch (e) { log64("error", "receive failed type=" + type, e && (e.stack || e.message)); return true; }
+      return false;
+    };
+
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      dt = clamp64(dt || 0, 0, 0.05);
+      this.__bb64DebugTimer = (this.__bb64DebugTimer || 0) + dt;
+      if (this.__bb64DebugTimer > 1) { this.__bb64DebugTimer = 0; installDebugGuard64(); }
+      const m = state64(this);
+      const t = this.multiplayerTransport || {};
+      if (t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN && !m.connected) {
+        m.connected = true; m.transport = "websocket"; m.status = m.mode === "host" ? "Hosting online" : "Joined online"; this.saveMultiplayerState && this.saveMultiplayerState();
+      }
+      if (!connected64(this) || !this.player || this.state !== "playing") return;
+      this.multiplayerSnapshotResendTimer = -999999;
+      if (m.mode !== "host" && m.snapshotApplied) this.multiplayerSnapshotRequestTimer = 0;
+
+      const n = perf64();
+      for (const id of Object.keys(this.remotePlayers || {})) {
+        if (n - (this.remotePlayers[id].lastSeen || 0) > MAX_REMOTE_AGE) delete this.remotePlayers[id];
+      }
+      m.players = Object.keys(this.remotePlayers || {}).length + 1;
+
+      this.__bb64PatchTimer = (this.__bb64PatchTimer || 0) + dt;
+      if (this.__bb64PatchTimer >= PATCH_RATE) { this.__bb64PatchTimer = 0; if (this.flushMultiplayerPatchQueue) this.flushMultiplayerPatchQueue("queued"); }
+
+      const pp = packet64(this); const sig = packetSig64(pp); const moving = Math.abs(pp.vx || 0) > 4 || Math.abs(pp.vy || 0) > 4;
+      this.__bb64PlayerTimer = (this.__bb64PlayerTimer || 0) + dt;
+      this.__bb64PlayerForceTimer = (this.__bb64PlayerForceTimer || 0) + dt;
+      const rate = moving ? PLAYER_MOVING_RATE : PLAYER_IDLE_RATE;
+      if ((sig !== this.__bb64LastPlayerSig && this.__bb64PlayerTimer >= rate) || this.__bb64PlayerForceTimer >= PLAYER_FORCE_RATE) {
+        this.__bb64PlayerTimer = 0; this.__bb64PlayerForceTimer = 0; this.__bb64LastPlayerSig = sig;
+        rawSend64(this, { type: "player", profile: shortProfile64(profile64(this)), player: pp });
+      }
+
+      if (m.mode === "host") {
+        this.__bb64ClockTimer = (this.__bb64ClockTimer || 0) + dt;
+        const csig = [this.weather || "Clear", Math.floor(Number(this.weatherTimer) || 0), this.dayNumber || 1, Math.floor((Number(this.dayTime) || 0) / 4)].join(":");
+        if (csig !== this.__bb64ClockSig || this.__bb64ClockTimer >= CLOCK_RATE) {
+          this.__bb64ClockTimer = 0; this.__bb64ClockSig = csig;
+          rawSend64(this, { type: "clock", dayTime: this.dayTime, dayNumber: this.dayNumber, weather: this.weather, weatherTimer: this.weatherTimer });
+        }
+      } else {
+        this.weatherTimer = Math.max(3, Number(this.weatherTimer) || 3);
+        this.__bb64SaveTimer = (this.__bb64SaveTimer || 0) + dt;
+        if (this.__bb64SaveTimer >= SAVE_RATE) { this.__bb64SaveTimer = 0; saveJoiner64(this); }
+      }
+
+      this.__bb64PingTimer = (this.__bb64PingTimer || 0) + dt;
+      if (this.__bb64PingTimer >= PING_RATE) { this.__bb64PingTimer = 0; rawSend64(this, { type: "ping", pingId: "bb64-" + now64().toString(36), pingSentAt: now64() }); }
+    };
+
+    setTimeout(installDebugGuard64, 250);
+    setTimeout(function () { installDebugGuard64(); log64("info", "loaded", PATCH64); }, 1250);
+  })();
+
   function mount(options) {
     const instance = new BlockboundGame(options || {});
     try { window.BlockboundRuntime = window.BlockboundRuntime || {}; window.BlockboundRuntime.instance = instance; } catch (e) {}
