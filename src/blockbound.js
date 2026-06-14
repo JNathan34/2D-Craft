@@ -12,7 +12,7 @@
   const DROP_PICKUP_RANGE = 42;
   const DROP_GRAVITY = 720;
   const DROP_MAX_FALL_SPEED = 560;
-  const GAME_VERSION = "1.4.9";
+  const GAME_VERSION = "1.5.0";
   const SAVE_VERSION = 4;
   const EXPORT_FORMAT_VERSION = 2;
   const SAVE_KEY = "blockbound-survival-save-v1";
@@ -904,7 +904,7 @@
     ["block." + BLOCK.GOLD_ORE]: ["textures/block/gold_ore.png", "textures/block/deepslate_gold_ore.png", "textures/blocks/gold_ore.png"],
     ["block." + BLOCK.CRYSTAL_ORE]: ["textures/block/amethyst_block.png", "textures/block/budding_amethyst.png", "textures/block/diamond_ore.png", "textures/blocks/crystal_ore.png"],
     ["block." + BLOCK.SHADOW_ORE]: ["textures/block/blackstone.png", "textures/block/deepslate.png", "textures/block/obsidian.png", "textures/blocks/shadow_ore.png"],
-    ["block." + BLOCK.CRAFTING_TABLE]: ["textures/block/crafting_table_top.png", "textures/block/crafting_table_front.png", "textures/block/crafting_table_side.png", "textures/blocks/crafting_table.png"],
+    ["block." + BLOCK.CRAFTING_TABLE]: ["textures/block/crafting_table_front.png", "textures/block/crafting_table_side.png", "textures/block/crafting_table_top.png", "textures/blocks/crafting_table.png"],
     ["block." + BLOCK.FURNACE]: ["textures/block/furnace_front.png", "textures/block/furnace_side.png", "textures/blocks/furnace.png"],
     ["block." + BLOCK.BLAST_FURNACE]: ["textures/block/blast_furnace_front.png", "textures/block/blast_furnace_side.png", "textures/block/furnace_front.png"],
     ["block." + BLOCK.SMOKER]: ["textures/block/smoker_front.png", "textures/block/smoker_side.png", "textures/block/furnace_front.png"],
@@ -977,7 +977,7 @@
     "item.shadowHeart": ["textures/item/heart_of_the_sea.png", "textures/item/nether_star.png"],
     "item.enchantedBook": ["textures/item/enchanted_book.png", "textures/item/book.png"],
     "item.sticks": ["textures/item/stick.png"],
-    "item.craftingTable": ["textures/block/crafting_table_top.png", "textures/block/crafting_table_front.png"],
+    "item.craftingTable": ["textures/block/crafting_table_front.png", "textures/block/crafting_table_top.png"],
     "item.furnace": ["textures/block/furnace_front.png", "textures/block/furnace_front_on.png"],
     "item.blastFurnace": ["textures/block/blast_furnace_front.png", "textures/block/blast_furnace_front_on.png"],
     "item.smoker": ["textures/block/smoker_front.png", "textures/block/smoker_front_on.png"],
@@ -13961,6 +13961,290 @@
     }
     return __bb31HandleKeyPress.call(this, key, event);
   };
+
+
+  // Patch 32: workstation/chest/crafting fixes and inventory polish.
+  (function () {
+    function safeCountItem(inv, id) {
+      let n = 0;
+      for (const s of inv || []) if (s && s.id === id) n += s.count || 0;
+      return n;
+    }
+
+    // The Crafting Table recipe panel used these names but they were missing after the station GUI rewrite.
+    BlockboundGame.prototype.drawCraftableToggle = function (ctx) {
+      const stationBook = this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook();
+      let x = 804, y = 100, w = 86, h = 20;
+      if (stationBook) {
+        const p = this.inventoryLayout().stationRecipe;
+        if (!p) return;
+        x = p.x + p.w - 104;
+        y = p.y + 16;
+        w = 88;
+        h = 22;
+      }
+      const label = this.showCraftableOnly ? "Craftable" : "Show All";
+      const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, y, w, h);
+      this.drawUiButton(ctx, x, y, w, h, label, true, hover);
+    };
+
+    BlockboundGame.prototype.drawRecipeGrid = function (ctx) {
+      const list = this.visibleRecipePage();
+      const grid = this.recipeGridLayout();
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const x = grid.x + (i % grid.cols) * (grid.size + grid.gap);
+        const y = grid.y + Math.floor(i / grid.cols) * (grid.size + grid.gap);
+        this.drawRecipeTile(ctx, r, x, y, grid.size);
+      }
+    };
+
+    BlockboundGame.prototype.drawRecipePageControls = function (ctx) {
+      const stationBook = this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook();
+      const maxPage = this.maxRecipePage();
+      let x1 = 550, y = 424, x2 = 674, textX = 606, textY = 439;
+      if (stationBook) {
+        const p = this.inventoryLayout().stationRecipe;
+        x1 = p.x + 16;
+        y = p.y + p.h - 36;
+        x2 = p.x + p.w - 74;
+        textX = p.x + p.w / 2 - 28;
+        textY = y + 17;
+      }
+      ctx.font = "10px monospace";
+      ctx.fillStyle = "#9fb0c8";
+      ctx.fillText("Page " + (this.recipePage + 1) + "/" + (maxPage + 1), textX, textY);
+      this.drawUiButton(ctx, x1, y, 58, 24, "Prev", this.recipePage > 0, this.pointInBox(this.mouse.x, this.mouse.y, x1, y, 58, 24));
+      this.drawUiButton(ctx, x2, y, 58, 24, "Next", this.recipePage < maxPage, this.pointInBox(this.mouse.x, this.mouse.y, x2, y, 58, 24));
+    };
+
+    // Crafting grid now respects the currently opened crafting station.
+    BlockboundGame.prototype.craftingGridRecipe = function () {
+      const counts = this.craftGridCounts();
+      const hasAny = Object.keys(counts).length > 0;
+      if (!hasAny) return null;
+      const allowTable = this.stationContext === "table";
+      const candidates = RECIPES.filter(r => (r.station === "none" || (allowTable && r.station === "table")) && this.isRecipeDiscovered(r));
+      for (const r of candidates) {
+        if (!this.craftGridHasOnlyIngredients(r)) continue;
+        let ok = true;
+        for (const ing of r.ingredients || []) {
+          if ((counts[ing[0]] || 0) < ing[1]) { ok = false; break; }
+        }
+        if (ok) return r;
+      }
+      return null;
+    };
+
+    // Placed chests should be empty. Generated/starter chests keep their saved loot.
+    const __bb32OpenNearestStation = BlockboundGame.prototype.openNearestStation;
+    BlockboundGame.prototype.openNearestStation = function () {
+      const station = this.targetedStationAtMouse ? (this.targetedStationAtMouse() || this.nearestStation()) : this.nearestStation();
+      if (station && station.station === "chest") {
+        this.chests = this.chests || {};
+        const key = station.x + "," + station.y;
+        const isTombstone = !!(this.tombstones && this.tombstones[key]);
+        if (!this.chests[key]) this.chests[key] = Array.from({ length: isTombstone ? 41 : 27 }, () => null);
+        this.chestOpen = key;
+        this.openInventory("chest");
+        this.addNotification(isTombstone ? "Opened tombstone" : "Opened chest");
+        return true;
+      }
+      return __bb32OpenNearestStation.call(this);
+    };
+
+    // Creative worlds should still be able to open the real chest GUI instead of the creative catalogue.
+    const __bb32DrawInventory = BlockboundGame.prototype.drawInventory;
+    BlockboundGame.prototype.drawInventory = function (ctx) {
+      if (this.chestOpen) {
+        const oldIsCreative = this.isCreative;
+        this.isCreative = function () { return false; };
+        try { return __bb32DrawInventory.call(this, ctx); }
+        finally { this.isCreative = oldIsCreative; }
+      }
+      return __bb32DrawInventory.call(this, ctx);
+    };
+
+    // Clean full-tile workstation rendering so Crafting Tables do not look like a tiny item inside a block.
+    BlockboundGame.prototype.drawCleanCraftingTableBlock = function (ctx, x, y) {
+      ctx.save();
+      const side = this.textureFor("block.craftingTableFront") || this.textureFor("block." + BLOCK.CRAFTING_TABLE) || this.textureFor("item.craftingTable");
+      if (side) this.drawTextureImage(ctx, side, x, y, TILE, TILE);
+      else {
+        ctx.fillStyle = "#8b5b2b"; ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = "#c6924e"; ctx.fillRect(x + 2, y + 2, TILE - 4, 7);
+        ctx.fillStyle = "#5b351e"; ctx.fillRect(x + 4, y + 12, 7, 13); ctx.fillRect(x + 20, y + 12, 7, 13);
+        ctx.fillStyle = "#d8b36a"; ctx.fillRect(x + 12, y + 13, 8, 5);
+      }
+      ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(x, y + TILE - 5, TILE, 5);
+      ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.fillRect(x + 3, y + 3, TILE - 6, 2);
+      ctx.restore();
+    };
+
+    const __bb32DrawBlock = BlockboundGame.prototype.drawBlock;
+    BlockboundGame.prototype.drawBlock = function (ctx, id, x, y) {
+      if (id === BLOCK.CRAFTING_TABLE) {
+        this.drawCleanCraftingTableBlock(ctx, x, y);
+        return;
+      }
+      return __bb32DrawBlock.call(this, ctx, id, x, y);
+    };
+
+    // Add explicit texture aliases for new station art and lit/off workstation fronts.
+
+    // Slower, more readable furnace timing for all three furnace-like stations.
+    BlockboundGame.prototype.updateStationFurnace = function (station, dt) {
+      const s = this.stationSlots && this.stationSlots[station];
+      if (!s) return;
+      const input = s.input;
+      const recipe = input ? this.furnaceRecipeForInput(station, input.id) : null;
+      if (!recipe) { s.progress = 0; s.smeltFlash = Math.max(0, (s.smeltFlash || 0) - dt); return; }
+      const outId = recipe.output[0];
+      const outCount = recipe.output[1];
+      const max = ITEMS[outId] ? (ITEMS[outId].maxStack || 64) : 64;
+      if (s.output && (s.output.id !== outId || s.output.count + outCount > max)) { s.progress = 0; return; }
+      const need = recipe.ingredients[0][1] || 1;
+      if (input.count < need) { s.progress = 0; return; }
+      if ((s.burn || 0) <= 0) {
+        if (!s.fuel || !FURNACE_FUELS[s.fuel.id]) { s.progress = 0; s.burnMax = 0; return; }
+        s.burn = FURNACE_FUELS[s.fuel.id];
+        s.burnMax = s.burn;
+        s.fuel.count -= 1;
+        s.fuel = this.cleanStack(s.fuel);
+      }
+      s.burn = Math.max(0, (s.burn || 0) - dt);
+      if ((s.burn || 0) <= 0) s.burnMax = 0;
+      // Minecraft takes about 10 seconds for a furnace. Keep the game usable but much less instant.
+      const speed = station === "blast_furnace" || station === "smoker" ? 5.0 : 10.0;
+      s.progress = Math.min(1, (s.progress || 0) + dt / speed);
+      s.smeltFlash = Math.max(0, (s.smeltFlash || 0) - dt);
+      if (s.progress < 1) return;
+      s.progress = 0;
+      input.count -= need;
+      s.input = this.cleanStack(input);
+      if (!s.output) s.output = createStack(outId, outCount);
+      else s.output.count += outCount;
+      s.smeltFlash = 0.28;
+      if (this.inventoryOpen && this.stationContext === station) this.playTone(320, 0.04, "triangle");
+    };
+
+    // Keep furnace lit textures synced to real smelting ability, not old output state.
+    BlockboundGame.prototype.isStationFurnaceLit = function (station) {
+      const s = this.stationSlots && this.stationSlots[station];
+      if (!s) return false;
+      return this.stationCanActuallySmelt(station) && ((s.burn || 0) > 0 || (s.fuel && FURNACE_FUELS[s.fuel.id]));
+    };
+
+    // Make station outputs more forgiving/useful.
+    BlockboundGame.prototype.anvilOutputFor = function (s) {
+      if (!s || !s.input) return null;
+      const input = cloneStack(s.input);
+      const data = ITEMS[input.id] || {};
+      if (s.material && data.durabilityMax) {
+        input.count = 1;
+        input.maxDurability = data.durabilityMax;
+        input.durability = Math.min(data.durabilityMax, (input.durability || Math.floor(data.durabilityMax * 0.45)) + Math.floor(data.durabilityMax * 0.5));
+        input.repairCost = (input.repairCost || 0) + 1;
+        return input;
+      }
+      if (s.material && s.material.id === s.input.id && data.durabilityMax) {
+        input.count = 1;
+        input.durability = data.durabilityMax;
+        input.maxDurability = data.durabilityMax;
+        return input;
+      }
+      return cloneStack(s.input);
+    };
+
+    BlockboundGame.prototype.grindstoneOutputFor = function (s) {
+      if (!s || !s.input) return null;
+      const out = cloneStack(s.input);
+      out.count = 1;
+      delete out.enchanted;
+      delete out.enchantName;
+      if ((ITEMS[out.id] || {}).durabilityMax && s.material && s.material.id === out.id) {
+        out.durability = ITEMS[out.id].durabilityMax;
+        out.maxDurability = ITEMS[out.id].durabilityMax;
+      }
+      return out;
+    };
+
+    // Survival inventory polish: closer to the Minecraft layout and less stretched.
+    const __bb32InventoryLayout = BlockboundGame.prototype.inventoryLayout;
+    BlockboundGame.prototype.inventoryLayout = function () {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
+      const layout = __bb32InventoryLayout.call(this);
+      layout.panel = { x: 96, y: 52, w: 760, h: 430 };
+      layout.mc = { x: 122, y: 78, w: 420, h: 382, scale: 1, slot: 38 };
+      const slot = 38;
+      const gap = 42;
+      const invX = 176;
+      const invY = 286;
+      layout.mainSlots = [];
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) layout.mainSlots.push({ x: invX + c * gap, y: invY + r * gap, size: slot, index: 9 + r * 9 + c });
+      layout.hotbarSlots = [];
+      for (let c = 0; c < 9; c++) layout.hotbarSlots.push({ x: invX + c * gap, y: invY + 3 * gap + 18, size: slot, index: c });
+      layout.inv = { x: invX, y: invY, cols: 9, rows: 4, size: slot };
+      layout.armor = { x: 124, y: 112, size: 38, gap: 42 };
+      layout.preview = { x: 190, y: 112, w: 118, h: 150 };
+      layout.offhand = { x: 318, y: 218, size: 38 };
+      layout.crafting = { x: 456, y: 136, size: 38, gap: 44 };
+      layout.craftingOutput = { x: 640, y: 158, size: 40 };
+      layout.recipe = { x: 566, y: 96, w: 270, h: 360 };
+      layout.chest = { x: 560, y: 130, cols: 9, rows: 3, size: 32 };
+      return layout;
+    };
+
+    const __bb32DrawMinecraftInventoryPanel = BlockboundGame.prototype.drawMinecraftInventoryPanel;
+    BlockboundGame.prototype.drawMinecraftInventoryPanel = function (ctx, layout) {
+      const mc = layout.mc;
+      this.drawPixelPanel(ctx, mc.x, mc.y, mc.w, mc.h, "rgba(202,204,207,0.96)", "#353942");
+      ctx.fillStyle = "#343941";
+      ctx.font = "bold 15px monospace";
+      ctx.fillText("Inventory", mc.x + 16, mc.y + 26);
+      this.drawPlayerPreview(ctx);
+      this.drawArmorSlots(ctx);
+      this.drawCraftingSlots(ctx);
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    };
+
+    // Visual/physical height closer to Minecraft's 1.8 blocks.
+    BlockboundGame.prototype.normalizePlayerHeight = function () {
+      const p = this.player;
+      if (!p) return;
+      const targetH = Math.round(TILE * 1.72);
+      const targetW = 24;
+      if (p.h < targetH) {
+        const feet = p.y + p.h;
+        p.h = targetH;
+        p.w = targetW;
+        p.y = feet - p.h;
+      }
+    };
+    const __bb32UpdatePlayer = BlockboundGame.prototype.updatePlayer;
+    BlockboundGame.prototype.updatePlayer = function (dt) {
+      this.normalizePlayerHeight();
+      return __bb32UpdatePlayer.call(this, dt);
+    };
+    const __bb32LoadWorldPayload = BlockboundGame.prototype.loadWorldPayload;
+    if (__bb32LoadWorldPayload) {
+      BlockboundGame.prototype.loadWorldPayload = function () {
+        const result = __bb32LoadWorldPayload.apply(this, arguments);
+        this.normalizePlayerHeight();
+        return result;
+      };
+    }
+    const __bb32StartNewWorld = BlockboundGame.prototype.startNewWorld;
+    if (__bb32StartNewWorld) {
+      BlockboundGame.prototype.startNewWorld = function () {
+        const result = __bb32StartNewWorld.apply(this, arguments);
+        this.normalizePlayerHeight();
+        return result;
+      };
+    }
+  })();
+
 
   function mount(options) {
     return new BlockboundGame(options || {});

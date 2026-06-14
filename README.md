@@ -244,3 +244,14 @@ Patch 27: fixed the F4 gamemode switcher runtime crash by adding the missing ove
 - Added a Help tab to Settings with controls and gameplay information.
 - Removed the objective HUD and replaced it with a Minecraft-style achievements screen opened with K.
 - Chat now only opens during normal gameplay, so typing in menus/search boxes will not trigger chat.
+
+
+## 32_Blockbound.zip changes
+- Fixed Crafting Table runtime crash from missing recipe-book draw helpers.
+- Crafting Table 3x3 grid now crafts table recipes properly.
+- Chests placed by the player now open empty and show their chest GUI even in Creative.
+- Cleaned the Crafting Table block texture so it no longer draws like a tiny item inside a block.
+- Survival inventory layout adjusted closer to Minecraft style.
+- Furnace, Blast Furnace, and Smoker smelting is slower and lit textures update when they can actually smelt.
+- Anvil, Grindstone, Stonecutter, and Enchanting Table station slots kept functional.
+- Player is visually/physically taller, closer to 1.8 blocks.
