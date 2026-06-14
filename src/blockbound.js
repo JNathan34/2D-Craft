@@ -6,13 +6,13 @@
   const W = 960;
   const H = 540;
   const TILE = 32;
-  const WORLD_W = 260;
+  const WORLD_W = 1300;
   const WORLD_H = 120;
   const DROP_ITEM_SIZE = 14;
   const DROP_PICKUP_RANGE = 42;
   const DROP_GRAVITY = 720;
   const DROP_MAX_FALL_SPEED = 560;
-  const GAME_VERSION = "1.2.0";
+  const GAME_VERSION = "1.4.9";
   const SAVE_VERSION = 4;
   const EXPORT_FORMAT_VERSION = 2;
   const SAVE_KEY = "blockbound-survival-save-v1";
@@ -56,43 +56,55 @@
     FLOWER: 29,
     GRASS_DECOR: 30,
     ANVIL: 31,
-    PORTAL_FRAME: 32
+    PORTAL_FRAME: 32,
+    DOOR_TOP: 33,
+    ENCHANTING_TABLE: 34,
+    BLAST_FURNACE: 35,
+    SMOKER: 36,
+    GRINDSTONE: 37,
+    STONECUTTER: 38
   };
 
   const BLOCKS = {
     0: { id: 0, name: "Air", color: "transparent", solid: false, breakable: false, placeable: false, hardness: 0, req: 0 },
     1: { id: 1, name: "Grass", color: "#58a84f", edge: "#3d7e39", solid: true, breakable: true, placeable: true, hardness: 0.7, req: 0, drop: "dirt" },
     2: { id: 2, name: "Dirt", color: "#7a5132", edge: "#5c3b24", solid: true, breakable: true, placeable: true, hardness: 0.55, req: 0, drop: "dirt" },
-    3: { id: 3, name: "Stone", color: "#777b82", edge: "#585d63", solid: true, breakable: true, placeable: true, hardness: 1.6, req: 1, drop: "stone" },
+    3: { id: 3, name: "Stone", color: "#777b82", edge: "#585d63", solid: true, breakable: true, placeable: true, hardness: 1.6, req: 1, drop: "cobblestoneBlock" },
     4: { id: 4, name: "Sand", color: "#d6bc72", edge: "#b89c55", solid: true, breakable: true, placeable: true, hardness: 0.45, req: 0, drop: "sand" },
     5: { id: 5, name: "Snow", color: "#dbeeff", edge: "#a8c7d8", solid: true, breakable: true, placeable: true, hardness: 0.45, req: 0, drop: "snow" },
     6: { id: 6, name: "Wood", color: "#7b4a27", edge: "#4f2e19", solid: true, breakable: true, placeable: true, hardness: 0.9, req: 0, drop: "wood" },
     7: { id: 7, name: "Leaves", color: "#3f8f45", edge: "#2f6a34", solid: true, breakable: true, placeable: true, hardness: 0.35, req: 0, drop: "leaf", dropsExtra: [{ id: "apple", chance: 0.08 }] },
     8: { id: 8, name: "Planks", color: "#b77a3d", edge: "#87582b", solid: true, breakable: true, placeable: true, hardness: 0.75, req: 0, drop: "planks" },
     9: { id: 9, name: "Bedrock", color: "#242630", edge: "#15171d", solid: true, breakable: false, placeable: false, hardness: 999, req: 99 },
-    10: { id: 10, name: "Coal Ore", color: "#6b6e73", edge: "#222326", speck: "#17181b", solid: true, breakable: true, placeable: true, hardness: 1.9, req: 1, drop: "coalOre" },
-    11: { id: 11, name: "Copper Ore", color: "#7b6b58", edge: "#4f473d", speck: "#d2793d", solid: true, breakable: true, placeable: true, hardness: 2, req: 1, drop: "copperOre" },
-    12: { id: 12, name: "Iron Ore", color: "#6e7378", edge: "#4d5358", speck: "#c0a08a", solid: true, breakable: true, placeable: true, hardness: 2.3, req: 2, drop: "ironOre" },
-    13: { id: 13, name: "Gold Ore", color: "#756c4d", edge: "#524a35", speck: "#ffd153", solid: true, breakable: true, placeable: true, hardness: 2.8, req: 3, drop: "goldOre" },
+    10: { id: 10, name: "Coal Ore", color: "#6b6e73", edge: "#222326", speck: "#17181b", solid: true, breakable: true, placeable: true, hardness: 1.9, req: 1, drop: "coal" },
+    11: { id: 11, name: "Copper Ore", color: "#7b6b58", edge: "#4f473d", speck: "#d2793d", solid: true, breakable: true, placeable: true, hardness: 2, req: 1, drop: "rawCopper", dropMin: 2, dropMax: 5 },
+    12: { id: 12, name: "Iron Ore", color: "#6e7378", edge: "#4d5358", speck: "#c0a08a", solid: true, breakable: true, placeable: true, hardness: 2.3, req: 2, drop: "rawIron" },
+    13: { id: 13, name: "Gold Ore", color: "#756c4d", edge: "#524a35", speck: "#ffd153", solid: true, breakable: true, placeable: true, hardness: 2.8, req: 3, drop: "rawGold" },
     14: { id: 14, name: "Crystal Ore", color: "#53697d", edge: "#31414e", speck: "#85eaff", solid: true, breakable: true, placeable: true, hardness: 3.1, req: 3, drop: "crystalShard" },
     15: { id: 15, name: "Shadow Ore", color: "#363044", edge: "#211a2d", speck: "#b15cff", solid: true, breakable: true, placeable: true, hardness: 4, req: 4, drop: "shadowOre" },
     16: { id: 16, name: "Crafting Table", color: "#9a642e", edge: "#5f391d", solid: true, breakable: true, placeable: true, hardness: 0.8, req: 0, drop: "craftingTable", station: "table" },
     17: { id: 17, name: "Furnace", color: "#52565d", edge: "#30343a", solid: true, breakable: true, placeable: true, hardness: 1.8, req: 1, drop: "furnace", station: "furnace" },
     18: { id: 18, name: "Chest", color: "#a66c2f", edge: "#5e3b1b", solid: true, breakable: true, placeable: true, hardness: 0.9, req: 0, drop: "chest", station: "chest" },
     19: { id: 19, name: "Torch", color: "#d58b37", edge: "#ffda70", solid: false, breakable: true, placeable: true, hardness: 0.1, req: 0, drop: "torch", light: 140 },
-    20: { id: 20, name: "Door", color: "#8f572b", edge: "#5b341a", solid: false, breakable: true, placeable: true, hardness: 0.6, req: 0, drop: "door" },
+    20: { id: 20, name: "Door", color: "#8f572b", edge: "#5b341a", solid: true, door: true, doorPart: "bottom", breakable: true, placeable: true, hardness: 0.6, req: 0, drop: "door" },
+    33: { id: 33, name: "Door Top", color: "#8f572b", edge: "#5b341a", solid: true, door: true, doorPart: "top", breakable: true, placeable: false, hardness: 0.6, req: 0, drop: null },
     21: { id: 21, name: "Ladder", color: "#9a6732", edge: "#65401d", solid: false, breakable: true, placeable: true, hardness: 0.4, req: 0, drop: "ladder" },
     22: { id: 22, name: "Wooden Platform", color: "#b1793d", edge: "#7c4e25", solid: false, platform: true, breakable: true, placeable: true, hardness: 0.4, req: 0, drop: "platform" },
     23: { id: 23, name: "Stone Bricks", color: "#70757a", edge: "#4d5258", solid: true, breakable: true, placeable: true, hardness: 1.6, req: 1, drop: "stoneBricks" },
     24: { id: 24, name: "Glass", color: "#b9e5f4", edge: "#7eb7ca", solid: true, breakable: true, placeable: true, hardness: 0.4, req: 0, drop: "glass", alpha: 0.55 },
     25: { id: 25, name: "Spikes", color: "#949aa5", edge: "#393d45", solid: false, breakable: true, placeable: true, hardness: 1.1, req: 1, drop: "spikes", danger: 12 },
-    26: { id: 26, name: "Lava", color: "#f47a23", edge: "#ffcf48", solid: false, breakable: false, placeable: true, hardness: 0, req: 0, drop: "lava", danger: 24, light: 170 },
+    26: { id: 26, name: "Lava", color: "#f47a23", edge: "#ffcf48", solid: false, breakable: false, placeable: true, hardness: 0, req: 0, drop: "lava", danger: 24, light: 72 },
     27: { id: 27, name: "Corruption Block", color: "#51305f", edge: "#2b1738", solid: true, breakable: true, placeable: true, hardness: 2.4, req: 3, drop: "corruptionBlock" },
-    28: { id: 28, name: "Water", color: "#397fbd", edge: "#245684", solid: false, breakable: false, placeable: true, hardness: 0, req: 0, drop: "water" },
+    28: { id: 28, name: "Water", color: "#1f78d7", edge: "#145495", solid: false, breakable: false, placeable: true, hardness: 0, req: 0, drop: "water" },
     29: { id: 29, name: "Berry Bush", color: "#e85b8f", edge: "#ffd469", solid: false, breakable: true, placeable: true, hardness: 0.05, req: 0, drop: "berry", dropsExtra: [{ id: "berry", chance: 0.45 }] },
     30: { id: 30, name: "Wild Grain", color: "#62b954", edge: "#d8c46a", solid: false, breakable: true, placeable: true, hardness: 0.05, req: 0, drop: "wildGrain", dropsExtra: [{ id: "fiber", chance: 0.35 }] },
     31: { id: 31, name: "Anvil", color: "#575a64", edge: "#292b32", solid: true, breakable: true, placeable: true, hardness: 1.8, req: 1, drop: "anvil", station: "anvil" },
-    32: { id: 32, name: "Portal Frame", color: "#24192f", edge: "#a650ff", solid: true, breakable: true, placeable: true, hardness: 3, req: 3, drop: "portalFrame", station: "portal" }
+    32: { id: 32, name: "Portal Frame", color: "#24192f", edge: "#a650ff", solid: true, breakable: true, placeable: true, hardness: 3, req: 3, drop: "portalFrame", station: "portal" },
+    34: { id: 34, name: "Enchanting Table", color: "#4b3464", edge: "#b565ff", solid: true, breakable: true, placeable: true, hardness: 2.2, req: 1, drop: "enchantingTable", station: "enchanting" },
+    35: { id: 35, name: "Blast Furnace", color: "#53565c", edge: "#262a31", solid: true, breakable: true, placeable: true, hardness: 2.0, req: 1, drop: "blastFurnace", station: "blast_furnace" },
+    36: { id: 36, name: "Smoker", color: "#594536", edge: "#2c2119", solid: true, breakable: true, placeable: true, hardness: 1.6, req: 0, drop: "smoker", station: "smoker" },
+    37: { id: 37, name: "Grindstone", color: "#8a8d90", edge: "#4a4d52", solid: true, breakable: true, placeable: true, hardness: 1.2, req: 0, drop: "grindstone", station: "grindstone" },
+    38: { id: 38, name: "Stonecutter", color: "#7a7d82", edge: "#3f4248", solid: true, breakable: true, placeable: true, hardness: 1.6, req: 1, drop: "stonecutter", station: "stonecutter" }
   };
 
   const ITEMS = {
@@ -110,6 +122,18 @@
     goldOre: item("Gold Ore", "Block", 64, { place: BLOCK.GOLD_ORE, icon: "#ffd153" }),
     crystalOre: item("Crystal Ore", "Block", 64, { place: BLOCK.CRYSTAL_ORE, icon: "#85eaff" }),
     shadowOre: item("Shadow Ore", "Material", 64, { place: BLOCK.SHADOW_ORE, icon: "#9b55db" }),
+    rawCopper: item("Raw Copper", "Material", 64, { icon: "#c27652" }),
+    rawIron: item("Raw Iron", "Material", 64, { icon: "#bca083" }),
+    rawGold: item("Raw Gold", "Material", 64, { icon: "#d8aa4d" }),
+    diamond: item("Diamond", "Material", 64, { icon: "#62e7e7", rarity: "Rare" }),
+    emerald: item("Emerald", "Material", 64, { icon: "#35d36a", rarity: "Uncommon" }),
+    lapis: item("Lapis Lazuli", "Material", 64, { icon: "#3153c7" }),
+    redstone: item("Redstone Dust", "Material", 64, { icon: "#d53030" }),
+    quartz: item("Nether Quartz", "Material", 64, { icon: "#efe8df" }),
+    goldNugget: item("Gold Nugget", "Material", 64, { icon: "#f6cf48" }),
+    book: item("Book", "Material", 64, { icon: "#d9c18b" }),
+    paper: item("Paper", "Material", 64, { icon: "#efe6ca" }),
+    flint: item("Flint", "Material", 64, { icon: "#383b40" }),
     coal: item("Coal", "Material", 64, { icon: "#1d1e23" }),
     copperBar: item("Copper Bar", "Material", 64, { icon: "#dc8344" }),
     ironBar: item("Iron Bar", "Material", 64, { icon: "#bcc6c9" }),
@@ -125,11 +149,17 @@
     guardianPlate: item("Guardian Plate", "Material", 1, { icon: "#9aa0a8" }),
     dragonCrystal: item("Dragon Crystal", "Material", 1, { icon: "#78eaff" }),
     shadowHeart: item("Shadow Heart", "Material", 1, { icon: "#ff4cc8" }),
+    enchantedBook: item("Enchanted Book", "Material", 16, { icon: "#c44cff", rarity: "Rare", description: "A magical book made at an enchanting table. Use it in later enchanting/anvil recipes." }),
     sticks: item("Sticks", "Material", 64, { icon: "#a77542" }),
     craftingTable: item("Crafting Table", "Block", 64, { place: BLOCK.CRAFTING_TABLE, icon: "#9a642e" }),
     furnace: item("Furnace", "Block", 64, { place: BLOCK.FURNACE, icon: "#52565d" }),
+    blastFurnace: item("Blast Furnace", "Block", 64, { place: BLOCK.BLAST_FURNACE, icon: "#53565c" }),
+    smoker: item("Smoker", "Block", 64, { place: BLOCK.SMOKER, icon: "#594536" }),
+    grindstone: item("Grindstone", "Block", 64, { place: BLOCK.GRINDSTONE, icon: "#8a8d90" }),
+    stonecutter: item("Stonecutter", "Block", 64, { place: BLOCK.STONECUTTER, icon: "#7a7d82" }),
     chest: item("Chest", "Block", 64, { place: BLOCK.CHEST, icon: "#a66c2f" }),
     torch: item("Torch", "Block", 64, { place: BLOCK.TORCH, icon: "#ffcc52" }),
+    headTorch: item("Head Torch", "Armor", 1, { armorSlot: "helmet", defense: 0, maxHealth: 0, light: 118, icon: "#ffe16a", description: "Wear it in the helmet slot for a warm light at night or underground." }),
     door: item("Door", "Block", 64, { place: BLOCK.DOOR, icon: "#8f572b" }),
     ladder: item("Ladder", "Block", 64, { place: BLOCK.LADDER, icon: "#9a6732" }),
     platform: item("Wooden Platform", "Block", 64, { place: BLOCK.PLATFORM, icon: "#b1793d" }),
@@ -138,13 +168,23 @@
     spikes: item("Spikes", "Block", 64, { place: BLOCK.SPIKES, icon: "#949aa5" }),
     corruptionBlock: item("Corruption Block", "Block", 64, { place: BLOCK.CORRUPTION, icon: "#51305f" }),
     anvil: item("Anvil", "Block", 64, { place: BLOCK.ANVIL, icon: "#575a64" }),
+    enchantingTable: item("Enchanting Table", "Block", 64, { place: BLOCK.ENCHANTING_TABLE, icon: "#7d4fb3" }),
     portalFrame: item("Portal Frame", "Block", 64, { place: BLOCK.PORTAL_FRAME, icon: "#a650ff" }),
+    emptyBucket: item("Empty Bucket", "Tool", 16, { bucket: "empty", icon: "#c9d0d8", description: "Use on water or lava to scoop it up." }),
+    waterBucket: item("Water Bucket", "Tool", 1, { bucketFluid: BLOCK.WATER, icon: "#1f78d7", description: "Right-click to place a water source." }),
+    lavaBucket: item("Lava Bucket", "Tool", 1, { bucketFluid: BLOCK.LAVA, icon: "#f47a23", description: "Right-click to place a lava source." }),
     woodenPickaxe: tool("Wooden Pickaxe", 1, 1.1, "#bd8448"),
     stonePickaxe: tool("Stone Pickaxe", 2, 1.8, "#8e949a"),
     ironPickaxe: tool("Iron Pickaxe", 3, 2.6, "#cad2d5"),
     goldPickaxe: tool("Gold Pickaxe", 3, 3.4, "#ffd45d"),
     crystalPickaxe: tool("Crystal Pickaxe", 4, 4.2, "#87f4ff"),
     shadowPickaxe: tool("Shadow Pickaxe", 5, 5.2, "#b564ff"),
+    woodenHammer: item("Wooden Hammer", "Tool", 1, { toolLevel: 1, miningPower: 0.9, hammer: true, icon: "#bd8448", description: "Hammer used to break background wall blocks." }),
+    stoneHammer: item("Stone Hammer", "Tool", 1, { toolLevel: 2, miningPower: 1.4, hammer: true, icon: "#8e949a", description: "Hammer used to break background wall blocks faster." }),
+    ironHammer: item("Iron Hammer", "Tool", 1, { toolLevel: 3, miningPower: 2.1, hammer: true, icon: "#cad2d5", description: "Strong hammer for breaking background wall blocks." }),
+    goldHammer: item("Gold Hammer", "Tool", 1, { toolLevel: 3, miningPower: 2.7, hammer: true, icon: "#ffd45d", description: "Fast hammer for breaking background wall blocks." }),
+    crystalHammer: item("Crystal Hammer", "Tool", 1, { toolLevel: 4, miningPower: 3.5, hammer: true, icon: "#87f4ff", description: "Advanced hammer for breaking background wall blocks." }),
+    shadowHammer: item("Shadow Hammer", "Tool", 1, { toolLevel: 5, miningPower: 4.4, hammer: true, icon: "#b564ff", description: "End-game hammer for breaking background wall blocks." }),
     axe: tool("Axe", 1, 1.35, "#b98245"),
     shovel: tool("Shovel", 1, 1.2, "#8e949a"),
     woodenSword: weapon("Wooden Sword", 10, 0.55, "#b98245"),
@@ -164,18 +204,18 @@
     leatherChestplate: armor("Leather Chestplate", "chest", 3, 4, "#87532d"),
     leatherLeggings: armor("Leather Leggings", "legs", 2, 2, "#87532d"),
     leatherBoots: armor("Leather Boots", "boots", 1, 0, "#87532d"),
-    copperHelmet: armor("Copper Helmet", "helmet", 2, 1, "#dc8344"),
-    copperChestplate: armor("Copper Chestplate", "chest", 4, 6, "#dc8344"),
-    copperLeggings: armor("Copper Leggings", "legs", 3, 3, "#dc8344"),
-    copperBoots: armor("Copper Boots", "boots", 1, 1, "#dc8344"),
+    copperHelmet: armor("Copper Helmet", "helmet", 2, 1, "#b8734d"),
+    copperChestplate: armor("Copper Chestplate", "chest", 4, 6, "#b8734d"),
+    copperLeggings: armor("Copper Leggings", "legs", 3, 3, "#b8734d"),
+    copperBoots: armor("Copper Boots", "boots", 1, 1, "#b8734d"),
     ironHelmet: armor("Iron Helmet", "helmet", 2, 2, "#c1c8cb"),
     ironChestplate: armor("Iron Chestplate", "chest", 6, 10, "#c1c8cb"),
     ironLeggings: armor("Iron Leggings", "legs", 5, 6, "#c1c8cb"),
     ironBoots: armor("Iron Boots", "boots", 2, 2, "#c1c8cb"),
-    goldHelmet: armor("Gold Helmet", "helmet", 2, 2, "#ffd45d"),
-    goldChestplate: armor("Gold Chestplate", "chest", 5, 8, "#ffd45d"),
-    goldLeggings: armor("Gold Leggings", "legs", 3, 4, "#ffd45d"),
-    goldBoots: armor("Gold Boots", "boots", 1, 2, "#ffd45d"),
+    goldHelmet: armor("Gold Helmet", "helmet", 2, 2, "#f7d15b"),
+    goldChestplate: armor("Gold Chestplate", "chest", 5, 8, "#f7d15b"),
+    goldLeggings: armor("Gold Leggings", "legs", 3, 4, "#f7d15b"),
+    goldBoots: armor("Gold Boots", "boots", 1, 2, "#f7d15b"),
     crystalHelmet: armor("Crystal Helmet", "helmet", 3, 4, "#80ecff"),
     crystalChestplate: armor("Crystal Chestplate", "chest", 8, 18, "#80ecff"),
     crystalLeggings: armor("Crystal Leggings", "legs", 6, 12, "#80ecff"),
@@ -203,60 +243,559 @@
     coinsGold: item("Gold Coin", "Coin", 99, { icon: "#ffd45d" })
   };
 
+
+  const EXTRA_BLOCK_DEFINITIONS = [
+    { id: 100, key: "ACACIA_LOG", itemId: "acaciaLog", name: "Acacia Log", texture: "textures/block/acacia_log.png", color: "#8a5a32", solid: true, hardness: 0.8, req: 0 },
+    { id: 101, key: "ACACIA_PLANKS", itemId: "acaciaPlanks", name: "Acacia Planks", texture: "textures/block/acacia_planks.png", color: "#b87942", solid: true, hardness: 0.8, req: 0 },
+    { id: 102, key: "ACACIA_LEAVES", itemId: "acaciaLeaves", name: "Acacia Leaves", texture: "textures/block/acacia_leaves.png", color: "#5f8f3a", solid: true, hardness: 0.3, req: 0 },
+    { id: 103, key: "BIRCH_LOG", itemId: "birchLog", name: "Birch Log", texture: "textures/block/birch_log.png", color: "#d7c08a", solid: true, hardness: 0.8, req: 0 },
+    { id: 104, key: "BIRCH_PLANKS", itemId: "birchPlanks", name: "Birch Planks", texture: "textures/block/birch_planks.png", color: "#d8bd73", solid: true, hardness: 0.8, req: 0 },
+    { id: 105, key: "BIRCH_LEAVES", itemId: "birchLeaves", name: "Birch Leaves", texture: "textures/block/birch_leaves.png", color: "#6da64a", solid: true, hardness: 0.3, req: 0 },
+    { id: 106, key: "CHERRY_LOG", itemId: "cherryLog", name: "Cherry Log", texture: "textures/block/cherry_log.png", color: "#8c4f65", solid: true, hardness: 0.8, req: 0 },
+    { id: 107, key: "CHERRY_PLANKS", itemId: "cherryPlanks", name: "Cherry Planks", texture: "textures/block/cherry_planks.png", color: "#e7a2b3", solid: true, hardness: 0.8, req: 0 },
+    { id: 108, key: "CHERRY_LEAVES", itemId: "cherryLeaves", name: "Cherry Leaves", texture: "textures/block/cherry_leaves.png", color: "#ef9cc1", solid: true, hardness: 0.3, req: 0 },
+    { id: 109, key: "DARK_OAK_LOG", itemId: "darkOakLog", name: "Dark Oak Log", texture: "textures/block/dark_oak_log.png", color: "#442913", solid: true, hardness: 0.8, req: 0 },
+    { id: 110, key: "DARK_OAK_PLANKS", itemId: "darkOakPlanks", name: "Dark Oak Planks", texture: "textures/block/dark_oak_planks.png", color: "#6d431e", solid: true, hardness: 0.8, req: 0 },
+    { id: 111, key: "DARK_OAK_LEAVES", itemId: "darkOakLeaves", name: "Dark Oak Leaves", texture: "textures/block/dark_oak_leaves.png", color: "#2f6f34", solid: true, hardness: 0.3, req: 0 },
+    { id: 112, key: "JUNGLE_LOG", itemId: "jungleLog", name: "Jungle Log", texture: "textures/block/jungle_log.png", color: "#8c6138", solid: true, hardness: 0.8, req: 0 },
+    { id: 113, key: "JUNGLE_PLANKS", itemId: "junglePlanks", name: "Jungle Planks", texture: "textures/block/jungle_planks.png", color: "#b8814d", solid: true, hardness: 0.8, req: 0 },
+    { id: 114, key: "JUNGLE_LEAVES", itemId: "jungleLeaves", name: "Jungle Leaves", texture: "textures/block/jungle_leaves.png", color: "#277c35", solid: true, hardness: 0.3, req: 0 },
+    { id: 115, key: "MANGROVE_LOG", itemId: "mangroveLog", name: "Mangrove Log", texture: "textures/block/mangrove_log.png", color: "#71312d", solid: true, hardness: 0.8, req: 0 },
+    { id: 116, key: "MANGROVE_PLANKS", itemId: "mangrovePlanks", name: "Mangrove Planks", texture: "textures/block/mangrove_planks.png", color: "#9c3f3a", solid: true, hardness: 0.8, req: 0 },
+    { id: 117, key: "SPRUCE_LOG", itemId: "spruceLog", name: "Spruce Log", texture: "textures/block/spruce_log.png", color: "#5b371d", solid: true, hardness: 0.8, req: 0 },
+    { id: 118, key: "SPRUCE_PLANKS", itemId: "sprucePlanks", name: "Spruce Planks", texture: "textures/block/spruce_planks.png", color: "#8b5f32", solid: true, hardness: 0.8, req: 0 },
+    { id: 119, key: "SPRUCE_LEAVES", itemId: "spruceLeaves", name: "Spruce Leaves", texture: "textures/block/spruce_leaves.png", color: "#2f5f41", solid: true, hardness: 0.3, req: 0 },
+    { id: 120, key: "BAMBOO_BLOCK", itemId: "bambooBlock", name: "Bamboo Block", texture: "textures/block/bamboo_block.png", color: "#b7b65c", solid: true, hardness: 0.8, req: 0 },
+    { id: 121, key: "BAMBOO_PLANKS", itemId: "bambooPlanks", name: "Bamboo Planks", texture: "textures/block/bamboo_planks.png", color: "#d5c266", solid: true, hardness: 0.8, req: 0 },
+    { id: 122, key: "BAMBOO_MOSAIC", itemId: "bambooMosaic", name: "Bamboo Mosaic", texture: "textures/block/bamboo_mosaic.png", color: "#d2bd57", solid: true, hardness: 0.8, req: 0 },
+    { id: 123, key: "BAMBOO_STALK", itemId: "bambooStalk", name: "Bamboo Stalk", texture: "textures/block/bamboo_stalk.png", color: "#75a846", solid: false, hardness: 0.1, req: 0 },
+    { id: 124, key: "CRIMSON_PLANKS", itemId: "crimsonPlanks", name: "Crimson Planks", texture: "textures/block/crimson_planks.png", color: "#7c2b45", solid: true, hardness: 0.8, req: 0 },
+    { id: 125, key: "CRIMSON_NYLIUM", itemId: "crimsonNylium", name: "Crimson Nylium", texture: "textures/block/crimson_nylium_side.png", color: "#7f2130", solid: true, hardness: 1.6, req: 1 },
+    { id: 126, key: "WARPED_PLANKS", itemId: "warpedPlanks", name: "Warped Planks", texture: "textures/block/warped_planks.png", color: "#2b746f", solid: true, hardness: 0.8, req: 0 },
+    { id: 127, key: "WARPED_NYLIUM", itemId: "warpedNylium", name: "Warped Nylium", texture: "textures/block/warped_nylium.png", color: "#2d7877", solid: true, hardness: 1.6, req: 1 },
+    { id: 130, key: "COBBLESTONE", itemId: "cobblestoneBlock", name: "Cobblestone", texture: "textures/block/cobblestone.png", color: "#6f7378", solid: true, hardness: 1.6, req: 1 },
+    { id: 131, key: "MOSSY_COBBLESTONE", itemId: "mossyCobblestone", name: "Mossy Cobblestone", texture: "textures/block/mossy_cobblestone.png", color: "#647866", solid: true, hardness: 1.6, req: 1 },
+    { id: 132, key: "ANDESITE", itemId: "andesiteBlock", name: "Andesite", texture: "textures/block/andesite.png", color: "#85898c", solid: true, hardness: 1.6, req: 1 },
+    { id: 133, key: "POLISHED_ANDESITE", itemId: "polishedAndesite", name: "Polished Andesite", texture: "textures/block/polished_andesite.png", color: "#8d9294", solid: true, hardness: 1.6, req: 1 },
+    { id: 134, key: "DIORITE", itemId: "dioriteBlock", name: "Diorite", texture: "textures/block/diorite.png", color: "#babec1", solid: true, hardness: 1.6, req: 1 },
+    { id: 135, key: "POLISHED_DIORITE", itemId: "polishedDiorite", name: "Polished Diorite", texture: "textures/block/polished_diorite.png", color: "#c4c7c9", solid: true, hardness: 1.6, req: 1 },
+    { id: 136, key: "GRANITE", itemId: "graniteBlock", name: "Granite", texture: "textures/block/granite.png", color: "#956756", solid: true, hardness: 1.6, req: 1 },
+    { id: 137, key: "POLISHED_GRANITE", itemId: "polishedGranite", name: "Polished Granite", texture: "textures/block/polished_granite.png", color: "#9e6b5a", solid: true, hardness: 1.6, req: 1 },
+    { id: 138, key: "DEEPSLATE", itemId: "deepslateBlock", name: "Deepslate", texture: "textures/block/deepslate.png", color: "#4d4f56", solid: true, hardness: 1.6, req: 1 },
+    { id: 139, key: "COBBLED_DEEPSLATE", itemId: "cobbledDeepslate", name: "Cobbled Deepslate", texture: "textures/block/cobbled_deepslate.png", color: "#474950", solid: true, hardness: 1.6, req: 1 },
+    { id: 140, key: "POLISHED_DEEPSLATE", itemId: "polishedDeepslate", name: "Polished Deepslate", texture: "textures/block/polished_deepslate.png", color: "#55575d", solid: true, hardness: 1.6, req: 1 },
+    { id: 141, key: "DEEPSLATE_BRICKS", itemId: "deepslateBricks", name: "Deepslate Bricks", texture: "textures/block/deepslate_bricks.png", color: "#4b4d54", solid: true, hardness: 1.6, req: 1 },
+    { id: 142, key: "DEEPSLATE_TILES", itemId: "deepslateTiles", name: "Deepslate Tiles", texture: "textures/block/deepslate_tiles.png", color: "#3f4148", solid: true, hardness: 1.6, req: 1 },
+    { id: 143, key: "BLACKSTONE", itemId: "blackstoneBlock", name: "Blackstone", texture: "textures/block/blackstone.png", color: "#292a2e", solid: true, hardness: 1.6, req: 1 },
+    { id: 144, key: "POLISHED_BLACKSTONE", itemId: "polishedBlackstone", name: "Polished Blackstone", texture: "textures/block/polished_blackstone.png", color: "#2f3035", solid: true, hardness: 1.6, req: 1 },
+    { id: 145, key: "POLISHED_BLACKSTONE_BRICKS", itemId: "polishedBlackstoneBricks", name: "Polished Blackstone Bricks", texture: "textures/block/polished_blackstone_bricks.png", color: "#25262d", solid: true, hardness: 1.6, req: 1 },
+    { id: 146, key: "BASALT", itemId: "basaltBlock", name: "Basalt", texture: "textures/block/basalt_side.png", color: "#4d4d50", solid: true, hardness: 1.6, req: 1 },
+    { id: 147, key: "SMOOTH_BASALT", itemId: "smoothBasalt", name: "Smooth Basalt", texture: "textures/block/smooth_basalt.png", color: "#57575a", solid: true, hardness: 1.6, req: 1 },
+    { id: 148, key: "CALCITE", itemId: "calciteBlock", name: "Calcite", texture: "textures/block/calcite.png", color: "#d9d5c8", solid: true, hardness: 1.6, req: 1 },
+    { id: 149, key: "DRIPSTONE_BLOCK", itemId: "dripstoneBlock", name: "Dripstone Block", texture: "textures/block/dripstone_block.png", color: "#86654d", solid: true, hardness: 1.6, req: 1 },
+    { id: 150, key: "BRICKS", itemId: "bricksBlock", name: "Bricks", texture: "textures/block/bricks.png", color: "#9d5d4b", solid: true, hardness: 1.6, req: 1 },
+    { id: 151, key: "CLAY", itemId: "clayBlock", name: "Clay", texture: "textures/block/clay.png", color: "#9aa4b4", solid: true, hardness: 0.55, req: 0 },
+    { id: 152, key: "MUD", itemId: "mudBlock", name: "Mud", texture: "textures/block/mud.png", color: "#4e4238", solid: true, hardness: 0.55, req: 0 },
+    { id: 153, key: "COARSE_DIRT", itemId: "coarseDirt", name: "Coarse Dirt", texture: "textures/block/coarse_dirt.png", color: "#775138", solid: true, hardness: 0.55, req: 0 },
+    { id: 154, key: "MOSS_BLOCK", itemId: "mossBlock", name: "Moss Block", texture: "textures/block/moss_block.png", color: "#5c8b40", solid: true, hardness: 0.55, req: 0 },
+    { id: 155, key: "PODZOL", itemId: "podzolBlock", name: "Podzol", texture: "textures/block/podzol_top.png", color: "#6a4b2d", solid: true, hardness: 0.55, req: 0 },
+    { id: 156, key: "MYCELIUM", itemId: "myceliumBlock", name: "Mycelium", texture: "textures/block/mycelium_side.png", color: "#7a6b7d", solid: true, hardness: 0.55, req: 0 },
+    { id: 157, key: "SANDSTONE", itemId: "sandstoneBlock", name: "Sandstone", texture: "textures/block/sandstone.png", color: "#d7c17b", solid: true, hardness: 1.6, req: 1 },
+    { id: 158, key: "CUT_SANDSTONE", itemId: "cutSandstone", name: "Cut Sandstone", texture: "textures/block/cut_sandstone.png", color: "#d7bd75", solid: true, hardness: 1.6, req: 1 },
+    { id: 159, key: "RED_SAND", itemId: "redSandBlock", name: "Red Sand", texture: "textures/block/red_sand.png", color: "#b96032", solid: true, hardness: 0.55, req: 0 },
+    { id: 160, key: "RED_SANDSTONE", itemId: "redSandstoneBlock", name: "Red Sandstone", texture: "textures/block/red_sandstone.png", color: "#b76132", solid: true, hardness: 1.6, req: 1 },
+    { id: 161, key: "CUT_RED_SANDSTONE", itemId: "cutRedSandstone", name: "Cut Red Sandstone", texture: "textures/block/cut_red_sandstone.png", color: "#ba6638", solid: true, hardness: 1.6, req: 1 },
+    { id: 162, key: "QUARTZ_BLOCK", itemId: "quartzBlock", name: "Quartz Block", texture: "textures/block/quartz_block_side.png", color: "#ece6da", solid: true, hardness: 1.6, req: 1 },
+    { id: 163, key: "QUARTZ_BRICKS", itemId: "quartzBricks", name: "Quartz Bricks", texture: "textures/block/quartz_bricks.png", color: "#e8e1d4", solid: true, hardness: 1.6, req: 1 },
+    { id: 164, key: "NETHERRACK", itemId: "netherrackBlock", name: "Netherrack", texture: "textures/block/netherrack.png", color: "#743436", solid: true, hardness: 1.6, req: 1 },
+    { id: 165, key: "NETHER_BRICKS", itemId: "netherBricks", name: "Nether Bricks", texture: "textures/block/nether_bricks.png", color: "#351b22", solid: true, hardness: 1.6, req: 1 },
+    { id: 166, key: "RED_NETHER_BRICKS", itemId: "redNetherBricks", name: "Red Nether Bricks", texture: "textures/block/red_nether_bricks.png", color: "#572025", solid: true, hardness: 1.6, req: 1 },
+    { id: 167, key: "SOUL_SAND", itemId: "soulSandBlock", name: "Soul Sand", texture: "textures/block/soul_sand.png", color: "#5a4638", solid: true, hardness: 0.55, req: 0 },
+    { id: 168, key: "SOUL_SOIL", itemId: "soulSoilBlock", name: "Soul Soil", texture: "textures/block/soul_soil.png", color: "#4a372d", solid: true, hardness: 0.55, req: 0 },
+    { id: 169, key: "OBSIDIAN", itemId: "obsidianBlock", name: "Obsidian", texture: "textures/block/obsidian.png", color: "#1b1430", solid: true, hardness: 1.6, req: 1 },
+    { id: 170, key: "CRYING_OBSIDIAN", itemId: "cryingObsidianBlock", name: "Crying Obsidian", texture: "textures/block/crying_obsidian.png", color: "#24133b", solid: true, hardness: 1.6, req: 1 },
+    { id: 171, key: "END_STONE", itemId: "endStoneBlock", name: "End Stone", texture: "textures/block/end_stone.png", color: "#d9d4a0", solid: true, hardness: 1.6, req: 1 },
+    { id: 172, key: "END_STONE_BRICKS", itemId: "endStoneBricks", name: "End Stone Bricks", texture: "textures/block/end_stone_bricks.png", color: "#d1cb91", solid: true, hardness: 1.6, req: 1 },
+    { id: 173, key: "PRISMARINE_BRICKS", itemId: "prismarineBricks", name: "Prismarine Bricks", texture: "textures/block/prismarine_bricks.png", color: "#65a9a2", solid: true, hardness: 1.6, req: 1 },
+    { id: 174, key: "DARK_PRISMARINE", itemId: "darkPrismarine", name: "Dark Prismarine", texture: "textures/block/dark_prismarine.png", color: "#315b58", solid: true, hardness: 1.6, req: 1 },
+    { id: 175, key: "PURPUR_BLOCK", itemId: "purpurBlock", name: "Purpur Block", texture: "textures/block/purpur_block.png", color: "#b77abc", solid: true, hardness: 1.6, req: 1 },
+    { id: 176, key: "PURPUR_PILLAR", itemId: "purpurPillar", name: "Purpur Pillar", texture: "textures/block/purpur_pillar.png", color: "#b67ab8", solid: true, hardness: 1.6, req: 1 },
+    { id: 177, key: "TERRACOTTA", itemId: "terracottaBlock", name: "Terracotta", texture: "textures/block/terracotta.png", color: "#9b5b45", solid: true, hardness: 1.6, req: 1 },
+    { id: 178, key: "WHITE_WOOL", itemId: "whiteWoolBlock", name: "White Wool", texture: "textures/block/white_wool.png", color: "#e6e6e6", solid: true, hardness: 0.45, req: 0 },
+    { id: 179, key: "HAY_BLOCK", itemId: "hayBlock", name: "Hay Block", texture: "textures/block/hay_block_side.png", color: "#b68e38", solid: true, hardness: 0.45, req: 0 },
+    { id: 180, key: "BOOKSHELF", itemId: "bookshelfBlock", name: "Bookshelf", texture: "textures/block/bookshelf.png", color: "#a77a46", solid: true, hardness: 0.8, req: 0 },
+    { id: 181, key: "BONE_BLOCK", itemId: "boneBlock", name: "Bone Block", texture: "textures/block/bone_block_side.png", color: "#dcd4b6", solid: true, hardness: 1.6, req: 1 },
+    { id: 182, key: "SLIME_BLOCK", itemId: "slimeBlock", name: "Slime Block", texture: "textures/block/slime_block.png", color: "#6bd56f", solid: true, hardness: 0.45, req: 0 },
+    { id: 183, key: "SPONGE", itemId: "spongeBlock", name: "Sponge", texture: "textures/block/sponge.png", color: "#c9ba47", solid: true, hardness: 0.45, req: 0 },
+    { id: 184, key: "WET_SPONGE", itemId: "wetSpongeBlock", name: "Wet Sponge", texture: "textures/block/wet_sponge.png", color: "#a2a65a", solid: true, hardness: 0.45, req: 0 },
+    { id: 185, key: "ICE", itemId: "iceBlock", name: "Ice", texture: "textures/block/ice.png", color: "#a9d7f4", solid: true, hardness: 0.5, req: 1 },
+    { id: 186, key: "PACKED_ICE", itemId: "packedIce", name: "Packed Ice", texture: "textures/block/packed_ice.png", color: "#81b8e6", solid: true, hardness: 0.5, req: 1 },
+    { id: 187, key: "GLOWSTONE", itemId: "glowstoneBlock", name: "Glowstone", texture: "textures/block/glowstone.png", color: "#c9a753", solid: true, hardness: 0.7, req: 1, light: 140 },
+    { id: 188, key: "SHROOMLIGHT", itemId: "shroomlightBlock", name: "Shroomlight", texture: "textures/block/shroomlight.png", color: "#d28a43", solid: true, hardness: 0.7, req: 1, light: 140 },
+    { id: 190, key: "COAL_BLOCK", itemId: "coalBlock", name: "Coal Block", texture: "textures/block/coal_block.png", color: "#1e2025", solid: true, hardness: 1.6, req: 1 },
+    { id: 191, key: "COPPER_BLOCK", itemId: "copperBlock", name: "Copper Block", texture: "textures/block/copper_block.png", color: "#bd6d43", solid: true, hardness: 1.6, req: 1 },
+    { id: 192, key: "IRON_BLOCK", itemId: "ironBlock", name: "Iron Block", texture: "textures/block/iron_block.png", color: "#c7c9c7", solid: true, hardness: 1.6, req: 1 },
+    { id: 193, key: "GOLD_BLOCK", itemId: "goldBlock", name: "Gold Block", texture: "textures/block/gold_block.png", color: "#e4bd3e", solid: true, hardness: 1.6, req: 1 },
+    { id: 194, key: "DIAMOND_BLOCK", itemId: "diamondBlock", name: "Diamond Block", texture: "textures/block/diamond_block.png", color: "#63d8d1", solid: true, hardness: 1.6, req: 1 },
+    { id: 195, key: "EMERALD_BLOCK", itemId: "emeraldBlock", name: "Emerald Block", texture: "textures/block/emerald_block.png", color: "#35b85a", solid: true, hardness: 1.6, req: 1 },
+    { id: 196, key: "LAPIS_BLOCK", itemId: "lapisBlock", name: "Lapis Block", texture: "textures/block/lapis_block.png", color: "#2b4aa2", solid: true, hardness: 1.6, req: 1 },
+    { id: 197, key: "RAW_COPPER_BLOCK", itemId: "rawCopperBlock", name: "Raw Copper Block", texture: "textures/block/raw_copper_block.png", color: "#b87955", solid: true, hardness: 1.6, req: 1 },
+    { id: 198, key: "RAW_IRON_BLOCK", itemId: "rawIronBlock", name: "Raw Iron Block", texture: "textures/block/raw_iron_block.png", color: "#a68c78", solid: true, hardness: 1.6, req: 1 },
+    { id: 199, key: "RAW_GOLD_BLOCK", itemId: "rawGoldBlock", name: "Raw Gold Block", texture: "textures/block/raw_gold_block.png", color: "#d3aa48", solid: true, hardness: 1.6, req: 1 },
+    { id: 200, key: "DIAMOND_ORE_EXTRA", itemId: "diamondOreBlock", name: "Diamond Ore", texture: "textures/block/diamond_ore.png", color: "#596d70", solid: true, hardness: 2.4, req: 1 },
+    { id: 201, key: "EMERALD_ORE_EXTRA", itemId: "emeraldOreBlock", name: "Emerald Ore", texture: "textures/block/emerald_ore.png", color: "#5a7060", solid: true, hardness: 2.4, req: 1 },
+    { id: 202, key: "LAPIS_ORE_EXTRA", itemId: "lapisOreBlock", name: "Lapis Ore", texture: "textures/block/lapis_ore.png", color: "#536080", solid: true, hardness: 2.4, req: 1 },
+    { id: 203, key: "REDSTONE_ORE", itemId: "redstoneOreBlock", name: "Redstone Ore", texture: "textures/block/redstone_ore.png", color: "#5c4f55", solid: true, hardness: 2.4, req: 1 },
+    { id: 204, key: "DEEPSLATE_DIAMOND_ORE", itemId: "deepslateDiamondOre", name: "Deepslate Diamond Ore", texture: "textures/block/deepslate_diamond_ore.png", color: "#46515a", solid: true, hardness: 2.4, req: 1 },
+    { id: 205, key: "DEEPSLATE_EMERALD_ORE", itemId: "deepslateEmeraldOre", name: "Deepslate Emerald Ore", texture: "textures/block/deepslate_emerald_ore.png", color: "#46544d", solid: true, hardness: 2.4, req: 1 },
+    { id: 206, key: "DEEPSLATE_LAPIS_ORE", itemId: "deepslateLapisOre", name: "Deepslate Lapis Ore", texture: "textures/block/deepslate_lapis_ore.png", color: "#464b63", solid: true, hardness: 2.4, req: 1 },
+    { id: 207, key: "DEEPSLATE_REDSTONE_ORE", itemId: "deepslateRedstoneOre", name: "Deepslate Redstone Ore", texture: "textures/block/deepslate_redstone_ore.png", color: "#4a4148", solid: true, hardness: 2.4, req: 1 },
+    { id: 208, key: "ANCIENT_DEBRIS", itemId: "ancientDebrisBlock", name: "Ancient Debris", texture: "textures/block/ancient_debris_side.png", color: "#5d4138", solid: true, hardness: 2.4, req: 1 },
+    { id: 209, key: "NETHER_GOLD_ORE", itemId: "netherGoldOreBlock", name: "Nether Gold Ore", texture: "textures/block/nether_gold_ore.png", color: "#754037", solid: true, hardness: 2.4, req: 1 },
+    { id: 210, key: "NETHER_QUARTZ_ORE", itemId: "netherQuartzOreBlock", name: "Nether Quartz Ore", texture: "textures/block/nether_quartz_ore.png", color: "#794444", solid: true, hardness: 2.4, req: 1 },
+    { id: 220, key: "CACTUS", itemId: "cactusBlock", name: "Cactus", texture: "textures/block/cactus_side.png", color: "#3c8b43", solid: false, hardness: 0.08, req: 0 },
+    { id: 221, key: "DEAD_BUSH", itemId: "deadBushBlock", name: "Dead Bush", texture: "textures/block/dead_bush.png", color: "#a36e35", solid: false, hardness: 0.08, req: 0 },
+    { id: 222, key: "FERN", itemId: "fernBlock", name: "Fern", texture: "textures/block/fern.png", color: "#4d9a43", solid: false, hardness: 0.08, req: 0 },
+    { id: 223, key: "VINE", itemId: "vineBlock", name: "Vine", texture: "textures/block/vine.png", color: "#3d8b3e", solid: false, hardness: 0.08, req: 0 },
+    { id: 224, key: "COBWEB", itemId: "cobwebBlock", name: "Cobweb", texture: "textures/block/cobweb.png", color: "#d7dbe0", solid: false, hardness: 0.35, req: 0, alpha: 0.62 },
+    { id: 225, key: "SUGAR_CANE", itemId: "sugarCaneBlock", name: "Sugar Cane", texture: "textures/block/sugar_cane.png", color: "#6ec15d", solid: false, hardness: 0.08, req: 0 },
+    { id: 226, key: "BROWN_MUSHROOM", itemId: "brownMushroomBlockItem", name: "Brown Mushroom", texture: "textures/block/brown_mushroom.png", color: "#9a6a48", solid: false, hardness: 0.08, req: 0 },
+    { id: 227, key: "RED_MUSHROOM", itemId: "redMushroomBlockItem", name: "Red Mushroom", texture: "textures/block/red_mushroom.png", color: "#c53e43", solid: false, hardness: 0.08, req: 0 },
+    { id: 228, key: "PUMPKIN", itemId: "pumpkinBlock", name: "Pumpkin", texture: "textures/block/pumpkin_side.png", color: "#c8762f", solid: true, hardness: 0.45, req: 0 },
+    { id: 229, key: "CARVED_PUMPKIN", itemId: "carvedPumpkinBlock", name: "Carved Pumpkin", texture: "textures/block/carved_pumpkin.png", color: "#c8752d", solid: true, hardness: 0.45, req: 0 },
+    { id: 230, key: "MELON", itemId: "melonBlock", name: "Melon", texture: "textures/block/melon_side.png", color: "#6c9d48", solid: true, hardness: 0.45, req: 0 },
+    { id: 231, key: "JACK_O_LANTERN", itemId: "jackOLanternBlock", name: "Jack o Lantern", texture: "textures/block/jack_o_lantern.png", color: "#d88432", solid: true, hardness: 0.7, req: 1, light: 140 },
+    { id: 232, key: "DANDELION", itemId: "dandelionBlock", name: "Dandelion", texture: "textures/block/dandelion.png", color: "#e5ca39", solid: false, hardness: 0.08, req: 0 },
+    { id: 233, key: "POPPY", itemId: "poppyBlock", name: "Poppy", texture: "textures/block/poppy.png", color: "#c93236", solid: false, hardness: 0.08, req: 0 },
+    { id: 234, key: "BLUE_ORCHID", itemId: "blueOrchidBlock", name: "Blue Orchid", texture: "textures/block/blue_orchid.png", color: "#4ca9d8", solid: false, hardness: 0.08, req: 0 },
+    { id: 235, key: "ALLIUM", itemId: "alliumBlock", name: "Allium", texture: "textures/block/allium.png", color: "#a77bdd", solid: false, hardness: 0.08, req: 0 },
+    { id: 236, key: "AZURE_BLUET", itemId: "azureBluetBlock", name: "Azure Bluet", texture: "textures/block/azure_bluet.png", color: "#e6e4dc", solid: false, hardness: 0.08, req: 0 },
+    { id: 237, key: "CORN_FLOWER", itemId: "cornflowerBlock", name: "Cornflower", texture: "textures/block/cornflower.png", color: "#5079df", solid: false, hardness: 0.08, req: 0 },
+    { id: 238, key: "OXEYE_DAISY", itemId: "oxeyeDaisyBlock", name: "Oxeye Daisy", texture: "textures/block/oxeye_daisy.png", color: "#f2f0cf", solid: false, hardness: 0.08, req: 0 },
+    { id: 239, key: "RED_TULIP", itemId: "redTulipBlock", name: "Red Tulip", texture: "textures/block/red_tulip.png", color: "#d33b36", solid: false, hardness: 0.08, req: 0 },
+    { id: 240, key: "WHITE_TULIP", itemId: "whiteTulipBlock", name: "White Tulip", texture: "textures/block/white_tulip.png", color: "#efeadf", solid: false, hardness: 0.08, req: 0 },
+    { id: 241, key: "PINK_TULIP", itemId: "pinkTulipBlock", name: "Pink Tulip", texture: "textures/block/pink_tulip.png", color: "#f09bc1", solid: false, hardness: 0.08, req: 0 },
+    { id: 242, key: "ORANGE_TULIP", itemId: "orangeTulipBlock", name: "Orange Tulip", texture: "textures/block/orange_tulip.png", color: "#e87f34", solid: false, hardness: 0.08, req: 0 },
+    { id: 243, key: "SHORT_GRASS", itemId: "shortGrassBlock", name: "Grass", texture: "textures/block/grass.png", color: "#5fae4c", solid: false, hardness: 0.08, req: 0 },
+    { id: 244, key: "LARGE_FERN", itemId: "largeFernBlock", name: "Tall Fern", texture: "textures/block/tall_fern.png", color: "#458c3e", solid: false, hardness: 0.08, req: 0 },
+    { id: 245, key: "LILAC", itemId: "lilacBlock", name: "Lilac", texture: "textures/block/lilac_top.png", color: "#b88cdf", solid: false, hardness: 0.08, req: 0 },
+    { id: 246, key: "PEONY", itemId: "peonyBlock", name: "Peony", texture: "textures/block/peony_top.png", color: "#e19abc", solid: false, hardness: 0.08, req: 0 },
+    { id: 247, key: "ROSE_BUSH", itemId: "roseBushBlock", name: "Rose Bush", texture: "textures/block/rose_bush_top.png", color: "#bc3049", solid: false, hardness: 0.08, req: 0 },
+    { id: 248, key: "FIREFLY_BUSH", itemId: "fireflyBushBlock", name: "Firefly Bush", texture: "textures/block/firefly_bush.png", color: "#7fb24a", solid: false, hardness: 0.08, req: 0 },
+    { id: 249, key: "AMETHYST_BLOCK_EXTRA", itemId: "amethystBlockItem", name: "Amethyst Block", texture: "textures/block/amethyst_block.png", color: "#8a68cf", solid: true, hardness: 1.6, req: 1 },
+    { id: 250, key: "AMETHYST_CLUSTER", itemId: "amethystClusterBlock", name: "Amethyst Cluster", texture: "textures/block/amethyst_cluster.png", color: "#b28bed", solid: false, hardness: 0.08, req: 0 },
+    { id: 251, key: "GRAVEL", itemId: "gravelBlock", name: "Gravel", texture: "textures/block/gravel.png", color: "#777a80", solid: true, hardness: 0.55, req: 0 },
+    { id: 252, key: "TALL_GRASS", itemId: "tallGrassBlock", name: "Tall Grass", texture: "textures/block/tall_grass.png", color: "#5fae4c", solid: false, hardness: 0.08, req: 0 }
+  ];
+
+  const EXTRA_TEXTURE_CANDIDATES = Object.create(null);
+
+  (function registerExtraTextureBlocks() {
+    for (const def of EXTRA_BLOCK_DEFINITIONS) {
+      if (!def || BLOCKS[def.id] || ITEMS[def.itemId]) continue;
+      BLOCK[def.key] = def.id;
+      BLOCKS[def.id] = {
+        id: def.id,
+        name: def.name,
+        color: def.color || "#777777",
+        edge: def.edge || "rgba(0,0,0,0.25)",
+        solid: def.solid !== false,
+        breakable: true,
+        placeable: true,
+        hardness: def.hardness || 0.8,
+        req: def.req || 0,
+        drop: def.itemId,
+        light: def.light || 0,
+        alpha: def.alpha
+      };
+      ITEMS[def.itemId] = item(def.name, "Block", 64, { place: def.id, icon: def.color || "#777777" });
+      EXTRA_TEXTURE_CANDIDATES["block." + def.id] = [def.texture];
+      EXTRA_TEXTURE_CANDIDATES["item." + def.itemId] = [def.texture];
+    }
+  })();
+
+
+
+
+  // Extra interactive items added for the Blockbound Minecraft-style update.
+  function registerExtraDoorsToolsFoodAndSpawnEggs() {
+    const startDoorId = 320;
+    const doorTypes = ["spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "bamboo", "crimson", "warped"];
+    const title = s => String(s).split("_").map(v => v.charAt(0).toUpperCase() + v.slice(1)).join(" ");
+    for (let i = 0; i < doorTypes.length; i++) {
+      const type = doorTypes[i];
+      const bottomId = startDoorId + i * 2;
+      const topId = bottomId + 1;
+      if (!BLOCKS[bottomId] && !BLOCKS[topId]) {
+        const name = title(type) + " Door";
+        const itemId = type.replace(/_([a-z])/g, (_, c) => c.toUpperCase()) + "Door";
+        BLOCK[type.toUpperCase() + "_DOOR"] = bottomId;
+        BLOCK[type.toUpperCase() + "_DOOR_TOP"] = topId;
+        BLOCKS[bottomId] = { id: bottomId, name, color: "#8f572b", edge: "#5b341a", solid: true, door: true, doorPart: "bottom", doorTop: topId, breakable: true, placeable: true, hardness: 0.6, req: 0, drop: itemId };
+        BLOCKS[topId] = { id: topId, name: name + " Top", color: "#8f572b", edge: "#5b341a", solid: true, door: true, doorPart: "top", doorBottom: bottomId, breakable: true, placeable: false, hardness: 0.6, req: 0, drop: null };
+        ITEMS[itemId] = item(name, "Block", 64, { place: bottomId, icon: "#8f572b", doorItem: true });
+        EXTRA_TEXTURE_CANDIDATES["block." + bottomId] = ["textures/block/" + type + "_door_bottom.png", "textures/block/oak_door_bottom.png"];
+        EXTRA_TEXTURE_CANDIDATES["block." + topId] = ["textures/block/" + type + "_door_top.png", "textures/block/oak_door_top.png"];
+        EXTRA_TEXTURE_CANDIDATES["item." + itemId] = ["textures/item/" + type + "_door.png", "textures/block/" + type + "_door_bottom.png", "textures/block/" + type + "_door_top.png"];
+        RECIPES.push(recipe(itemId + "Recipe", name, "table", [["planks", 6]], [itemId, 3], [], { category: "building", sortOrder: 6200 + i }));
+      }
+    }
+
+    const toolSets = [
+      ["wooden", "Wooden", "planks", 1, 1.0, "#bd8448"],
+      ["stone", "Stone", "cobblestoneBlock", 2, 1.5, "#8e949a"],
+      ["iron", "Iron", "ironBar", 3, 2.4, "#cad2d5"],
+      ["gold", "Gold", "goldBar", 3, 3.1, "#ffd45d"],
+      ["crystal", "Crystal", "diamond", 4, 4.0, "#87f4ff"],
+      ["shadow", "Shadow", "shadowOre", 5, 4.9, "#b564ff"]
+    ];
+    for (const [prefix, label, mat, level, power, color] of toolSets) {
+      const cap = prefix === "gold" ? "golden" : prefix;
+      const addTool = (suffix, pretty, countMat) => {
+        const id = prefix + suffix;
+        if (!ITEMS[id]) {
+          ITEMS[id] = item(label + " " + pretty, "Tool", 1, { toolLevel: level, miningPower: power, toolKind: suffix.toLowerCase(), icon: color, durabilityMax: 180 + level * 110 });
+          EXTRA_TEXTURE_CANDIDATES["item." + id] = ["textures/item/" + cap + "_" + pretty.toLowerCase() + ".png", "textures/item/" + prefix + "_" + pretty.toLowerCase() + ".png"];
+          RECIPES.push(recipe(id + "Recipe", label + " " + pretty, "table", [[mat, countMat], ["sticks", 2]], [id, 1], [], { category: "tools", sortOrder: 3300 + level * 100 }));
+        }
+      };
+      addTool("Axe", "Axe", 3);
+      addTool("Shovel", "Shovel", 1);
+      addTool("Hoe", "Hoe", 2);
+    }
+    if (!ITEMS.shears) {
+      ITEMS.shears = item("Shears", "Tool", 1, { toolLevel: 2, miningPower: 2.0, toolKind: "shears", icon: "#c9d0d8", durabilityMax: 238 });
+      EXTRA_TEXTURE_CANDIDATES["item.shears"] = ["textures/item/shears.png"];
+      RECIPES.push(recipe("shearsRecipe", "Shears", "table", [["ironBar", 2]], ["shears", 1], [], { category: "tools", sortOrder: 3505 }));
+    }
+
+    const moreFood = [
+      ["carrot", "Carrot", 18, "#e88a2d"], ["potato", "Potato", 18, "#c79a52"], ["bakedPotato", "Baked Potato", 32, "#d9ad63"],
+      ["beetroot", "Beetroot", 10, "#a91d40"], ["beetrootSoup", "Beetroot Soup", 42, "#9b2142"], ["cookie", "Cookie", 12, "#c79050"],
+      ["melonSlice", "Melon Slice", 12, "#d84b4b"], ["pumpkinPie", "Pumpkin Pie", 40, "#d88432"], ["goldenApple", "Golden Apple", 70, "#ffd45d", { regen: 12 }],
+      ["cake", "Cake", 60, "#f7f0d6", { maxStack: 1 }]
+    ];
+    for (const f of moreFood) {
+      const id = f[0], name = f[1], hunger = f[2], color = f[3], extra = f[4] || {};
+      if (!ITEMS[id]) {
+        ITEMS[id] = food(name, hunger, color, extra);
+        if (extra.maxStack) ITEMS[id].maxStack = extra.maxStack;
+        EXTRA_TEXTURE_CANDIDATES["item." + id] = ["textures/item/" + id.replace(/[A-Z]/g, m => "_" + m.toLowerCase()) + ".png", "textures/block/" + id.replace(/[A-Z]/g, m => "_" + m.toLowerCase()) + ".png"];
+      }
+    }
+    if (!RECIPES.cookieRecipe) {
+      RECIPES.push(recipe("cookieRecipe", "Cookies", "table", [["wildGrain", 2]], ["cookie", 8], [], { category: "food", sortOrder: 4700 }));
+      RECIPES.push(recipe("pumpkinPieRecipe", "Pumpkin Pie", "table", [["pumpkinBlock", 1]], ["pumpkinPie", 1], [], { category: "food", sortOrder: 4710 }));
+      RECIPES.push(recipe("bakedPotatoRecipe", "Baked Potato", "furnace", [["potato", 1]], ["bakedPotato", 1], [], { category: "food", sortOrder: 4720 }));
+    }
+
+    const spawnEggDefs = [
+    { id: "allaySpawnEgg", name: "Allay Spawn Egg", mob: "allay", texture: "textures/item/spawn_eggs/allay_spawn_egg.png", spawn: true },
+    { id: "armadilloSpawnEgg", name: "Armadillo Spawn Egg", mob: "armadillo", texture: "textures/item/spawn_eggs/armadillo_spawn_egg.png", spawn: true },
+    { id: "axolotlSpawnEgg", name: "Axolotl Spawn Egg", mob: "axolotl", texture: "textures/item/spawn_eggs/axolotl_spawn_egg.png", spawn: true },
+    { id: "batSpawnEgg", name: "Bat Spawn Egg", mob: "bat", texture: "textures/item/spawn_eggs/bat_spawn_egg.png", spawn: true },
+    { id: "beeSpawnEgg", name: "Bee Spawn Egg", mob: "bee", texture: "textures/item/spawn_eggs/bee_spawn_egg.png", spawn: true },
+    { id: "blazeSpawnEgg", name: "Blaze Spawn Egg", mob: "blaze", texture: "textures/item/spawn_eggs/blaze_spawn_egg.png", spawn: true },
+    { id: "blueEgg", name: "Blue Egg", mob: "blue_egg", texture: "textures/item/spawn_eggs/blue_egg.png", spawn: false },
+    { id: "boggedSpawnEgg", name: "Bogged Spawn Egg", mob: "bogged", texture: "textures/item/spawn_eggs/bogged_spawn_egg.png", spawn: true },
+    { id: "breezeSpawnEgg", name: "Breeze Spawn Egg", mob: "breeze", texture: "textures/item/spawn_eggs/breeze_spawn_egg.png", spawn: true },
+    { id: "brownEgg", name: "Brown Egg", mob: "brown_egg", texture: "textures/item/spawn_eggs/brown_egg.png", spawn: false },
+    { id: "camelHuskSpawnEgg", name: "Camel Husk Spawn Egg", mob: "camel_husk", texture: "textures/item/spawn_eggs/camel_husk_spawn_egg.png", spawn: true },
+    { id: "camelSpawnEgg", name: "Camel Spawn Egg", mob: "camel", texture: "textures/item/spawn_eggs/camel_spawn_egg.png", spawn: true },
+    { id: "catSpawnEgg", name: "Cat Spawn Egg", mob: "cat", texture: "textures/item/spawn_eggs/cat_spawn_egg.png", spawn: true },
+    { id: "caveSpiderSpawnEgg", name: "Cave Spider Spawn Egg", mob: "cave_spider", texture: "textures/item/spawn_eggs/cave_spider_spawn_egg.png", spawn: true },
+    { id: "chickenSpawnEgg", name: "Chicken Spawn Egg", mob: "chicken", texture: "textures/item/spawn_eggs/chicken_spawn_egg.png", spawn: true },
+    { id: "codSpawnEgg", name: "Cod Spawn Egg", mob: "cod", texture: "textures/item/spawn_eggs/cod_spawn_egg.png", spawn: true },
+    { id: "cowSpawnEgg", name: "Cow Spawn Egg", mob: "cow", texture: "textures/item/spawn_eggs/cow_spawn_egg.png", spawn: true },
+    { id: "creakingSpawnEgg", name: "Creaking Spawn Egg", mob: "creaking", texture: "textures/item/spawn_eggs/creaking_spawn_egg.png", spawn: true },
+    { id: "creeperSpawnEgg", name: "Creeper Spawn Egg", mob: "creeper", texture: "textures/item/spawn_eggs/creeper_spawn_egg.png", spawn: true },
+    { id: "dolphinSpawnEgg", name: "Dolphin Spawn Egg", mob: "dolphin", texture: "textures/item/spawn_eggs/dolphin_spawn_egg.png", spawn: true },
+    { id: "donkeySpawnEgg", name: "Donkey Spawn Egg", mob: "donkey", texture: "textures/item/spawn_eggs/donkey_spawn_egg.png", spawn: true },
+    { id: "drownedSpawnEgg", name: "Drowned Spawn Egg", mob: "drowned", texture: "textures/item/spawn_eggs/drowned_spawn_egg.png", spawn: true },
+    { id: "egg", name: "Egg", mob: "egg", texture: "textures/item/spawn_eggs/egg.png", spawn: false },
+    { id: "elderGuardianSpawnEgg", name: "Elder Guardian Spawn Egg", mob: "elder_guardian", texture: "textures/item/spawn_eggs/elder_guardian_spawn_egg.png", spawn: true },
+    { id: "enderDragonSpawnEgg", name: "Ender Dragon Spawn Egg", mob: "ender_dragon", texture: "textures/item/spawn_eggs/ender_dragon_spawn_egg.png", spawn: true },
+    { id: "endermanSpawnEgg", name: "Enderman Spawn Egg", mob: "enderman", texture: "textures/item/spawn_eggs/enderman_spawn_egg.png", spawn: true },
+    { id: "endermiteSpawnEgg", name: "Endermite Spawn Egg", mob: "endermite", texture: "textures/item/spawn_eggs/endermite_spawn_egg.png", spawn: true },
+    { id: "evokerSpawnEgg", name: "Evoker Spawn Egg", mob: "evoker", texture: "textures/item/spawn_eggs/evoker_spawn_egg.png", spawn: true },
+    { id: "foxSpawnEgg", name: "Fox Spawn Egg", mob: "fox", texture: "textures/item/spawn_eggs/fox_spawn_egg.png", spawn: true },
+    { id: "frogSpawnEgg", name: "Frog Spawn Egg", mob: "frog", texture: "textures/item/spawn_eggs/frog_spawn_egg.png", spawn: true },
+    { id: "ghastSpawnEgg", name: "Ghast Spawn Egg", mob: "ghast", texture: "textures/item/spawn_eggs/ghast_spawn_egg.png", spawn: true },
+    { id: "glowSquidSpawnEgg", name: "Glow Squid Spawn Egg", mob: "glow_squid", texture: "textures/item/spawn_eggs/glow_squid_spawn_egg.png", spawn: true },
+    { id: "goatSpawnEgg", name: "Goat Spawn Egg", mob: "goat", texture: "textures/item/spawn_eggs/goat_spawn_egg.png", spawn: true },
+    { id: "guardianSpawnEgg", name: "Guardian Spawn Egg", mob: "guardian", texture: "textures/item/spawn_eggs/guardian_spawn_egg.png", spawn: true },
+    { id: "happyGhastSpawnEgg", name: "Happy Ghast Spawn Egg", mob: "happy_ghast", texture: "textures/item/spawn_eggs/happy_ghast_spawn_egg.png", spawn: true },
+    { id: "hoglinSpawnEgg", name: "Hoglin Spawn Egg", mob: "hoglin", texture: "textures/item/spawn_eggs/hoglin_spawn_egg.png", spawn: true },
+    { id: "horseSpawnEgg", name: "Horse Spawn Egg", mob: "horse", texture: "textures/item/spawn_eggs/horse_spawn_egg.png", spawn: true },
+    { id: "huskSpawnEgg", name: "Husk Spawn Egg", mob: "husk", texture: "textures/item/spawn_eggs/husk_spawn_egg.png", spawn: true },
+    { id: "ironGolemSpawnEgg", name: "Iron Golem Spawn Egg", mob: "iron_golem", texture: "textures/item/spawn_eggs/iron_golem_spawn_egg.png", spawn: true },
+    { id: "llamaSpawnEgg", name: "Llama Spawn Egg", mob: "llama", texture: "textures/item/spawn_eggs/llama_spawn_egg.png", spawn: true },
+    { id: "magmaCubeSpawnEgg", name: "Magma Cube Spawn Egg", mob: "magma_cube", texture: "textures/item/spawn_eggs/magma_cube_spawn_egg.png", spawn: true },
+    { id: "mooshroomSpawnEgg", name: "Mooshroom Spawn Egg", mob: "mooshroom", texture: "textures/item/spawn_eggs/mooshroom_spawn_egg.png", spawn: true },
+    { id: "muleSpawnEgg", name: "Mule Spawn Egg", mob: "mule", texture: "textures/item/spawn_eggs/mule_spawn_egg.png", spawn: true },
+    { id: "nautilusSpawnEgg", name: "Nautilus Spawn Egg", mob: "nautilus", texture: "textures/item/spawn_eggs/nautilus_spawn_egg.png", spawn: true },
+    { id: "ocelotSpawnEgg", name: "Ocelot Spawn Egg", mob: "ocelot", texture: "textures/item/spawn_eggs/ocelot_spawn_egg.png", spawn: true },
+    { id: "pandaSpawnEgg", name: "Panda Spawn Egg", mob: "panda", texture: "textures/item/spawn_eggs/panda_spawn_egg.png", spawn: true },
+    { id: "parchedSpawnEgg", name: "Parched Spawn Egg", mob: "parched", texture: "textures/item/spawn_eggs/parched_spawn_egg.png", spawn: true },
+    { id: "parrotSpawnEgg", name: "Parrot Spawn Egg", mob: "parrot", texture: "textures/item/spawn_eggs/parrot_spawn_egg.png", spawn: true },
+    { id: "phantomSpawnEgg", name: "Phantom Spawn Egg", mob: "phantom", texture: "textures/item/spawn_eggs/phantom_spawn_egg.png", spawn: true },
+    { id: "pigSpawnEgg", name: "Pig Spawn Egg", mob: "pig", texture: "textures/item/spawn_eggs/pig_spawn_egg.png", spawn: true },
+    { id: "piglinBruteSpawnEgg", name: "Piglin Brute Spawn Egg", mob: "piglin_brute", texture: "textures/item/spawn_eggs/piglin_brute_spawn_egg.png", spawn: true },
+    { id: "piglinSpawnEgg", name: "Piglin Spawn Egg", mob: "piglin", texture: "textures/item/spawn_eggs/piglin_spawn_egg.png", spawn: true },
+    { id: "pillagerSpawnEgg", name: "Pillager Spawn Egg", mob: "pillager", texture: "textures/item/spawn_eggs/pillager_spawn_egg.png", spawn: true },
+    { id: "polarBearSpawnEgg", name: "Polar Bear Spawn Egg", mob: "polar_bear", texture: "textures/item/spawn_eggs/polar_bear_spawn_egg.png", spawn: true },
+    { id: "pufferfishSpawnEgg", name: "Pufferfish Spawn Egg", mob: "pufferfish", texture: "textures/item/spawn_eggs/pufferfish_spawn_egg.png", spawn: true },
+    { id: "rabbitSpawnEgg", name: "Rabbit Spawn Egg", mob: "rabbit", texture: "textures/item/spawn_eggs/rabbit_spawn_egg.png", spawn: true },
+    { id: "ravagerSpawnEgg", name: "Ravager Spawn Egg", mob: "ravager", texture: "textures/item/spawn_eggs/ravager_spawn_egg.png", spawn: true },
+    { id: "salmonSpawnEgg", name: "Salmon Spawn Egg", mob: "salmon", texture: "textures/item/spawn_eggs/salmon_spawn_egg.png", spawn: true },
+    { id: "sheepSpawnEgg", name: "Sheep Spawn Egg", mob: "sheep", texture: "textures/item/spawn_eggs/sheep_spawn_egg.png", spawn: true },
+    { id: "shulkerSpawnEgg", name: "Shulker Spawn Egg", mob: "shulker", texture: "textures/item/spawn_eggs/shulker_spawn_egg.png", spawn: true },
+    { id: "silverfishSpawnEgg", name: "Silverfish Spawn Egg", mob: "silverfish", texture: "textures/item/spawn_eggs/silverfish_spawn_egg.png", spawn: true },
+    { id: "skeletonHorseSpawnEgg", name: "Skeleton Horse Spawn Egg", mob: "skeleton_horse", texture: "textures/item/spawn_eggs/skeleton_horse_spawn_egg.png", spawn: true },
+    { id: "skeletonSpawnEgg", name: "Skeleton Spawn Egg", mob: "skeleton", texture: "textures/item/spawn_eggs/skeleton_spawn_egg.png", spawn: true },
+    { id: "slimeSpawnEgg", name: "Slime Spawn Egg", mob: "slime", texture: "textures/item/spawn_eggs/slime_spawn_egg.png", spawn: true },
+    { id: "snifferSpawnEgg", name: "Sniffer Spawn Egg", mob: "sniffer", texture: "textures/item/spawn_eggs/sniffer_spawn_egg.png", spawn: true },
+    { id: "snowGolemSpawnEgg", name: "Snow Golem Spawn Egg", mob: "snow_golem", texture: "textures/item/spawn_eggs/snow_golem_spawn_egg.png", spawn: true },
+    { id: "spiderSpawnEgg", name: "Spider Spawn Egg", mob: "spider", texture: "textures/item/spawn_eggs/spider_spawn_egg.png", spawn: true },
+    { id: "squidSpawnEgg", name: "Squid Spawn Egg", mob: "squid", texture: "textures/item/spawn_eggs/squid_spawn_egg.png", spawn: true },
+    { id: "straySpawnEgg", name: "Stray Spawn Egg", mob: "stray", texture: "textures/item/spawn_eggs/stray_spawn_egg.png", spawn: true },
+    { id: "striderSpawnEgg", name: "Strider Spawn Egg", mob: "strider", texture: "textures/item/spawn_eggs/strider_spawn_egg.png", spawn: true },
+    { id: "tadpoleSpawnEgg", name: "Tadpole Spawn Egg", mob: "tadpole", texture: "textures/item/spawn_eggs/tadpole_spawn_egg.png", spawn: true },
+    { id: "traderLlamaSpawnEgg", name: "Trader Llama Spawn Egg", mob: "trader_llama", texture: "textures/item/spawn_eggs/trader_llama_spawn_egg.png", spawn: true },
+    { id: "tropicalFishSpawnEgg", name: "Tropical Fish Spawn Egg", mob: "tropical_fish", texture: "textures/item/spawn_eggs/tropical_fish_spawn_egg.png", spawn: true },
+    { id: "turtleEgg", name: "Turtle Egg", mob: "turtle_egg", texture: "textures/item/spawn_eggs/turtle_egg.png", spawn: false },
+    { id: "turtleSpawnEgg", name: "Turtle Spawn Egg", mob: "turtle", texture: "textures/item/spawn_eggs/turtle_spawn_egg.png", spawn: true },
+    { id: "vexSpawnEgg", name: "Vex Spawn Egg", mob: "vex", texture: "textures/item/spawn_eggs/vex_spawn_egg.png", spawn: true },
+    { id: "villagerSpawnEgg", name: "Villager Spawn Egg", mob: "villager", texture: "textures/item/spawn_eggs/villager_spawn_egg.png", spawn: true },
+    { id: "vindicatorSpawnEgg", name: "Vindicator Spawn Egg", mob: "vindicator", texture: "textures/item/spawn_eggs/vindicator_spawn_egg.png", spawn: true },
+    { id: "wanderingTraderSpawnEgg", name: "Wandering Trader Spawn Egg", mob: "wandering_trader", texture: "textures/item/spawn_eggs/wandering_trader_spawn_egg.png", spawn: true },
+    { id: "wardenSpawnEgg", name: "Warden Spawn Egg", mob: "warden", texture: "textures/item/spawn_eggs/warden_spawn_egg.png", spawn: true },
+    { id: "witchSpawnEgg", name: "Witch Spawn Egg", mob: "witch", texture: "textures/item/spawn_eggs/witch_spawn_egg.png", spawn: true },
+    { id: "witherSkeletonSpawnEgg", name: "Wither Skeleton Spawn Egg", mob: "wither_skeleton", texture: "textures/item/spawn_eggs/wither_skeleton_spawn_egg.png", spawn: true },
+    { id: "witherSpawnEgg", name: "Wither Spawn Egg", mob: "wither", texture: "textures/item/spawn_eggs/wither_spawn_egg.png", spawn: true },
+    { id: "wolfSpawnEgg", name: "Wolf Spawn Egg", mob: "wolf", texture: "textures/item/spawn_eggs/wolf_spawn_egg.png", spawn: true },
+    { id: "zoglinSpawnEgg", name: "Zoglin Spawn Egg", mob: "zoglin", texture: "textures/item/spawn_eggs/zoglin_spawn_egg.png", spawn: true },
+    { id: "zombieHorseSpawnEgg", name: "Zombie Horse Spawn Egg", mob: "zombie_horse", texture: "textures/item/spawn_eggs/zombie_horse_spawn_egg.png", spawn: true },
+    { id: "zombieNautilusSpawnEgg", name: "Zombie Nautilus Spawn Egg", mob: "zombie_nautilus", texture: "textures/item/spawn_eggs/zombie_nautilus_spawn_egg.png", spawn: true },
+    { id: "zombieSpawnEgg", name: "Zombie Spawn Egg", mob: "zombie", texture: "textures/item/spawn_eggs/zombie_spawn_egg.png", spawn: true },
+    { id: "zombieVillagerSpawnEgg", name: "Zombie Villager Spawn Egg", mob: "zombie_villager", texture: "textures/item/spawn_eggs/zombie_villager_spawn_egg.png", spawn: true },
+    { id: "zombifiedPiglinSpawnEgg", name: "Zombified Piglin Spawn Egg", mob: "zombified_piglin", texture: "textures/item/spawn_eggs/zombified_piglin_spawn_egg.png", spawn: true }
+    ];
+    for (const e of spawnEggDefs) {
+      if (!e || !e.id || ITEMS[e.id]) continue;
+      ITEMS[e.id] = item(e.name, e.spawn ? "Spawn Egg" : "Material", 64, { spawnEgg: e.spawn ? e.mob : null, icon: "#d7d9ff", description: e.spawn ? "Creative spawn egg for " + e.name.replace(" Spawn Egg", "") : "Egg item." });
+      EXTRA_TEXTURE_CANDIDATES["item." + e.id] = [e.texture];
+    }
+  }
+
+  (function applyMinecraftDropRules() {
+    const setDrop = (blockId, drop, min, max) => {
+      if (!blockId || !BLOCKS[blockId] || !ITEMS[drop]) return;
+      BLOCKS[blockId].drop = drop;
+      if (min !== undefined) BLOCKS[blockId].dropMin = min;
+      if (max !== undefined) BLOCKS[blockId].dropMax = max;
+    };
+    setDrop(BLOCK.STONE, "cobblestoneBlock");
+    setDrop(BLOCK.COAL_ORE, "coal");
+    setDrop(BLOCK.COPPER_ORE, "rawCopper", 2, 5);
+    setDrop(BLOCK.IRON_ORE, "rawIron");
+    setDrop(BLOCK.GOLD_ORE, "rawGold");
+    setDrop(BLOCK.DEEPSLATE, "cobbledDeepslate");
+    setDrop(BLOCK.DIAMOND_ORE_EXTRA, "diamond");
+    setDrop(BLOCK.DEEPSLATE_DIAMOND_ORE, "diamond");
+    setDrop(BLOCK.EMERALD_ORE_EXTRA, "emerald");
+    setDrop(BLOCK.DEEPSLATE_EMERALD_ORE, "emerald");
+    setDrop(BLOCK.LAPIS_ORE_EXTRA, "lapis", 4, 9);
+    setDrop(BLOCK.DEEPSLATE_LAPIS_ORE, "lapis", 4, 9);
+    setDrop(BLOCK.REDSTONE_ORE, "redstone", 4, 5);
+    setDrop(BLOCK.DEEPSLATE_REDSTONE_ORE, "redstone", 4, 5);
+    setDrop(BLOCK.NETHER_QUARTZ_ORE, "quartz");
+    setDrop(BLOCK.NETHER_GOLD_ORE, "goldNugget", 2, 6);
+  })();
+
+  const WALL_ITEM_TO_BLOCK = Object.create(null);
+  const WALL_BLOCK_TO_ITEM = Object.create(null);
+
+  function findItemForPlacedBlock(blockId) {
+    for (const [itemId, data] of Object.entries(ITEMS)) {
+      if (data && data.place === blockId) return itemId;
+    }
+    const block = BLOCKS[blockId];
+    return block && block.drop && ITEMS[block.drop] ? block.drop : null;
+  }
+
+  function isBackgroundWallEligible(blockId) {
+    const b = BLOCKS[blockId];
+    if (!b || !b.placeable || !b.breakable || !b.solid || b.station || b.danger) return false;
+    if ([BLOCK.AIR, BLOCK.GRASS, BLOCK.LEAVES, BLOCK.BEDROCK, BLOCK.CHEST, BLOCK.CRAFTING_TABLE, BLOCK.FURNACE, BLOCK.TORCH, BLOCK.DOOR, BLOCK.LADDER, BLOCK.PLATFORM, BLOCK.SPIKES, BLOCK.LAVA, BLOCK.WATER, BLOCK.FLOWER, BLOCK.GRASS_DECOR, BLOCK.ANVIL, BLOCK.PORTAL_FRAME].includes(blockId)) return false;
+    const name = String(b.name || "").toLowerCase();
+    if (/ore|grass|leaf|leaves|sapling|flower|tulip|bush|fern|mushroom|vine|kelp|stem|torch|portal|chest|crafting|furnace|anvil|door|ladder|bars|pane|spike|bedrock/.test(name)) return false;
+    return true;
+  }
+
+  function makeWallItemId(baseItemId, blockId) {
+    const raw = (baseItemId || ("block" + blockId)).replace(/[^a-zA-Z0-9_$]/g, "");
+    let id = raw + "Wall";
+    if (!ITEMS[id]) return id;
+    id = raw + "BgWall";
+    return ITEMS[id] ? raw + "Wall" + blockId : id;
+  }
+
+  (function registerBackgroundWallItems() {
+    for (const blockIdText of Object.keys(BLOCKS)) {
+      const blockId = Number(blockIdText);
+      if (!isBackgroundWallEligible(blockId)) continue;
+      const block = BLOCKS[blockId];
+      const baseItemId = findItemForPlacedBlock(blockId);
+      if (!baseItemId || !ITEMS[baseItemId]) continue;
+      const wallItemId = makeWallItemId(baseItemId, blockId);
+      WALL_ITEM_TO_BLOCK[wallItemId] = blockId;
+      WALL_BLOCK_TO_ITEM[blockId] = wallItemId;
+      if (!ITEMS[wallItemId]) {
+        ITEMS[wallItemId] = item(block.name + " Wall", "Wall", 64, {
+          wallPlace: blockId,
+          icon: block.color || ITEMS[baseItemId].icon || "#777777",
+          category: "Building",
+          rarity: ITEMS[baseItemId].rarity || "Common",
+          description: "A background wall you can place behind blocks, Terraria-style. It does not block movement."
+        });
+      }
+      const candidates = (EXTRA_TEXTURE_CANDIDATES["block." + blockId] || []).slice();
+      if (!candidates.length && blockId <= 99) {
+        const base = ITEMS[baseItemId];
+        if (base && base.place) candidates.push("textures/block/" + String(block.name || base.name || "stone").toLowerCase().replace(/[^a-z0-9]+/g, "_") + ".png");
+      }
+      if (candidates.length) EXTRA_TEXTURE_CANDIDATES["item." + wallItemId] = candidates;
+    }
+  })();
+
   const RECIPES = [
     recipe("planks4", "Wood Log -> 4 Planks", "none", [["wood", 1]], ["planks", 4]),
     recipe("sticks4", "2 Planks -> 4 Sticks", "none", [["planks", 2]], ["sticks", 4]),
-    recipe("table", "Crafting Table", "none", [["wood", 1], ["planks", 4]], ["craftingTable", 1]),
+    recipe("table", "Crafting Table", "none", [["planks", 4]], ["craftingTable", 1]),
     recipe("bread", "Bread", "none", [["wildGrain", 3]], ["bread", 1]),
-    recipe("woodPick", "Wooden Pickaxe", "table", [["planks", 4], ["sticks", 2]], ["woodenPickaxe", 1]),
-    recipe("woodSword", "Wooden Sword", "table", [["planks", 3], ["sticks", 1]], ["woodenSword", 1]),
+    recipe("woodPick", "Wooden Pickaxe", "table", [["planks", 3], ["sticks", 2]], ["woodenPickaxe", 1]),
+    recipe("woodHammer", "Wooden Hammer", "table", [["planks", 5], ["sticks", 2]], ["woodenHammer", 1]),
+    recipe("woodSword", "Wooden Sword", "table", [["planks", 2], ["sticks", 1]], ["woodenSword", 1]),
     recipe("axe", "Axe", "table", [["planks", 3], ["sticks", 2]], ["axe", 1]),
     recipe("shovel", "Shovel", "table", [["planks", 1], ["sticks", 2]], ["shovel", 1]),
     recipe("torch4", "4 Torches", "table", [["coal", 1], ["sticks", 1]], ["torch", 4]),
     recipe("torchOre4", "Coal Ore Torches", "table", [["coalOre", 1], ["sticks", 1]], ["torch", 3]),
-    recipe("stonePick", "Stone Pickaxe", "table", [["stone", 6], ["sticks", 2]], ["stonePickaxe", 1]),
-    recipe("stoneSword", "Stone Sword", "table", [["stone", 4], ["sticks", 1]], ["stoneSword", 1]),
-    recipe("furnace", "Furnace", "table", [["stone", 8]], ["furnace", 1]),
+    recipe("headTorch", "Head Torch", "table", [["torch", 1], ["leather", 1]], ["headTorch", 1]),
+    recipe("stonePick", "Stone Pickaxe", "table", [["cobblestoneBlock", 3], ["sticks", 2]], ["stonePickaxe", 1]),
+    recipe("stoneHammer", "Stone Hammer", "table", [["cobblestoneBlock", 5], ["sticks", 2]], ["stoneHammer", 1]),
+    recipe("stoneSword", "Stone Sword", "table", [["cobblestoneBlock", 2], ["sticks", 1]], ["stoneSword", 1]),
+    recipe("furnace", "Furnace", "table", [["cobblestoneBlock", 8]], ["furnace", 1]),
     recipe("chest", "Chest", "table", [["planks", 8]], ["chest", 1]),
     recipe("door", "Door", "table", [["planks", 6]], ["door", 1]),
     recipe("ladder", "Ladders", "table", [["sticks", 7]], ["ladder", 4]),
     recipe("platform", "Platforms", "table", [["planks", 2]], ["platform", 4]),
     recipe("bricks", "Stone Bricks", "table", [["stone", 4]], ["stoneBricks", 4]),
-    recipe("arrow4", "4 Arrows", "table", [["sticks", 1], ["stone", 1]], ["arrow", 4]),
-    recipe("leatherArmor", "Leather Armor Set", "table", [["leather", 20], ["fiber", 8]], ["leatherChestplate", 1], [["leatherHelmet", 1], ["leatherLeggings", 1], ["leatherBoots", 1]]),
+    recipe("arrow4", "4 Arrows", "table", [["sticks", 1], ["flint", 1]], ["arrow", 4]),
+    recipe("leatherArmor", "Leather Armor Set", "table", [["leather", 24]], ["leatherChestplate", 1], [["leatherHelmet", 1], ["leatherLeggings", 1], ["leatherBoots", 1]]),
     recipe("basicShield", "Wooden Shield", "table", [["planks", 6], ["ironBar", 1]], ["basicShield", 1]),
-    recipe("anvil", "Anvil", "table", [["ironBar", 8], ["stone", 8]], ["anvil", 1]),
+    recipe("anvil", "Anvil", "table", [["ironBlock", 3], ["ironBar", 4]], ["anvil", 1]),
+    recipe("bucket", "Empty Bucket", "table", [["ironBar", 3]], ["emptyBucket", 1]),
+    recipe("enchantingTable", "Enchanting Table", "table", [["book", 1], ["diamond", 2], ["obsidianBlock", 4]], ["enchantingTable", 1]),
+    recipe("blastFurnace", "Blast Furnace", "table", [["furnace", 1], ["ironBar", 5], ["stone", 3]], ["blastFurnace", 1]),
+    recipe("smoker", "Smoker", "table", [["furnace", 1], ["wood", 4]], ["smoker", 1]),
+    recipe("grindstone", "Grindstone", "table", [["stone", 2], ["planks", 2], ["sticks", 2]], ["grindstone", 1]),
+    recipe("stonecutter", "Stonecutter", "table", [["stone", 3], ["ironBar", 1]], ["stonecutter", 1]),
+    recipe("enchantedBook", "Enchanted Book", "enchanting", [["crystalShard", 2], ["planks", 1]], ["enchantedBook", 1]),
     recipe("ironPick", "Iron Pickaxe", "table", [["ironBar", 6], ["sticks", 2]], ["ironPickaxe", 1]),
+    recipe("ironHammer", "Iron Hammer", "table", [["ironBar", 7], ["sticks", 2]], ["ironHammer", 1]),
     recipe("ironSword", "Iron Sword", "table", [["ironBar", 5], ["sticks", 1]], ["ironSword", 1]),
     recipe("goldPick", "Gold Pickaxe", "table", [["goldBar", 6], ["sticks", 2]], ["goldPickaxe", 1]),
+    recipe("goldHammer", "Gold Hammer", "table", [["goldBar", 7], ["sticks", 2]], ["goldHammer", 1]),
     recipe("goldSword", "Gold Sword", "table", [["goldBar", 4], ["sticks", 1]], ["goldSword", 1]),
     recipe("crystalPick", "Crystal Pickaxe", "table", [["crystalShard", 8], ["ironBar", 3], ["sticks", 2]], ["crystalPickaxe", 1]),
+    recipe("crystalHammer", "Crystal Hammer", "table", [["crystalShard", 9], ["ironBar", 3], ["sticks", 2]], ["crystalHammer", 1]),
     recipe("crystalSword", "Crystal Sword", "table", [["crystalShard", 8], ["ironBar", 3]], ["crystalSword", 1]),
     recipe("bow", "Bow", "table", [["sticks", 6], ["fiber", 4]], ["bow", 1]),
     recipe("fireStaff", "Fire Staff", "anvil", [["crystalShard", 6], ["goldBar", 3], ["sticks", 3]], ["fireStaff", 1]),
     recipe("slimeCrown", "Slime Crown", "table", [["slimeGel", 15], ["goldBar", 3]], ["slimeCrown", 1]),
     recipe("copperArmor", "Copper Armor Set", "anvil", [["copperBar", 28], ["leather", 3]], ["copperChestplate", 1], [["copperHelmet", 1], ["copperLeggings", 1], ["copperBoots", 1]]),
-    recipe("ironArmor", "Iron Armor Set", "anvil", [["ironBar", 28], ["leather", 4]], ["ironChestplate", 1], [["ironHelmet", 1], ["ironLeggings", 1], ["ironBoots", 1]]),
-    recipe("goldArmor", "Gold Armor Set", "anvil", [["goldBar", 24], ["leather", 4]], ["goldChestplate", 1], [["goldHelmet", 1], ["goldLeggings", 1], ["goldBoots", 1]]),
+    recipe("ironArmor", "Iron Armor Set", "anvil", [["ironBar", 24]], ["ironChestplate", 1], [["ironHelmet", 1], ["ironLeggings", 1], ["ironBoots", 1]]),
+    recipe("goldArmor", "Gold Armor Set", "anvil", [["goldBar", 24]], ["goldChestplate", 1], [["goldHelmet", 1], ["goldLeggings", 1], ["goldBoots", 1]]),
     recipe("ironShield", "Iron Shield", "anvil", [["basicShield", 1], ["ironBar", 4]], ["ironShield", 1]),
-    recipe("crystalArmor", "Crystal Armor Set", "anvil", [["crystalShard", 28], ["ironBar", 14]], ["crystalChestplate", 1], [["crystalHelmet", 1], ["crystalLeggings", 1], ["crystalBoots", 1]]),
+    recipe("crystalArmor", "Crystal Armor Set", "anvil", [["diamond", 24]], ["crystalChestplate", 1], [["crystalHelmet", 1], ["crystalLeggings", 1], ["crystalBoots", 1]]),
     recipe("crystalShield", "Crystal Shield", "anvil", [["ironShield", 1], ["crystalShard", 4], ["goldBar", 1]], ["crystalShield", 1]),
     recipe("shadowGear", "Shadow Blade", "anvil", [["shadowOre", 12], ["shadowEssence", 10], ["dragonCrystal", 1]], ["shadowBlade", 1]),
     recipe("shadowPick", "Shadow Pickaxe", "anvil", [["shadowOre", 12], ["shadowEssence", 10], ["guardianPlate", 1]], ["shadowPickaxe", 1]),
+    recipe("shadowHammer", "Shadow Hammer", "anvil", [["shadowEssence", 10], ["crystalHammer", 1], ["sticks", 2]], ["shadowHammer", 1]),
     recipe("shadowArmor", "Shadow Armor Set", "anvil", [["shadowOre", 35], ["shadowEssence", 18]], ["shadowChestplate", 1], [["shadowHelmet", 1], ["shadowLeggings", 1], ["shadowBoots", 1]]),
     recipe("shadowShield", "Shadow Shield", "anvil", [["crystalShield", 1], ["shadowEssence", 4], ["shadowOre", 2]], ["shadowShield", 1]),
     recipe("portalFrame", "Portal Frame", "anvil", [["corruptionBlock", 10], ["crystalShard", 8], ["shadowEssence", 4]], ["portalFrame", 4]),
-    recipe("coal", "Coal Ore -> Coal", "furnace", [["coalOre", 1]], ["coal", 2]),
-    recipe("copperBar", "Copper Bar", "furnace", [["copperOre", 2]], ["copperBar", 1]),
-    recipe("ironBar", "Iron Bar", "furnace", [["ironOre", 2]], ["ironBar", 1]),
-    recipe("goldBar", "Gold Bar", "furnace", [["goldOre", 2]], ["goldBar", 1]),
-    recipe("glass", "Sand -> Glass", "furnace", [["sand", 2]], ["glass", 2]),
+    recipe("coal", "Coal Ore -> Coal", "furnace", [["coalOre", 1]], ["coal", 1]),
+    recipe("copperBar", "Copper Ore -> Copper Ingot", "furnace", [["copperOre", 1]], ["copperBar", 1]),
+    recipe("ironBar", "Iron Ore -> Iron Ingot", "furnace", [["ironOre", 1]], ["ironBar", 1]),
+    recipe("goldBar", "Gold Ore -> Gold Ingot", "furnace", [["goldOre", 1]], ["goldBar", 1]),
+    recipe("glass", "Sand -> Glass", "furnace", [["sand", 1]], ["glass", 1]),
     recipe("cookedMeat", "Cooked Meat", "furnace", [["rawMeat", 1]], ["cookedMeat", 1]),
     recipe("mushroomStew", "Mushroom Stew", "furnace", [["mushroom", 2]], ["mushroomStew", 1]),
     recipe("healingPotion", "Healing Potion", "table", [["berry", 3], ["slimeGel", 2]], ["healingPotion", 1]),
     recipe("bigHealingPotion", "Big Healing Potion", "anvil", [["healingPotion", 2], ["crystalShard", 2]], ["bigHealingPotion", 1]),
-    recipe("goldenStew", "Golden Stew", "furnace", [["cookedMeat", 1], ["goldBar", 1], ["berry", 2]], ["goldenStew", 1])
+    recipe("goldenStew", "Golden Stew", "furnace", [["cookedMeat", 1], ["goldBar", 1], ["berry", 2]], ["goldenStew", 1]),
+    recipe("stonecutBricks", "Cut Stone Bricks", "stonecutter", [["stone", 1]], ["stoneBricks", 1]),
+    recipe("stonecutCobble", "Cut Cobblestone", "stonecutter", [["stone", 1]], ["cobblestoneBlock", 1]),
+    recipe("stonecutDeepslateBricks", "Cut Deepslate Bricks", "stonecutter", [["deepslateBlock", 1]], ["deepslateBricks", 1]),
+    recipe("grindCrystalSword", "Polish Crystal Sword", "grindstone", [["crystalSword", 1], ["crystalShard", 1]], ["crystalSword", 1]),
+    recipe("grindIronSword", "Repair Iron Sword", "grindstone", [["ironSword", 1], ["ironBar", 1]], ["ironSword", 1]),
+    recipe("rawCopperSmelt", "Raw Copper -> Copper Ingot", "furnace", [["rawCopper", 1]], ["copperBar", 1]),
+    recipe("rawIronSmelt", "Raw Iron -> Iron Ingot", "furnace", [["rawIron", 1]], ["ironBar", 1]),
+    recipe("rawGoldSmelt", "Raw Gold -> Gold Ingot", "furnace", [["rawGold", 1]], ["goldBar", 1]),
+    recipe("cobbleToStone", "Cobblestone -> Stone", "furnace", [["cobblestoneBlock", 1]], ["stone", 1]),
+    recipe("deepslateToCobbled", "Deepslate -> Cobbled Deepslate", "table", [["deepslateBlock", 1]], ["cobbledDeepslate", 1]),
+    recipe("book", "Book", "table", [["paper", 3], ["leather", 1]], ["book", 1]),
+    recipe("paper", "Paper", "table", [["sugarCaneBlock", 3]], ["paper", 3]),
+    recipe("coalBlock9", "Block of Coal", "table", [["coal", 9]], ["coalBlock", 1]),
+    recipe("coalBlockUnpack", "Coal Block -> Coal", "none", [["coalBlock", 1]], ["coal", 9]),
+    recipe("copperBlock9", "Block of Copper", "table", [["copperBar", 9]], ["copperBlock", 1]),
+    recipe("copperBlockUnpack", "Copper Block -> Ingots", "none", [["copperBlock", 1]], ["copperBar", 9]),
+    recipe("ironBlock9", "Block of Iron", "table", [["ironBar", 9]], ["ironBlock", 1]),
+    recipe("ironBlockUnpack", "Iron Block -> Ingots", "none", [["ironBlock", 1]], ["ironBar", 9]),
+    recipe("goldBlock9", "Block of Gold", "table", [["goldBar", 9]], ["goldBlock", 1]),
+    recipe("goldBlockUnpack", "Gold Block -> Ingots", "none", [["goldBlock", 1]], ["goldBar", 9]),
+    recipe("diamondBlock9", "Block of Diamond", "table", [["diamond", 9]], ["diamondBlock", 1]),
+    recipe("diamondBlockUnpack", "Diamond Block -> Diamonds", "none", [["diamondBlock", 1]], ["diamond", 9]),
+    recipe("emeraldBlock9", "Block of Emerald", "table", [["emerald", 9]], ["emeraldBlock", 1]),
+    recipe("emeraldBlockUnpack", "Emerald Block -> Emeralds", "none", [["emeraldBlock", 1]], ["emerald", 9]),
+    recipe("lapisBlock9", "Lapis Block", "table", [["lapis", 9]], ["lapisBlock", 1]),
+    recipe("lapisBlockUnpack", "Lapis Block -> Lapis", "none", [["lapisBlock", 1]], ["lapis", 9]),
+    recipe("rawCopperBlock9", "Block of Raw Copper", "table", [["rawCopper", 9]], ["rawCopperBlock", 1]),
+    recipe("rawCopperBlockUnpack", "Raw Copper Block -> Raw Copper", "none", [["rawCopperBlock", 1]], ["rawCopper", 9]),
+    recipe("rawIronBlock9", "Block of Raw Iron", "table", [["rawIron", 9]], ["rawIronBlock", 1]),
+    recipe("rawIronBlockUnpack", "Raw Iron Block -> Raw Iron", "none", [["rawIronBlock", 1]], ["rawIron", 9]),
+    recipe("rawGoldBlock9", "Block of Raw Gold", "table", [["rawGold", 9]], ["rawGoldBlock", 1]),
+    recipe("rawGoldBlockUnpack", "Raw Gold Block -> Raw Gold", "none", [["rawGoldBlock", 1]], ["rawGold", 9])
   ];
+
+  // Register extra doors, tools, food and spawn eggs after RECIPES exists.
+  registerExtraDoorsToolsFoodAndSpawnEggs();
+
+
+  (function registerExtraWoodRecipes() {
+    const woodPairs = [
+      ["acaciaLog", "acaciaPlanks"], ["birchLog", "birchPlanks"], ["cherryLog", "cherryPlanks"],
+      ["darkOakLog", "darkOakPlanks"], ["jungleLog", "junglePlanks"], ["mangroveLog", "mangrovePlanks"],
+      ["spruceLog", "sprucePlanks"], ["bambooBlock", "bambooPlanks"]
+    ];
+    for (const pair of woodPairs) {
+      const log = pair[0];
+      const planks = pair[1];
+      if (!ITEMS[log] || !ITEMS[planks]) continue;
+      RECIPES.push(recipe(planks + "4", ITEMS[log].name + " -> 4 " + ITEMS[planks].name, "none", [[log, 1]], [planks, 4]));
+      RECIPES.push(recipe(planks + "Sticks", ITEMS[planks].name + " -> Sticks", "none", [[planks, 2]], ["sticks", 4]));
+    }
+  })();
+
+  (function registerBackgroundWallRecipes() {
+    for (const [wallItemId, blockId] of Object.entries(WALL_ITEM_TO_BLOCK)) {
+      const baseItemId = findItemForPlacedBlock(Number(blockId));
+      if (!baseItemId || !ITEMS[baseItemId] || !ITEMS[wallItemId]) continue;
+      RECIPES.push(recipe(wallItemId + "Recipe", ITEMS[wallItemId].name, "table", [[baseItemId, 1]], [wallItemId, 4], [], { category: "building", sortOrder: 8000 + Number(blockId) }));
+    }
+  })();
 
   const RECIPE_CATEGORIES = [
     { id: "all", label: "All", icon: "*" },
@@ -288,7 +827,12 @@
     none: "Crafting",
     table: "Crafting Table",
     furnace: "Furnace",
+    blast_furnace: "Blast Furnace",
+    smoker: "Smoker",
     anvil: "Anvil",
+    grindstone: "Grindstone",
+    stonecutter: "Stonecutter",
+    enchanting: "Enchanting Table",
     chest: "Chest",
     trader: "Wanderer",
     portal: "Portal"
@@ -306,6 +850,7 @@
   const DIFFICULTIES = ["Peaceful", "Easy", "Normal", "Hard", "Nightmare"];
   const GAME_MODES = ["Survival", "Creative", "Adventure"];
   const WORLD_SIZES = ["Small", "Medium", "Large"];
+  const START_BIOMES = ["Mixed", "Plains", "Forest", "Desert", "Snow", "Corrupted"];
   const TEXTURE_STYLES = ["Classic Pixel", "Smooth Pixel", "High Detail"];
   const TEXTURE_PACKS = ["Imported", "Default"];
   const SETTINGS_TABS = [
@@ -336,7 +881,7 @@
   }
 
   function texturePackDisplayName(value) {
-    return value === "Imported" ? "Local Textures" : "Default Art";
+    return value === "Imported" ? "Minecraft" : "Default";
   }
 
   function settingsTabDefinition(id) {
@@ -360,10 +905,21 @@
     ["block." + BLOCK.CRYSTAL_ORE]: ["textures/block/amethyst_block.png", "textures/block/budding_amethyst.png", "textures/block/diamond_ore.png", "textures/blocks/crystal_ore.png"],
     ["block." + BLOCK.SHADOW_ORE]: ["textures/block/blackstone.png", "textures/block/deepslate.png", "textures/block/obsidian.png", "textures/blocks/shadow_ore.png"],
     ["block." + BLOCK.CRAFTING_TABLE]: ["textures/block/crafting_table_top.png", "textures/block/crafting_table_front.png", "textures/block/crafting_table_side.png", "textures/blocks/crafting_table.png"],
-    ["block." + BLOCK.FURNACE]: ["textures/block/furnace_front_on.png", "textures/block/furnace_front.png", "textures/block/furnace_side.png", "textures/blocks/furnace.png"],
-    ["block." + BLOCK.CHEST]: ["textures/block/barrel_side.png", "textures/entity/chest/normal.png", "textures/blocks/chest.png", "textures/chest.png"],
+    ["block." + BLOCK.FURNACE]: ["textures/block/furnace_front.png", "textures/block/furnace_side.png", "textures/blocks/furnace.png"],
+    ["block." + BLOCK.BLAST_FURNACE]: ["textures/block/blast_furnace_front.png", "textures/block/blast_furnace_side.png", "textures/block/furnace_front.png"],
+    ["block." + BLOCK.SMOKER]: ["textures/block/smoker_front.png", "textures/block/smoker_side.png", "textures/block/furnace_front.png"],
+    "block.furnaceOn": ["textures/block/furnace_front_on.png", "textures/block/furnace_front.png"],
+    "block.blastFurnaceOn": ["textures/block/blast_furnace_front_on.png", "textures/block/blast_furnace_front.png"],
+    "block.smokerOn": ["textures/block/smoker_front_on.png", "textures/block/smoker_front.png"],
+    ["block." + BLOCK.GRINDSTONE]: ["textures/block/grindstone_side.png", "textures/block/grind_stone.png", "textures/block/grindstone_pivot.png", "textures/block/grindstone_round.png", "textures/block/stone.png"],
+    ["block." + BLOCK.STONECUTTER]: ["textures/block/stonecutter_top.png", "textures/block/stone_cutter.png", "textures/block/stonecutter_side.png", "textures/block/stonecutter_bottom.png", "textures/block/stone.png"],
+    ["block." + BLOCK.CHEST]: ["textures/block/chest.png", "textures/block/barrel_side.png", "textures/entity/chest/normal.png", "textures/blocks/chest.png", "textures/chest.png"],
+    "block.tombstone": ["textures/block/tombstone.png", "imported_inventory_gui/minecraft_gui_pack/assets/block/tombstone.png"],
     ["block." + BLOCK.TORCH]: ["textures/block/torch.png", "textures/block/soul_torch.png", "textures/blocks/torch.png"],
-    ["block." + BLOCK.DOOR]: ["textures/block/oak_door_top.png", "textures/block/oak_door_bottom.png", "textures/blocks/door.png"],
+    ["block." + BLOCK.DOOR]: ["textures/block/oak_door_bottom.png", "textures/block/oak_door_top.png", "textures/blocks/door.png"],
+    ["block." + BLOCK.DOOR_TOP]: ["textures/block/oak_door_top.png", "textures/block/oak_door_bottom.png", "textures/blocks/door.png"],
+    "block.doorBottom": ["textures/block/oak_door_bottom.png"],
+    "block.doorTop": ["textures/block/oak_door_top.png"],
     ["block." + BLOCK.LADDER]: ["textures/block/ladder.png", "textures/blocks/ladder.png"],
     ["block." + BLOCK.PLATFORM]: ["textures/block/oak_planks.png", "textures/block/bamboo_planks.png", "textures/blocks/platform.png"],
     ["block." + BLOCK.STONE_BRICKS]: ["textures/block/stone_bricks.png", "textures/block/mossy_stone_bricks.png", "textures/blocks/stone_bricks.png"],
@@ -375,6 +931,7 @@
     ["block." + BLOCK.FLOWER]: ["textures/block/poppy.png", "textures/block/allium.png", "textures/block/azure_bluet.png", "textures/blocks/flower.png"],
     ["block." + BLOCK.GRASS_DECOR]: ["textures/block/short_grass.png", "textures/block/tall_grass_top.png", "textures/block/wheat_stage7.png", "textures/blocks/grass_decor.png"],
     ["block." + BLOCK.ANVIL]: ["textures/block/anvil.png", "textures/block/anvil_top.png", "textures/blocks/anvil.png"],
+    ["block." + BLOCK.ENCHANTING_TABLE]: ["textures/block/enchanting_table.png", "textures/block/enchanting_table_top.png", "textures/block/enchanting_table_side.png", "textures/blocks/enchanting_table.png"],
     ["block." + BLOCK.PORTAL_FRAME]: ["textures/block/end_portal_frame_top.png", "textures/block/end_portal_frame_eye.png", "textures/block/obsidian.png", "textures/blocks/portal_frame.png"],
 
     "item.dirt": ["textures/block/dirt.png"],
@@ -391,6 +948,18 @@
     "item.goldOre": ["textures/block/gold_ore.png"],
     "item.crystalOre": ["textures/block/amethyst_block.png", "textures/block/diamond_ore.png"],
     "item.shadowOre": ["textures/block/blackstone.png", "textures/block/obsidian.png"],
+    "item.rawCopper": ["textures/item/raw_copper.png", "textures/block/raw_copper_block.png"],
+    "item.rawIron": ["textures/item/raw_iron.png", "textures/block/raw_iron_block.png"],
+    "item.rawGold": ["textures/item/raw_gold.png", "textures/block/raw_gold_block.png"],
+    "item.diamond": ["textures/item/diamond.png"],
+    "item.emerald": ["textures/item/emerald.png"],
+    "item.lapis": ["textures/item/lapis_lazuli.png"],
+    "item.redstone": ["textures/item/redstone.png"],
+    "item.quartz": ["textures/item/quartz.png"],
+    "item.goldNugget": ["textures/item/gold_nugget.png"],
+    "item.book": ["textures/item/book.png"],
+    "item.paper": ["textures/item/paper.png"],
+    "item.flint": ["textures/item/flint.png"],
     "item.coal": ["textures/item/coal.png"],
     "item.copperBar": ["textures/item/copper_ingot.png"],
     "item.ironBar": ["textures/item/iron_ingot.png"],
@@ -404,21 +973,36 @@
     "item.mushroom": ["textures/block/brown_mushroom.png", "textures/block/red_mushroom.png"],
     "item.ancientCore": ["textures/item/nether_star.png", "textures/item/heart_of_the_sea.png"],
     "item.guardianPlate": ["textures/item/scute.png", "textures/item/iron_chestplate.png"],
-    "item.dragonCrystal": ["textures/item/dragon_breath.png", "textures/item/ender_eye.png"],
+    "item.dragonCrystal": ["textures/item/end_crystal.png", "textures/item/dragon_breath.png", "textures/item/ender_eye.png"],
     "item.shadowHeart": ["textures/item/heart_of_the_sea.png", "textures/item/nether_star.png"],
+    "item.enchantedBook": ["textures/item/enchanted_book.png", "textures/item/book.png"],
     "item.sticks": ["textures/item/stick.png"],
     "item.craftingTable": ["textures/block/crafting_table_top.png", "textures/block/crafting_table_front.png"],
     "item.furnace": ["textures/block/furnace_front.png", "textures/block/furnace_front_on.png"],
-    "item.chest": ["textures/block/barrel_side.png", "textures/entity/chest/normal.png"],
+    "item.blastFurnace": ["textures/block/blast_furnace_front.png", "textures/block/blast_furnace_front_on.png"],
+    "item.smoker": ["textures/block/smoker_front.png", "textures/block/smoker_front_on.png"],
+    "item.grindstone": ["textures/item/grindstone.png", "textures/block/grindstone_side.png", "textures/block/grind_stone.png", "textures/block/grindstone_round.png"],
+    "item.stonecutter": ["textures/item/stonecutter.png", "textures/block/stonecutter_top.png", "textures/block/stone_cutter.png", "textures/block/stonecutter_side.png"],
+    "item.chest": ["textures/item/chest.png", "textures/block/chest.png", "textures/block/barrel_side.png", "textures/entity/chest/normal.png"],
     "item.torch": ["textures/block/torch.png", "textures/item/torch.png"],
-    "item.door": ["textures/item/oak_door.png", "textures/block/oak_door_top.png"],
+    "item.headTorch": ["textures/item/head_torch.png", "imported_inventory_gui/minecraft_gui_pack/assets/item/head_torch.png", "textures/block/torch.png", "textures/item/torch.png"],
+    "item.door": ["textures/item/oak_door.png", "textures/block/oak_door_bottom.png", "textures/block/oak_door_top.png"],
+    "item.vineBlock": ["textures/block/vine.png"],
+    "item.fernBlock": ["textures/block/fern.png"],
+    "item.shortGrassBlock": ["textures/block/grass.png", "textures/block/short_grass.png"],
+    "item.tallGrassBlock": ["textures/block/tall_grass.png"],
+    "item.largeFernBlock": ["textures/block/tall_fern.png", "textures/block/large_fern_top.png"],
     "item.ladder": ["textures/block/ladder.png"],
     "item.platform": ["textures/block/oak_planks.png"],
     "item.stoneBricks": ["textures/block/stone_bricks.png"],
     "item.glass": ["textures/block/glass.png"],
     "item.spikes": ["textures/block/pointed_dripstone_up_tip.png", "textures/block/iron_bars.png"],
     "item.corruptionBlock": ["textures/block/crying_obsidian.png", "textures/block/obsidian.png"],
-    "item.anvil": ["textures/block/anvil.png"],
+    "item.anvil": ["textures/item/anvil.png", "textures/block/anvil.png"],
+    "item.enchantingTable": ["textures/item/enchanting_table.png", "textures/block/enchanting_table.png", "textures/block/enchanting_table_top.png"],
+    "item.emptyBucket": ["textures/item/bucket.png"],
+    "item.waterBucket": ["textures/item/water_bucket.png"],
+    "item.lavaBucket": ["textures/item/lava_bucket.png"],
     "item.portalFrame": ["textures/block/end_portal_frame_top.png", "textures/block/end_portal_frame_eye.png"],
     "item.woodenPickaxe": ["textures/item/wooden_pickaxe.png"],
     "item.stonePickaxe": ["textures/item/stone_pickaxe.png"],
@@ -426,6 +1010,12 @@
     "item.goldPickaxe": ["textures/item/golden_pickaxe.png", "textures/item/gold_pickaxe.png"],
     "item.crystalPickaxe": ["textures/item/diamond_pickaxe.png", "textures/item/amethyst_shard.png"],
     "item.shadowPickaxe": ["textures/item/netherite_pickaxe.png", "textures/item/diamond_pickaxe.png"],
+    "item.woodenHammer": ["textures/item/wooden_hammer.png", "textures/item/hammer_wood.png", "textures/item/wooden_pickaxe.png"],
+    "item.stoneHammer": ["textures/item/stone_hammer.png", "textures/item/hammer_stone.png", "textures/item/stone_pickaxe.png"],
+    "item.ironHammer": ["textures/item/iron_hammer.png", "textures/item/hammer_iron.png", "textures/item/iron_pickaxe.png"],
+    "item.goldHammer": ["textures/item/golden_hammer.png", "textures/item/gold_hammer.png", "textures/item/hammer_gold.png", "textures/item/golden_pickaxe.png"],
+    "item.crystalHammer": ["textures/item/crystal_hammer.png", "textures/item/diamond_hammer.png", "textures/item/hammer_crystal.png", "textures/item/diamond_pickaxe.png"],
+    "item.shadowHammer": ["textures/item/shadow_hammer.png", "textures/item/netherite_hammer.png", "textures/item/hammer_shadow.png", "textures/item/netherite_pickaxe.png"],
     "item.axe": ["textures/item/wooden_axe.png", "textures/item/stone_axe.png"],
     "item.shovel": ["textures/item/stone_shovel.png", "textures/item/wooden_shovel.png"],
     "item.woodenSword": ["textures/item/wooden_sword.png"],
@@ -441,10 +1031,18 @@
     "item.leatherChestplate": ["textures/item/leather_chestplate.png"],
     "item.leatherLeggings": ["textures/item/leather_leggings.png"],
     "item.leatherBoots": ["textures/item/leather_boots.png"],
+    "item.copperHelmet": ["textures/item/copper_helmet.png"],
+    "item.copperChestplate": ["textures/item/copper_chestplate.png"],
+    "item.copperLeggings": ["textures/item/copper_leggings.png"],
+    "item.copperBoots": ["textures/item/copper_boots.png"],
     "item.ironHelmet": ["textures/item/iron_helmet.png"],
     "item.ironChestplate": ["textures/item/iron_chestplate.png"],
     "item.ironLeggings": ["textures/item/iron_leggings.png"],
     "item.ironBoots": ["textures/item/iron_boots.png"],
+    "item.goldHelmet": ["textures/item/golden_helmet.png", "textures/item/gold_helmet.png"],
+    "item.goldChestplate": ["textures/item/golden_chestplate.png", "textures/item/gold_chestplate.png"],
+    "item.goldLeggings": ["textures/item/golden_leggings.png", "textures/item/gold_leggings.png"],
+    "item.goldBoots": ["textures/item/golden_boots.png", "textures/item/gold_boots.png"],
     "item.crystalHelmet": ["textures/item/diamond_helmet.png"],
     "item.crystalChestplate": ["textures/item/diamond_chestplate.png"],
     "item.crystalLeggings": ["textures/item/diamond_leggings.png"],
@@ -521,9 +1119,12 @@
   });
 
   const FURNACE_FUELS = {
-    coal: 4,
-    wood: 2,
-    planks: 1
+    coal: 8,
+    wood: 1.5,
+    planks: 1.5,
+    sticks: 0.5,
+    ladder: 1.5,
+    door: 1.5
   };
 
   const RECIPE_UNLOCKS = {
@@ -540,6 +1141,16 @@
     stonePick: ["stone"],
     stoneSword: ["stone"],
     furnace: ["stone"],
+    blastFurnace: ["furnace", "ironBar"],
+    smoker: ["furnace", "wood"],
+    grindstone: ["stone", "sticks"],
+    stonecutter: ["stone", "ironBar"],
+    enchantedBook: ["crystalShard", "planks"],
+    stonecutBricks: ["stone"],
+    stonecutCobble: ["stone"],
+    stonecutDeepslateBricks: ["deepslateBlock"],
+    grindCrystalSword: ["crystalSword"],
+    grindIronSword: ["ironSword"],
     chest: ["planks"],
     door: ["planks"],
     ladder: ["sticks"],
@@ -623,7 +1234,7 @@
   }
 
   function tool(name, level, power, icon) {
-    return item(name, "Tool", 1, { toolLevel: level, miningPower: power, icon });
+    return item(name, "Tool", 1, { toolLevel: level, miningPower: power, icon, toolKind: name.toLowerCase().includes("pickaxe") ? "pickaxe" : "tool" });
   }
 
   function weapon(name, damage, cooldown, icon, extra) {
@@ -708,6 +1319,9 @@
     const cloned = { id: stack.id, count: stack.count };
     if (stack.durability !== undefined) cloned.durability = stack.durability;
     if (stack.maxDurability !== undefined) cloned.maxDurability = stack.maxDurability;
+    if (stack.enchanted !== undefined) cloned.enchanted = stack.enchanted;
+    if (stack.enchantName !== undefined) cloned.enchantName = stack.enchantName;
+    if (stack.repairCost !== undefined) cloned.repairCost = stack.repairCost;
     return cloned;
   }
 
@@ -741,6 +1355,16 @@
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "Unknown";
     return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function bedrockDate(value) {
+    if (!value) return "--/--/--";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "--/--/--";
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    const dd = String(date.getDate()).padStart(2, "0");
+    const yy = String(date.getFullYear()).slice(-2);
+    return mm + "/" + dd + "/" + yy;
   }
 
   function createWorldId() {
@@ -835,14 +1459,11 @@
       gameMode: "Survival",
       difficulty: "Normal",
       worldSize: "Medium",
-      generateStructures: true,
-      generateCaves: true,
-      generateOres: true,
-      generateTrees: true,
       startingChest: true,
       keepInventory: false,
       cheats: false,
-      texturePack: "Imported"
+      texturePack: "Imported",
+      startBiome: "Mixed"
     };
   }
 
@@ -855,9 +1476,9 @@
     if (data.type === "Weapon") return "Weapons";
     if (data.type === "Armor" || data.type === "Shield") return "Armor";
     if (data.type === "Food" || data.type === "Consumable") return "Food";
-    if (id === "craftingTable" || id === "furnace" || id === "chest" || id === "anvil" || id === "portalFrame") return "Utility";
+    if (id === "craftingTable" || id === "furnace" || id === "blastFurnace" || id === "smoker" || id === "grindstone" || id === "stonecutter" || id === "chest" || id === "anvil" || id === "enchantingTable" || id === "portalFrame") return "Utility";
     if (id === "torch" || id === "door" || id === "ladder" || id === "platform") return "Building";
-    if (data.place) return "Building";
+    if (data.place || data.wallPlace) return "Building";
     if (/shadow|crystal|core|heart|plate|dragon|crown/i.test(id)) return "Magic";
     if (data.type === "Coin") return "Misc";
     return "Materials";
@@ -873,10 +1494,11 @@
   }
 
   function inferItemDescription(id, data) {
+    if (data.wallPlace) return "Background wall used for Terraria-style back layers behind your build.";
     if (data.place) return "Placeable block used for building, crafting stations, or world utility.";
-    if (data.type === "Tool") return "Mining tool with a clear tier and faster block breaking.";
+    if (data.type === "Tool") return data.hammer ? "Hammer used to break Terraria-style background wall blocks." : "Mining tool with a clear tier and faster block breaking.";
     if (data.type === "Weapon") return data.ranged ? "Ranged weapon for fighting enemies from a safer distance." : "Melee weapon for close combat.";
-    if (data.type === "Armor") return "Equippable armor piece that raises defense and maximum health.";
+    if (data.type === "Armor") return "Equippable armor piece that reduces incoming damage.";
     if (data.type === "Shield") return "Offhand Shield that blocks front-facing damage while raised.";
     if (data.type === "Food") return "Food item that restores hunger when used from the hotbar.";
     if (data.type === "Consumable") return data.summon ? "Special consumable used to summon or unlock boss progression." : "Potion item with a temporary survival effect.";
@@ -899,7 +1521,7 @@
   function inferRecipeCategory(recipeData) {
     const outputId = recipeData.output[0];
     const itemData = ITEMS[outputId] || {};
-    if (["craftingTable", "furnace", "chest", "anvil", "portalFrame"].includes(outputId)) return "utility";
+    if (["craftingTable", "furnace", "blastFurnace", "smoker", "grindstone", "stonecutter", "chest", "anvil", "enchantingTable", "portalFrame"].includes(outputId)) return "utility";
     if (["planks", "stoneBricks", "glass", "door", "ladder", "platform", "torch"].includes(outputId)) return "building";
     if (itemData.type === "Tool") return "tools";
     if (itemData.type === "Weapon" || outputId === "arrow") return "weapons";
@@ -973,6 +1595,59 @@
     return normalized;
   }
 
+
+
+  // Patch 29: natural pass-through tree blocks plus common stairs and slabs.
+  function registerPatch29Blocks() {
+    const addBlock = (id, key, itemId, name, texture, color, extra) => {
+      if (BLOCKS[id] || ITEMS[itemId]) return;
+      BLOCK[key] = id;
+      const opts = extra || {};
+      BLOCKS[id] = Object.assign({
+        id,
+        name,
+        color: color || "#777777",
+        edge: opts.edge || "rgba(0,0,0,0.28)",
+        solid: opts.solid !== false,
+        breakable: true,
+        placeable: opts.placeable !== false,
+        hardness: opts.hardness || 0.8,
+        req: opts.req || 0,
+        drop: itemId,
+        preferredTool: opts.preferredTool || "pickaxe"
+      }, opts.block || {});
+      ITEMS[itemId] = item(name, "Block", 64, Object.assign({ place: id, icon: color || "#777777" }, opts.item || {}));
+      if (texture) {
+        EXTRA_TEXTURE_CANDIDATES["block." + id] = [texture];
+        EXTRA_TEXTURE_CANDIDATES["item." + itemId] = [texture];
+      }
+    };
+    addBlock(700, "NATURAL_TREE_LOG", "naturalTreeLog", "Natural Tree Log", "textures/block/oak_log.png", "#7b4a27", { solid: false, hardness: 0.75, req: 0, preferredTool: "axe", item: { hidden: true }, block: { naturalTree: true, drop: "wood" } });
+    addBlock(701, "NATURAL_TREE_LEAVES", "naturalTreeLeaves", "Natural Leaves", "textures/block/oak_leaves.png", "#3f8f45", { solid: false, hardness: 0.25, req: 0, preferredTool: "shears", item: { hidden: true }, block: { naturalTree: true, drop: "leaf", dropsExtra: [{ id: "apple", chance: 0.06 }] } });
+
+    const variants = [
+      [710, "OAK_PLANKS", BLOCK.PLANKS, "planks", "Oak Planks", "textures/block/oak_planks.png", "#b77a3d", 0, "axe"],
+      [712, "COBBLESTONE", BLOCK.COBBLESTONE || 130, "cobblestoneBlock", "Cobblestone", "textures/block/cobblestone.png", "#6f7378", 1, "pickaxe"],
+      [714, "STONE_BRICKS", BLOCK.STONE_BRICKS, "stoneBricks", "Stone Brick", "textures/block/stone_bricks.png", "#70757a", 1, "pickaxe"],
+      [716, "STONE", BLOCK.STONE, "stone", "Stone", "textures/block/stone.png", "#777b82", 1, "pickaxe"],
+      [718, "DEEPSLATE", BLOCK.DEEPSLATE || 138, "deepslateBlock", "Deepslate", "textures/block/deepslate.png", "#4d4f56", 1, "pickaxe"],
+      [720, "BRICKS", BLOCK.BRICKS || 150, "bricksBlock", "Brick", "textures/block/bricks.png", "#9d5d4b", 1, "pickaxe"]
+    ];
+    for (const [baseId, key, baseBlock, baseItem, label, texture, color, req, tool] of variants) {
+      const slabId = baseId;
+      const stairId = baseId + 1;
+      const slabItem = baseItem + "Slab";
+      const stairItem = baseItem + "Stairs";
+      addBlock(slabId, key + "_SLAB", slabItem, label + " Slab", texture, color, { req, preferredTool: tool, hardness: 0.75, block: { slab: true, baseBlock }, item: { variant: "slab" } });
+      addBlock(stairId, key + "_STAIRS", stairItem, label + " Stairs", texture, color, { req, preferredTool: tool, hardness: 0.85, block: { stairs: true, baseBlock }, item: { variant: "stairs" } });
+      if (ITEMS[baseItem]) {
+        RECIPES.push(recipe(slabItem + "Recipe", label + " Slab", "table", [[baseItem, 3]], [slabItem, 6], [], { category: "building", sortOrder: 7600 + baseId }));
+        RECIPES.push(recipe(stairItem + "Recipe", label + " Stairs", "table", [[baseItem, 6]], [stairItem, 4], [], { category: "building", sortOrder: 7700 + baseId }));
+      }
+    }
+  }
+
+  registerPatch29Blocks();
   setupItemCatalog();
   setupRecipeCatalog();
 
@@ -1002,7 +1677,7 @@
       this.viewport = { width: W, height: H, portrait: false, safeBottom: 0 };
       this.mobileButtonRects = [];
       this.mobileHudVisible = false;
-      this.craftingGrid = Array.from({ length: 4 }, () => null);
+      this.craftingGrid = Array.from({ length: 9 }, () => null);
       this.inventoryDrag = null;
       this.hoveredInventorySlotRef = null;
       this.creativeCategory = "building";
@@ -1036,6 +1711,9 @@
       this.currentWorldId = localStorage.getItem("blockbound-survival-last-world-v1") || "";
       this.worldMeta = null;
       this.worldOptions = null;
+      this.creativeFlying = false;
+      this.lastSpaceTapTime = 0;
+      this.tombstones = {};
       this.autoSaveTimer = 0;
       this.saveFlash = 0;
       this.createWorldDraft = defaultWorldOptions(this.nextWorldName());
@@ -1102,6 +1780,9 @@
 
     loadImportedTextures() {
       const entries = Object.entries(TEXTURE_CANDIDATES).filter(([key]) => isTexturePackKey(key));
+      if (typeof EXTRA_TEXTURE_CANDIDATES !== "undefined") {
+        for (const pair of Object.entries(EXTRA_TEXTURE_CANDIDATES).filter(([key]) => isTexturePackKey(key))) entries.push(pair);
+      }
       this.importedTextures = {
         ready: false,
         total: entries.length,
@@ -1175,9 +1856,16 @@
     }
 
     itemTextureFor(id) {
-      const direct = this.textureFor("item." + id);
+      const key = "item." + id;
+      // The Head Torch is a custom Blockbound item, so use its bundled icon in both
+      // the Minecraft texture-pack mode and the Default texture mode.
+      if (id === "headTorch" && this.importedTextures && this.importedTextures.map[key]) {
+        return this.importedTextures.map[key];
+      }
+      const direct = this.textureFor(key);
       if (direct) return direct;
       const data = ITEMS[id];
+      if (data && data.wallPlace) return this.textureFor("block." + data.wallPlace);
       if (data && data.place) return this.textureFor("block." + data.place);
       return null;
     }
@@ -1360,8 +2048,18 @@
       });
       this.canvas.addEventListener("contextmenu", event => event.preventDefault());
       this.canvas.addEventListener("wheel", event => {
-        if (!this.player || this.inventoryOpen) return;
         this.noteInputType("mouse");
+        if (this.state === "mainMenu") {
+          this.handleMenuWheel(event.deltaY, event);
+          event.preventDefault();
+          return;
+        }
+        if (this.inventoryOpen) {
+          if (this.isCreative()) this.handleCreativeInventoryWheel(event.deltaY, event);
+          event.preventDefault();
+          return;
+        }
+        if (!this.player) return;
         this.selectedHotbar = (this.selectedHotbar + (event.deltaY > 0 ? 1 : 8)) % 9;
         this.playTone(520, 0.025);
         event.preventDefault();
@@ -1736,7 +2434,7 @@
         { action: "sprint", label: "Run", icon: "dash", x: leftHanded ? W - 22 - size : 22, y: H - size - 26, w: size, h: size },
         { action: "inventory", label: "Bag", icon: "bag", x: leftHanded ? 22 : W - 22 - size, y: 58, w: size, h: size },
         { action: "pause", label: "Pause", icon: "pause", x: leftHanded ? 22 + size + gap : W - 22 - size * 2 - gap, y: 58, w: size, h: size },
-        { action: "objectives", label: "Quest", icon: "quest", x: leftHanded ? 22 + (size + gap) * 2 : W - 22 - size * 3 - gap * 2, y: 58, w: size, h: size }
+        { action: "objectives", label: "Achv", icon: "quest", x: leftHanded ? 22 + (size + gap) * 2 : W - 22 - size * 3 - gap * 2, y: 58, w: size, h: size }
       ];
       if (!compact) {
         buttons.push(
@@ -1773,7 +2471,99 @@
     StartMobileWorldTouch(id, point) { return this.startMobileWorldTouch(id, point || { x: W / 2, y: H / 2 }); }
     UpdateMobileInput(dt) { return this.updateMobileInput(dt || 0.016); }
 
+
+
+    openChat(prefix) {
+      this.chatOpen = true;
+      this.chatText = prefix || "";
+      this.chatCursorFlash = 0;
+      this.playTone(420, 0.025);
+    }
+
+    closeChat() {
+      this.chatOpen = false;
+      this.chatText = "";
+    }
+
+    handleChatKey(key, event) {
+      if (!this.chatOpen) return false;
+      const raw = event && event.key ? event.key : key;
+      if (raw === "Escape") { this.closeChat(); if (event) event.preventDefault(); return true; }
+      if (raw === "Enter") { this.runChatInput(this.chatText); this.closeChat(); if (event) event.preventDefault(); return true; }
+      if (raw === "Backspace") { this.chatText = this.chatText.slice(0, -1); if (event) event.preventDefault(); return true; }
+      if (raw && raw.length === 1) { this.chatText = (this.chatText + raw).slice(0, 96); if (event) event.preventDefault(); return true; }
+      return true;
+    }
+
+    setGameMode(mode) {
+      if (!GAME_MODES.includes(mode)) return false;
+      this.worldMeta = this.worldMeta || {};
+      this.worldMeta.gameMode = mode;
+      if (mode === "Creative") {
+        this.worldMeta.cheats = true;
+        if (this.player) { this.player.health = this.player.maxHealth; this.player.hunger = 100; }
+      } else {
+        this.creativeFlying = false;
+      }
+      this.addNotification("Game mode set to " + mode);
+      this.saveGame(true);
+      return true;
+    }
+
+    cycleGamemodeSwitcher(dir) {
+      const current = GAME_MODES.indexOf(this.gameMode());
+      const base = current >= 0 ? current : 0;
+      const next = (base + (dir || 1) + GAME_MODES.length) % GAME_MODES.length;
+      this.gamemodeSwitcher = { open: true, timer: 2.2, selected: next };
+      this.setGameMode(GAME_MODES[next]);
+      this.playTone(640, 0.035);
+    }
+
+    runChatInput(text) {
+      const msg = String(text || "").trim();
+      if (!msg) return;
+      this.chatHistory = this.chatHistory || [];
+      this.chatHistory.push(msg);
+      if (this.chatHistory.length > 6) this.chatHistory.shift();
+      if (!msg.startsWith("/")) { this.addNotification(msg); return; }
+      const parts = msg.slice(1).split(/\s+/);
+      const cmd = (parts.shift() || "").toLowerCase();
+      const arg = (parts[0] || "").toLowerCase();
+      if (cmd === "gamemode" || cmd === "gm") {
+        const map = { s: "Survival", survival: "Survival", "0": "Survival", c: "Creative", creative: "Creative", "1": "Creative", a: "Adventure", adventure: "Adventure", "2": "Adventure" };
+        this.setGameMode(map[arg] || "Survival"); return;
+      }
+      if (cmd === "time") {
+        if (arg === "day") this.dayTime = 100; else if (arg === "night") this.dayTime = 390; else if (!isNaN(Number(arg))) this.dayTime = Number(arg);
+        this.addNotification("Time changed"); return;
+      }
+      if (cmd === "weather") {
+        const w = arg === "rain" ? "Rain" : arg === "storm" ? "Storm" : "Clear";
+        this.weather = w; this.weatherTimer = 120; this.addNotification("Weather set to " + w); return;
+      }
+      if (cmd === "give") {
+        const id = parts[0] || arg; const count = Math.max(1, Math.min(999, Number(parts[1] || 64)));
+        if (ITEMS[id] && this.addItemToInventory(id, count, true)) this.addNotification("Gave " + count + " " + ITEMS[id].name);
+        else this.addNotification("Unknown item: " + id);
+        return;
+      }
+      if (cmd === "kill") { this.damagePlayer(9999, "command", true); return; }
+      if (cmd === "help") { this.addNotification("Commands: /gamemode, /time, /weather, /give, /kill"); return; }
+      this.addNotification("Unknown command. Try /help");
+    }
+
     handleKeyPress(key, event) {
+      if (this.chatOpen) { this.handleChatKey(key, event); return; }
+      if ((key === "/" || key === "t") && this.state === "playing" && !this.inventoryOpen && !this.questOpen && !this.popup) {
+        this.openChat(key === "/" ? "/" : "");
+        if (event) event.preventDefault();
+        return;
+      }
+      if (key === "f4" && (this.state === "playing" || this.state === "pause")) {
+        this.cycleGamemodeSwitcher(event && event.shiftKey ? -1 : 1);
+        if (event) event.preventDefault();
+        return;
+      }
       if (this.state === "mainMenu") {
         if (key === "enter") this.startLastWorld();
         if (key === "escape") {
@@ -1800,14 +2590,28 @@
         this.selectedHotbar = Number(key) - 1;
         this.playTone(520, 0.03);
       }
+      if (key === " " && this.state === "playing" && this.isCreative() && !event.repeat) {
+        const now = performance.now();
+        if (now - (this.lastSpaceTapTime || 0) < 360) {
+          this.creativeFlying = !this.creativeFlying;
+          this.player.vy = 0;
+          this.player.grounded = false;
+          this.addNotification(this.creativeFlying ? "Creative flight enabled" : "Creative flight disabled");
+          this.playTone(this.creativeFlying ? 720 : 420, 0.06);
+          this.lastSpaceTapTime = 0;
+        } else {
+          this.lastSpaceTapTime = now;
+        }
+      }
       if (key === "e" && this.state === "playing") {
         this.toggleInventory();
       }
       if (key === "q" && this.state === "playing") {
         this.dropSelected();
       }
-      if (key === "tab" && this.state === "playing") {
+      if (key === "k" && this.state === "playing" && !this.inventoryOpen) {
         this.questOpen = !this.questOpen;
+        if (this.questOpen) this.playTone(520, 0.035);
       }
       if (key === "escape") {
         if (this.inventoryOpen) {
@@ -1983,6 +2787,7 @@
       make(BLOCK.FLOWER, "#326b35", "#bf4cff", "leaves");
       make(BLOCK.GRASS_DECOR, "#6b8f35", "#d8c46a", "leaves");
       make(BLOCK.ANVIL, "#575a64", "#c5c9d0", "station");
+      make(BLOCK.ENCHANTING_TABLE, "#4b3464", "#b565ff", "station");
       make(BLOCK.PORTAL_FRAME, "#24192f", "#a650ff", "shadow");
     }
 
@@ -1996,7 +2801,9 @@
       worldOptions.name = sanitizeWorldName(worldOptions.name || baseOptions.name);
       if (!DIFFICULTIES.includes(worldOptions.difficulty)) worldOptions.difficulty = this.settings.difficulty || "Normal";
       if (!GAME_MODES.includes(worldOptions.gameMode)) worldOptions.gameMode = "Survival";
+      if (worldOptions.gameMode === "Creative") worldOptions.cheats = true;
       if (!WORLD_SIZES.includes(worldOptions.worldSize)) worldOptions.worldSize = "Medium";
+      if (!START_BIOMES.includes(worldOptions.startBiome)) worldOptions.startBiome = "Mixed";
       if (!TEXTURE_PACKS.includes(worldOptions.texturePack)) worldOptions.texturePack = this.settings.texturePack || "Imported";
       const worldId = worldOptions.worldId || createWorldId();
       const created = nowISO();
@@ -2015,6 +2822,7 @@
         keepInventory: !!worldOptions.keepInventory,
         cheats: !!worldOptions.cheats,
         texturePack: worldOptions.texturePack,
+        startBiome: worldOptions.startBiome || "Mixed",
         imported: false,
         version: GAME_VERSION
       };
@@ -2030,7 +2838,7 @@
       const spawnY = this.surface[spawnX] * TILE - 42;
       this.spawnPoint = { x: spawnX * TILE, y: spawnY };
       this.clearSpawnPocket(spawnX);
-      if (worldOptions.generateStructures !== false) this.createStarterCamp(spawnX, worldOptions.startingChest !== false);
+      if (worldOptions.startingChest !== false) this.createStarterChest(spawnX);
       this.player = {
         x: this.spawnPoint.x,
         y: this.spawnPoint.y,
@@ -2070,10 +2878,11 @@
       this.hudAnim = { health: 0, hunger: 0, xp: 0, level: 0 };
       this.selectedHotbar = 0;
       this.hand = null;
-      this.craftingGrid = Array.from({ length: 4 }, () => null);
+      this.craftingGrid = Array.from({ length: 9 }, () => null);
       this.inventoryDrag = null;
       this.hoveredInventorySlotRef = null;
       this.inventoryOpen = false;
+      this.creativeFlying = false;
       this.stationContext = "none";
       this.chestOpen = null;
       this.recipeCategory = "all";
@@ -2086,6 +2895,7 @@
       this.resetCreativeInventoryState();
       this.knownMaterials = {};
       this.furnaceState = this.defaultFurnaceState();
+      this.stationSlots = this.defaultStationSlots();
       this.dropped = [];
       this.enemies = [];
       this.projectiles = [];
@@ -2103,13 +2913,6 @@
       this.questOpen = false;
       this.unlockRecipesFromItem("wood", true);
       this.unlockRecipesFromItem("planks", true);
-      if (this.isCreative()) {
-        this.grantCreativeInventory();
-      } else {
-        this.addItemToInventory("woodenSword", 1, true);
-        this.addItemToInventory("apple", worldOptions.difficulty === "Nightmare" ? 1 : 3, true);
-        this.addItemToInventory("torch", worldOptions.difficulty === "Nightmare" ? 4 : 8, true);
-      }
       this.addNotification("Welcome to Blockbound Survival");
       this.addNotification("Created " + this.worldMeta.name + " (" + this.worldMeta.gameMode + ")");
       this.addNotification("Punch trees, craft tools, and survive the first night");
@@ -2140,8 +2943,9 @@
     grantCreativeInventory() {
       const ids = [
         "grass", "dirt", "stone", "sand", "snow", "wood", "leaf", "planks", "stoneBricks",
-        "glass", "torch", "craftingTable", "furnace", "chest", "anvil", "portalFrame", "ladder", "door",
+        "glass", "torch", "headTorch", "craftingTable", "furnace", "blastFurnace", "smoker", "grindstone", "stonecutter", "chest", "anvil", "enchantingTable", "portalFrame", "emptyBucket", "waterBucket", "lavaBucket", "ladder", "door",
         "woodenPickaxe", "stonePickaxe", "ironPickaxe", "goldPickaxe", "crystalPickaxe", "shadowPickaxe",
+        "woodenHammer", "stoneHammer", "ironHammer", "goldHammer", "crystalHammer", "shadowHammer",
         "woodenSword", "stoneSword", "ironSword", "goldSword", "crystalSword", "shadowBlade", "bow", "arrow",
         "basicShield", "ironShield", "crystalShield", "shadowShield",
         "leatherHelmet", "leatherChestplate", "leatherLeggings", "leatherBoots",
@@ -2160,7 +2964,7 @@
         this.inventory[i] = createStack(id, Math.min(max, id === "arrow" ? 64 : max));
         this.unlockRecipesFromItem(id, true);
       }
-      this.addNotification("Creative inventory stocked");
+      this.addNotification("Creative inventory catalog is available");
     }
 
     resetCreativeInventoryState() {
@@ -2184,9 +2988,11 @@
       const data = ITEMS[id];
       if (!data) return "misc";
       if (data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield") return "tools";
+      if (data.type === "Spawn Egg") return "misc";
+      if (data.type === "Food") return "nature";
       const natureIds = new Set(["dirt", "grass", "sand", "snow", "wood", "leaf", "wildGrain", "mushroom", "apple", "berry", "rawMeat", "cookedMeat", "bread", "mushroomStew", "goldenStew", "fiber"]);
       if (natureIds.has(id)) return "nature";
-      if (data.place) return "building";
+      if (data.place || data.wallPlace) return "building";
       return "misc";
     }
 
@@ -2199,7 +3005,8 @@
       const query = String(this.creativeSearch || "").trim().toLowerCase();
       let ids = this.creativeAllItemIds();
       if (category !== "search") ids = ids.filter(id => this.creativeItemCategory(id) === category);
-      if (query) {
+      // Only the Search tab uses the search text. Other tabs always show their full category.
+      if (category === "search" && query) {
         ids = ids.filter(id => {
           const data = ITEMS[id];
           const haystack = [id, data.name, data.type, data.category, data.description].join(" ").toLowerCase();
@@ -2215,6 +3022,30 @@
       return grid.creativeGrid.cols * grid.creativeGrid.rows;
     }
 
+
+
+    creativeMaxScrollRows(layout, list) {
+      const grid = layout || this.creativeInventoryLayout();
+      if (!grid || !grid.creativeGrid) return 0;
+      const items = list || this.creativeVisibleItems();
+      const rows = Math.ceil(items.length / Math.max(1, grid.creativeGrid.cols));
+      return Math.max(0, rows - grid.creativeGrid.rows);
+    }
+
+    clampCreativeScroll(layout, list) {
+      const max = this.creativeMaxScrollRows(layout, list);
+      this.creativeScrollTarget = clamp(Number(this.creativeScrollTarget) || 0, 0, max);
+      this.creativeScroll = clamp(Number(this.creativeScroll) || 0, 0, max);
+      this.creativePage = Math.floor(this.creativeScrollTarget);
+      return max;
+    }
+
+    resetCreativeScroll() {
+      this.creativePage = 0;
+      this.creativeScroll = 0;
+      this.creativeScrollTarget = 0;
+    }
+
     maxCreativePage(layout, list) {
       const capacity = Math.max(1, this.creativeGridCapacity(layout));
       const items = list || this.creativeVisibleItems();
@@ -2223,15 +3054,18 @@
 
     creativeVisiblePage(layout) {
       const items = this.creativeVisibleItems();
-      const capacity = Math.max(1, this.creativeGridCapacity(layout));
-      const maxPage = this.maxCreativePage(layout, items);
-      this.creativePage = clamp(this.creativePage || 0, 0, maxPage);
-      const start = this.creativePage * capacity;
-      return items.slice(start, start + capacity);
+      const grid = (layout || this.creativeInventoryLayout()).creativeGrid;
+      if (!grid) return [];
+      this.clampCreativeScroll(layout, items);
+      const row = Math.floor(Number(this.creativeScroll) || 0);
+      const start = row * grid.cols;
+      return items.slice(start, start + grid.cols * (grid.rows + 1));
     }
 
     creativeInventoryLayout() {
       const mode = this.normalizeCreativeViewMode(this.creativeViewMode);
+      const category = this.normalizeCreativeCategory(this.creativeCategory);
+      const showSearch = category === "search";
       const panel = mode === "chest" ? { x: 270, y: 54, w: 420, h: 432 } : { x: 28, y: 42, w: 904, h: 456 };
       const tabs = CREATIVE_CATEGORIES.map((tab, i) => ({ id: tab.id, x: panel.x + 24 + i * 58, y: panel.y + 16, w: 52, h: 48 }));
       const viewButtons = CREATIVE_VIEW_MODES.map((view, i) => ({ id: view.id, x: panel.x + panel.w - 214 + i * 54, y: panel.y + 18, w: 48, h: 38 }));
@@ -2247,14 +3081,14 @@
         player: null
       };
       if (mode === "book") {
-        layout.searchBox = { x: panel.x + 24, y: panel.y + 92, w: panel.w - 48, h: 38 };
-        layout.creativeGrid = { x: panel.x + 26, y: panel.y + 148, cols: 20, rows: 6, size: 42 };
+        if (showSearch) layout.searchBox = { x: panel.x + 34, y: panel.y + 98, w: panel.w - 68, h: 36 };
+        layout.creativeGrid = { x: panel.x + 26, y: showSearch ? panel.y + 154 : panel.y + 112, cols: 20, rows: showSearch ? 6 : 7, size: 42 };
         const hotSize = 42;
         const hotX = Math.round(W / 2 - hotSize * 4.5);
         for (let i = 0; i < 9; i++) layout.hotbarSlots.push({ x: hotX + i * hotSize, y: panel.y + panel.h - 54, size: hotSize, index: i });
       } else if (mode === "split") {
-        layout.searchBox = { x: panel.x + 36, y: panel.y + 82, w: 392, h: 34 };
-        layout.creativeGrid = { x: panel.x + 38, y: panel.y + 132, cols: 8, rows: 6, size: 46 };
+        if (showSearch) layout.searchBox = { x: panel.x + 38, y: panel.y + 98, w: 386, h: 36 };
+        layout.creativeGrid = { x: panel.x + 38, y: showSearch ? panel.y + 148 : panel.y + 106, cols: 8, rows: showSearch ? 6 : 7, size: 46 };
         layout.player = this.creativePlayerPanelLayout(panel.x + 474, panel.y + 84, 382, 340, 34);
       } else {
         layout.player = this.creativePlayerPanelLayout(panel.x + 18, panel.y + 68, panel.w - 36, panel.h - 92, 38);
@@ -2291,6 +3125,7 @@
 
     generateWorld() {
       this.world = Array.from({ length: WORLD_H }, () => Array(WORLD_W).fill(BLOCK.AIR));
+      this.worldWalls = Array.from({ length: WORLD_H }, () => Array(WORLD_W).fill(BLOCK.AIR));
       this.surface = Array(WORLD_W).fill(0);
       let h = 42;
       for (let x = 0; x < WORLD_W; x++) {
@@ -2308,7 +3143,7 @@
             if (biome === "Desert" && y < surfaceY + 7) block = BLOCK.SAND;
             if (biome === "Snow" && y === surfaceY + 1) block = BLOCK.SNOW;
             if (biome === "Corrupted" && y < surfaceY + 6) block = BLOCK.CORRUPTION;
-            if (block === BLOCK.STONE && (!this.worldOptions || this.worldOptions.generateOres !== false)) {
+            if (block === BLOCK.STONE) {
               const depth = y / WORLD_H;
               const r = this.rand();
               if (r < 0.028) block = BLOCK.COAL_ORE;
@@ -2327,13 +3162,55 @@
           }
         }
       }
-      if (!this.worldOptions || this.worldOptions.generateCaves !== false) this.carveCaves();
-      if (!this.worldOptions || this.worldOptions.generateTrees !== false) this.addTreesAndDecorations();
-      if (!this.worldOptions || this.worldOptions.generateStructures !== false) this.addStructures();
+      this.carveCaves();
+      this.addNaturalUndergroundWalls(false);
+      this.addTreesAndDecorations();
+      this.addStructures();
+    }
+
+
+    ensureWorldDimensions() {
+      if (!Array.isArray(this.world) || !this.world.length) return false;
+      const oldHeight = this.world.length;
+      const oldWidth = Math.max(0, ...this.world.map(row => Array.isArray(row) ? row.length : 0));
+      if (oldWidth >= WORLD_W && oldHeight >= WORLD_H) return false;
+      const oldWorld = cloneSaveValue(this.world);
+      const oldSurface = Array.isArray(this.surface) ? this.surface.slice() : [];
+      const oldChests = cloneSaveValue(this.chests || {});
+      const oldTombstones = cloneSaveValue(this.tombstones || {});
+      const oldWalls = cloneSaveValue(this.worldWalls || []);
+      const oldDoorStates = cloneSaveValue(this.doorStates || {});
+      this.chests = {};
+      this.generateWorld();
+      const generatedChests = cloneSaveValue(this.chests || {});
+      for (let y = 0; y < Math.min(oldHeight, WORLD_H); y++) {
+        if (!Array.isArray(oldWorld[y])) continue;
+        for (let x = 0; x < Math.min(oldWorld[y].length, WORLD_W); x++) {
+          if (oldWorld[y][x] !== undefined && oldWorld[y][x] !== null) this.world[y][x] = oldWorld[y][x];
+        }
+      }
+      for (let x = 0; x < Math.min(oldSurface.length, WORLD_W); x++) {
+        if (oldSurface[x] !== undefined && oldSurface[x] !== null) this.surface[x] = oldSurface[x];
+      }
+      if (Array.isArray(oldWalls)) {
+        for (let y = 0; y < Math.min(oldWalls.length, WORLD_H); y++) {
+          if (!Array.isArray(oldWalls[y])) continue;
+          for (let x = 0; x < Math.min(oldWalls[y].length, WORLD_W); x++) {
+            if (oldWalls[y][x] !== undefined && oldWalls[y][x] !== null) this.worldWalls[y][x] = oldWalls[y][x];
+          }
+        }
+      }
+      this.ensureWallLayer();
+      this.addNaturalUndergroundWalls(true);
+      this.chests = Object.assign(generatedChests, oldChests);
+      this.tombstones = oldTombstones;
+      this.doorStates = oldDoorStates || {};
+      this.addNotification("Expanded world to 5x width");
+      return true;
     }
 
     carveCaves() {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < Math.floor(WORLD_W * 0.48); i++) {
         const cx = Math.floor(this.rand() * WORLD_W);
         const cy = Math.floor(48 + this.rand() * 55);
         const rx = 2 + Math.floor(this.rand() * 7);
@@ -2346,8 +3223,8 @@
           }
         }
       }
-      for (let i = 0; i < 14; i++) {
-        const x = 20 + Math.floor(this.rand() * (WORLD_W - 40));
+      for (let i = 0; i < Math.floor(WORLD_W * 0.055); i++) {
+        const x = 20 + Math.floor(this.rand() * Math.max(1, WORLD_W - 40));
         const y = 58 + Math.floor(this.rand() * 48);
         const fluid = y > 88 ? BLOCK.LAVA : BLOCK.WATER;
         for (let yy = y; yy < y + 2; yy++) {
@@ -2356,25 +3233,104 @@
       }
     }
 
+
+    naturalWallBlockFor(x, y) {
+      const surfaceY = this.surface && this.surface[x] !== undefined ? this.surface[x] : 42;
+      const biome = this.biomeAtTile(x);
+      if (y <= surfaceY + 2 || y >= WORLD_H - 3) return BLOCK.AIR;
+      if (biome === "Desert" && y < surfaceY + 8) return BLOCK.SAND;
+      if (biome === "Snow" && y < surfaceY + 5) return BLOCK.SNOW;
+      if (biome === "Corrupted" && y < surfaceY + 8) return BLOCK.CORRUPTION;
+      if (y < surfaceY + 5) return BLOCK.DIRT;
+
+      // Natural cave background now follows the surrounding stone layer.
+      // Stone level: stone, gravel and normal andesite only.
+      // Deepslate level: plain deepslate only for now.
+      if (y > WORLD_H * 0.66 && BLOCK.DEEPSLATE) return BLOCK.DEEPSLATE;
+      const noise = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+      if (BLOCK.GRAVEL && noise > 0.76) return BLOCK.GRAVEL;
+      if (BLOCK.ANDESITE && noise > 0.58) return BLOCK.ANDESITE;
+      return BLOCK.STONE;
+    }
+
+    countBackgroundWalls() {
+      if (!Array.isArray(this.worldWalls)) return 0;
+      let count = 0;
+      for (const row of this.worldWalls) {
+        if (!Array.isArray(row)) continue;
+        for (const id of row) if (id && id !== BLOCK.AIR) count++;
+      }
+      return count;
+    }
+
+    addNaturalUndergroundWalls(onlyMissing) {
+      this.ensureWallLayer();
+      for (let x = 0; x < WORLD_W; x++) {
+        const surfaceY = this.surface && this.surface[x] !== undefined ? this.surface[x] : 42;
+        for (let y = Math.max(0, surfaceY + 3); y < WORLD_H - 3; y++) {
+          if (onlyMissing && this.worldWalls[y][x] !== BLOCK.AIR) continue;
+          const wall = this.naturalWallBlockFor(x, y);
+          if (!wall || wall === BLOCK.AIR || !isBackgroundWallEligible(wall)) continue;
+          this.worldWalls[y][x] = wall;
+        }
+      }
+    }
+
+
+    treePaletteForBiome(biome) {
+      const fallback = { log: BLOCK.WOOD, leaves: BLOCK.LEAVES };
+      const choicesByBiome = {
+        Plains: [
+          { log: BLOCK.WOOD, leaves: BLOCK.LEAVES },
+          { log: BLOCK.BIRCH_LOG || BLOCK.WOOD, leaves: BLOCK.BIRCH_LEAVES || BLOCK.LEAVES }
+        ],
+        Forest: [
+          { log: BLOCK.WOOD, leaves: BLOCK.LEAVES },
+          { log: BLOCK.BIRCH_LOG || BLOCK.WOOD, leaves: BLOCK.BIRCH_LEAVES || BLOCK.LEAVES },
+          { log: BLOCK.DARK_OAK_LOG || BLOCK.WOOD, leaves: BLOCK.DARK_OAK_LEAVES || BLOCK.LEAVES },
+          { log: BLOCK.JUNGLE_LOG || BLOCK.WOOD, leaves: BLOCK.JUNGLE_LEAVES || BLOCK.LEAVES },
+          { log: BLOCK.CHERRY_LOG || BLOCK.WOOD, leaves: BLOCK.CHERRY_LEAVES || BLOCK.LEAVES }
+        ],
+        Snow: [
+          { log: BLOCK.SPRUCE_LOG || BLOCK.WOOD, leaves: BLOCK.SPRUCE_LEAVES || BLOCK.LEAVES },
+          { log: BLOCK.BIRCH_LOG || BLOCK.WOOD, leaves: BLOCK.BIRCH_LEAVES || BLOCK.LEAVES }
+        ],
+        Corrupted: [
+          { log: BLOCK.CRIMSON_PLANKS || BLOCK.WOOD, leaves: BLOCK.NETHER_WART_BLOCK || BLOCK.LEAVES },
+          { log: BLOCK.WARPED_PLANKS || BLOCK.WOOD, leaves: BLOCK.WARPED_NYLIUM || BLOCK.LEAVES }
+        ]
+      };
+      const choices = choicesByBiome[biome] || [fallback];
+      return choices[Math.floor(this.rand() * choices.length)] || fallback;
+    }
+
     addTreesAndDecorations() {
       for (let x = 4; x < WORLD_W - 4; x++) {
         const biome = this.biomeAtTile(x);
         const surfaceY = this.surface[x];
         if (this.world[surfaceY][x] === BLOCK.AIR) continue;
         const treeChance = biome === "Forest" ? 0.18 : biome === "Plains" ? 0.07 : biome === "Snow" ? 0.045 : 0.01;
-        if (this.rand() < treeChance) {
+        if (biome === "Desert" && this.rand() < 0.035 && this.inWorld(x, surfaceY - 1)) {
+          const cactusHeight = 2 + Math.floor(this.rand() * 3);
+          for (let y = surfaceY - cactusHeight; y < surfaceY; y++) if (this.inWorld(x, y)) this.world[y][x] = BLOCK.CACTUS || BLOCK.GRASS_DECOR;
+          x += 1;
+        } else if (this.rand() < treeChance) {
+          const palette = this.treePaletteForBiome(biome);
+          const logBlock = palette.log || BLOCK.WOOD;
+          const leavesBlock = palette.leaves || BLOCK.LEAVES;
           const height = 4 + Math.floor(this.rand() * 3);
-          for (let y = surfaceY - height; y < surfaceY; y++) if (this.inWorld(x, y)) this.world[y][x] = BLOCK.WOOD;
+          for (let y = surfaceY - height; y < surfaceY; y++) if (this.inWorld(x, y)) this.world[y][x] = logBlock;
           for (let yy = surfaceY - height - 2; yy <= surfaceY - height + 1; yy++) {
             for (let xx = x - 2; xx <= x + 2; xx++) {
               if (this.inWorld(xx, yy) && this.world[yy][xx] === BLOCK.AIR && Math.abs(xx - x) + Math.abs(yy - (surfaceY - height)) < 5) {
-                this.world[yy][xx] = BLOCK.LEAVES;
+                this.world[yy][xx] = leavesBlock;
               }
             }
           }
           x += 3;
         } else if (biome !== "Desert" && biome !== "Corrupted" && this.rand() < 0.1 && this.inWorld(x, surfaceY - 1)) {
-          this.world[surfaceY - 1][x] = this.rand() < 0.45 ? BLOCK.FLOWER : BLOCK.GRASS_DECOR;
+          const flowers = [BLOCK.FLOWER, BLOCK.GRASS_DECOR, BLOCK.DANDELION, BLOCK.POPPY, BLOCK.BLUE_ORCHID, BLOCK.ALLIUM, BLOCK.FERN, BLOCK.SHORT_GRASS, BLOCK.TALL_GRASS, BLOCK.LARGE_FERN].filter(Boolean);
+          this.world[surfaceY - 1][x] = flowers[Math.floor(this.rand() * flowers.length)] || BLOCK.GRASS_DECOR;
         }
       }
     }
@@ -2393,8 +3349,8 @@
       this.world[cabinY + 3][cabinX + 5] = BLOCK.CRAFTING_TABLE;
       this.addChestLoot(cabinX + "," + (cabinY + 3), [["torch", 8], ["apple", 2], ["stone", 12], ["coinsCopper", 10]]);
 
-      for (let i = 0; i < 6; i++) {
-        const x = 30 + Math.floor(this.rand() * 190);
+      for (let i = 0; i < Math.max(6, Math.floor(WORLD_W / 42)); i++) {
+        const x = 30 + Math.floor(this.rand() * Math.max(1, WORLD_W - 80));
         const y = 62 + Math.floor(this.rand() * 42);
         for (let yy = y; yy < y + 4; yy++) {
           for (let xx = x; xx < x + 7; xx++) {
@@ -2407,7 +3363,7 @@
         this.addChestLoot(x + 3 + "," + (y + 2), this.randomLoot());
       }
 
-      const arenaX = 104;
+      const arenaX = Math.floor(WORLD_W * 0.40);
       const arenaY = 80;
       for (let x = arenaX; x < arenaX + 18; x++) {
         this.world[arenaY][x] = BLOCK.STONE_BRICKS;
@@ -2420,13 +3376,13 @@
       for (let y = arenaY - 6; y < arenaY; y++) for (let x = arenaX + 1; x < arenaX + 17; x++) this.world[y][x] = BLOCK.AIR;
       this.world[arenaY - 1][arenaX + 9] = BLOCK.ANVIL;
 
-      const shrineX = 174;
+      const shrineX = Math.floor(WORLD_W * 0.66);
       const shrineY = 88;
       for (let x = shrineX; x < shrineX + 13; x++) this.world[shrineY][x] = BLOCK.CRYSTAL_ORE;
       for (let y = shrineY - 5; y < shrineY; y++) for (let x = shrineX + 2; x < shrineX + 11; x++) this.world[y][x] = BLOCK.AIR;
       this.world[shrineY - 1][shrineX + 6] = BLOCK.CRYSTAL_ORE;
 
-      const portalX = 228;
+      const portalX = Math.floor(WORLD_W * 0.88);
       const portalY = this.surface[portalX] - 1;
       for (let y = portalY - 5; y <= portalY; y++) {
         this.world[y][portalX] = BLOCK.PORTAL_FRAME;
@@ -2437,6 +3393,28 @@
         this.world[portalY][x] = BLOCK.PORTAL_FRAME;
       }
       for (let x = portalX + 1; x < portalX + 5; x++) for (let y = portalY - 4; y < portalY; y++) this.world[y][x] = BLOCK.AIR;
+    }
+
+
+    dropChestContents(tx, ty) {
+      const key = tx + "," + ty;
+      const chest = this.chests && this.chests[key];
+      if (!Array.isArray(chest)) return false;
+      for (const stack of chest) {
+        if (!stack || !ITEMS[stack.id] || stack.count <= 0) continue;
+        this.dropItem(stack.id, stack.count, tx * TILE + 16, ty * TILE + 16, {
+          vx: (this.rand() - 0.5) * 150,
+          vy: -120 - this.rand() * 80,
+          pickupDelay: 0.35
+        });
+      }
+      delete this.chests[key];
+      if (this.tombstones && this.tombstones[key]) delete this.tombstones[key];
+      if (this.chestOpen === key) {
+        this.chestOpen = null;
+        this.closeInventory();
+      }
+      return true;
     }
 
     randomLoot() {
@@ -2458,12 +3436,16 @@
     }
 
     biomeAtTile(x) {
+      const preferred = this.worldOptions && START_BIOMES.includes(this.worldOptions.startBiome) ? this.worldOptions.startBiome : "Mixed";
       const p = x / WORLD_W;
-      if (p < 0.2) return "Plains";
-      if (p < 0.42) return "Forest";
-      if (p < 0.58) return "Desert";
-      if (p < 0.78) return "Snow";
-      return "Corrupted";
+      // Let the first section match the chosen start biome so spawn always feels intentional.
+      if (preferred && preferred !== "Mixed" && p < 0.30) return preferred;
+      const shifted = preferred && preferred !== "Mixed" ? (p - 0.30) / 0.70 : p;
+      const q = clamp(shifted, 0, 1);
+      const normal = (q < 0.22) ? "Plains" : (q < 0.45) ? "Forest" : (q < 0.62) ? "Desert" : (q < 0.82) ? "Snow" : "Corrupted";
+      if (preferred === "Mixed") return normal;
+      if (normal === preferred) return q < 0.5 ? "Forest" : "Plains";
+      return normal;
     }
 
     biomeAtPixel(px) {
@@ -2476,15 +3458,101 @@
 
     getBlock(x, y) {
       if (!this.inWorld(x, y)) return BLOCK.BEDROCK;
+      if (!this.world || !this.world[y] || this.world[y][x] === undefined || this.world[y][x] === null) return BLOCK.AIR;
       return this.world[y][x];
     }
 
+    isFluidId(id) {
+      return id === BLOCK.WATER || id === BLOCK.LAVA;
+    }
+
+    fluidKey(x, y) {
+      return x + "," + y;
+    }
+
+    fluidLevelAt(x, y) {
+      const id = this.getBlock(x, y);
+      if (!this.isFluidId(id)) return null;
+      const key = this.fluidKey(x, y);
+      const value = this.fluidLevels && Number.isFinite(this.fluidLevels[key]) ? this.fluidLevels[key] : 0;
+      return Math.max(0, Math.floor(value));
+    }
+
     setBlock(x, y, id) {
-      if (this.inWorld(x, y) && this.world[y][x] !== BLOCK.BEDROCK) this.world[y][x] = id;
+      if (!this.inWorld(x, y) || this.world[y][x] === BLOCK.BEDROCK) return;
+      this.world[y][x] = id;
+      if (!this.isFluidId(id) && this.fluidLevels) delete this.fluidLevels[this.fluidKey(x, y)];
+    }
+
+    setFluidBlock(x, y, id, level) {
+      if (!this.inWorld(x, y) || !this.isFluidId(id) || this.getBlock(x, y) === BLOCK.BEDROCK) return false;
+      this.world[y][x] = id;
+      this.fluidLevels = this.fluidLevels || {};
+      this.fluidLevels[this.fluidKey(x, y)] = Math.max(0, Math.floor(level || 0));
+      return true;
+    }
+
+    clearFluidMeta(x, y) {
+      if (this.fluidLevels) delete this.fluidLevels[this.fluidKey(x, y)];
+    }
+
+    doorKeyAt(x, y) {
+      const id = this.getBlock(x, y);
+      const b = BLOCKS[id];
+      if (!b || !b.door) return null;
+      return b.doorPart === "top" ? x + "," + (y + 1) : x + "," + y;
+    }
+
+    isDoorOpenAt(x, y) {
+      const key = this.doorKeyAt(x, y);
+      return !!(key && this.doorStates && this.doorStates[key]);
+    }
+
+    setDoorOpenAt(x, y, open) {
+      const key = this.doorKeyAt(x, y);
+      if (!key) return false;
+      this.doorStates = this.doorStates || {};
+      if (open) this.doorStates[key] = true;
+      else delete this.doorStates[key];
+      return true;
+    }
+
+    ensureWallLayer() {
+      if (!Array.isArray(this.worldWalls)) this.worldWalls = [];
+      for (let y = 0; y < WORLD_H; y++) {
+        if (!Array.isArray(this.worldWalls[y])) this.worldWalls[y] = [];
+        for (let x = 0; x < WORLD_W; x++) {
+          const wallId = this.worldWalls[y][x];
+          if (wallId === BLOCK.COBBLED_DEEPSLATE && BLOCK.DEEPSLATE) this.worldWalls[y][x] = BLOCK.DEEPSLATE;
+          else if (wallId === BLOCK.POLISHED_ANDESITE && BLOCK.ANDESITE) this.worldWalls[y][x] = BLOCK.ANDESITE;
+          else if (wallId === undefined || wallId === null || !BLOCKS[wallId]) this.worldWalls[y][x] = BLOCK.AIR;
+        }
+      }
+      if (this.worldWalls.length > WORLD_H) this.worldWalls.length = WORLD_H;
+      return this.worldWalls;
+    }
+
+    getWallBlock(x, y) {
+      if (!this.inWorld(x, y)) return BLOCK.AIR;
+      if (!this.worldWalls) this.ensureWallLayer();
+      return this.worldWalls[y] && this.worldWalls[y][x] ? this.worldWalls[y][x] : BLOCK.AIR;
+    }
+
+    setWallBlock(x, y, id) {
+      if (!this.inWorld(x, y)) return false;
+      this.ensureWallLayer();
+      this.worldWalls[y][x] = id || BLOCK.AIR;
+      return true;
+    }
+
+    wallItemForBlock(blockId) {
+      return WALL_BLOCK_TO_ITEM[Number(blockId)] || null;
     }
 
     isSolidTile(x, y) {
-      const block = BLOCKS[this.getBlock(x, y)];
+      const id = this.getBlock(x, y);
+      const block = BLOCKS[id];
+      if (block && block.door) return !this.isDoorOpenAt(x, y);
       return !!(block && block.solid);
     }
 
@@ -2580,32 +3648,23 @@
       }
     }
 
-    createStarterCamp(tileX, includeChest) {
+    createStarterChest(tileX) {
       const groundY = this.surface[tileX];
-      for (let x = tileX - 5; x <= tileX + 7; x++) {
-        if (!this.inWorld(x, groundY)) continue;
-        this.world[groundY][x] = BLOCK.GRASS;
-        for (let y = groundY - 4; y < groundY; y++) if (this.inWorld(x, y)) this.world[y][x] = BLOCK.AIR;
+      const chestX = clamp(tileX + 2, 1, WORLD_W - 2);
+      const chestY = Math.max(1, groundY - 1);
+      for (let y = chestY - 2; y <= chestY; y++) {
+        if (this.inWorld(chestX, y)) this.world[y][chestX] = BLOCK.AIR;
       }
-      for (let x = tileX - 4; x <= tileX + 4; x++) this.world[groundY - 4][x] = BLOCK.PLANKS;
-      this.world[groundY - 3][tileX - 4] = BLOCK.PLANKS;
-      this.world[groundY - 2][tileX - 4] = BLOCK.PLANKS;
-      this.world[groundY - 1][tileX - 4] = BLOCK.PLANKS;
-      this.world[groundY - 3][tileX + 4] = BLOCK.PLANKS;
-      this.world[groundY - 2][tileX + 4] = BLOCK.PLANKS;
-      this.world[groundY - 1][tileX + 4] = BLOCK.PLANKS;
-      this.world[groundY - 1][tileX - 2] = BLOCK.TORCH;
-      if (includeChest !== false) {
-        this.world[groundY - 1][tileX + 2] = BLOCK.CHEST;
-        this.addChestLoot(tileX + 2 + "," + (groundY - 1), [
-          ["apple", 5],
-          ["wood", 10],
-          ["torch", 5],
-          ["woodenPickaxe", 1],
-          ["berry", 4],
-          ["bread", 1]
-        ]);
-      }
+      if (this.inWorld(chestX, groundY)) this.world[groundY][chestX] = this.world[groundY][chestX] || BLOCK.GRASS;
+      this.world[chestY][chestX] = BLOCK.CHEST;
+      this.addChestLoot(chestX + "," + chestY, [
+        ["apple", 5],
+        ["wood", 10],
+        ["torch", 5],
+        ["woodenPickaxe", 1],
+        ["berry", 4],
+        ["bread", 1]
+      ]);
     }
 
     loop(now) {
@@ -2661,6 +3720,7 @@
       this.updateMouseWorld();
       this.updateMobileInput(dt);
       this.updateTime(dt);
+      this.updateFluids(dt);
       this.updateBuffs(dt);
       this.updateFurnace(dt);
       this.recipeFlash = Math.max(0, (this.recipeFlash || 0) - dt);
@@ -2808,6 +3868,72 @@
       if (oldDay !== this.dayNumber) this.saveGame(true);
     }
 
+    canFluidFill(tx, ty, fluidId, nextLevel) {
+      if (!this.inWorld(tx, ty)) return false;
+      const id = this.getBlock(tx, ty);
+      if (id === BLOCK.BEDROCK) return false;
+      if (id === BLOCK.AIR || id === BLOCK.FLOWER || id === BLOCK.GRASS_DECOR || id === BLOCK.SHORT_GRASS || id === BLOCK.TALL_GRASS || id === BLOCK.FERN || id === BLOCK.LARGE_FERN || id === BLOCK.VINE) return true;
+      if (id === fluidId) {
+        const current = this.fluidLevelAt(tx, ty);
+        return current !== null && current > nextLevel;
+      }
+      return false;
+    }
+
+    tryFlowFluidInto(tx, ty, fluidId, level) {
+      if (!this.canFluidFill(tx, ty, fluidId, level)) return false;
+      this.setFluidBlock(tx, ty, fluidId, level);
+      return true;
+    }
+
+    updateFluids(dt) {
+      this.fluidTick = (this.fluidTick || 0) + dt;
+      if (this.fluidTick < 0.18) return;
+      const stepDt = this.fluidTick;
+      this.fluidTick = 0;
+      if (!Array.isArray(this.world) || !this.player) return;
+      this.fluidLevels = this.fluidLevels || {};
+      const cx = Math.floor((this.player.x + this.player.w / 2) / TILE);
+      const cy = Math.floor((this.player.y + this.player.h / 2) / TILE);
+      const minX = clamp(cx - 70, 1, WORLD_W - 2);
+      const maxX = clamp(cx + 70, 1, WORLD_W - 2);
+      const minY = clamp(cy - 45, 1, WORLD_H - 2);
+      const maxY = clamp(cy + 55, 1, WORLD_H - 2);
+      const pending = [];
+      for (let y = maxY; y >= minY; y--) {
+        const offset = Math.floor(this.rand() * 3);
+        for (let x = minX + offset; x <= maxX; x += 3) {
+          const id = this.getBlock(x, y);
+          if (!this.isFluidId(id)) continue;
+          const isLava = id === BLOCK.LAVA;
+          this.fluidAges = this.fluidAges || {};
+          const key = this.fluidKey(x, y);
+          const wait = isLava ? 0.72 : 0.22;
+          this.fluidAges[key] = (this.fluidAges[key] || 0) + stepDt;
+          if (this.fluidAges[key] < wait) continue;
+          this.fluidAges[key] = 0;
+          const level = this.fluidLevelAt(x, y);
+          const maxLevel = isLava ? 3 : 6;
+          if (level === null || level > maxLevel) continue;
+          const downLevel = Math.min(level, maxLevel);
+          if (this.canFluidFill(x, y + 1, id, downLevel)) {
+            pending.push([x, y + 1, id, downLevel]);
+            continue;
+          }
+          if (level >= maxLevel) continue;
+          const nextLevel = level + 1;
+          const first = this.rand() < 0.5 ? -1 : 1;
+          const sides = [first, -first];
+          for (const dir of sides) {
+            if (this.canFluidFill(x + dir, y, id, nextLevel)) pending.push([x + dir, y, id, nextLevel]);
+          }
+        }
+      }
+      for (const [x, y, id, level] of pending) {
+        this.tryFlowFluidInto(x, y, id, level);
+      }
+    }
+
     updateBuffs(dt) {
       for (const key of Object.keys(this.activeBuffs)) {
         this.activeBuffs[key] -= dt;
@@ -2837,7 +3963,7 @@
       const held = this.getSelectedItem();
       if (!held) return false;
       const data = ITEMS[held.id];
-      return !!(data && (data.place || data.type === "Food" || data.type === "Consumable"));
+      return !!(data && (data.place || data.bucket || data.bucketFluid || data.type === "Food" || data.type === "Consumable"));
     }
 
     getOffhandShield() {
@@ -2868,6 +3994,10 @@
       return !!(ITEMS[id] && ITEMS[id].type === "Armor" && ITEMS[id].armorSlot);
     }
 
+    isHammerItem(id) {
+      return !!(ITEMS[id] && ITEMS[id].hammer === true);
+    }
+
     isBlockingWithShield() {
       return !!(this.shieldBlock && this.shieldBlock.active && this.getOffhandShield());
     }
@@ -2879,6 +4009,10 @@
       p.poison = Math.max(0, p.poison - dt);
       p.recentDamage = Math.max(0, (p.recentDamage || 0) - dt);
       p.spawnProtection = Math.max(0, (p.spawnProtection || 0) - dt);
+      if (this.isCreative() && this.creativeFlying) {
+        this.updateCreativeFlight(dt);
+        return;
+      }
       const accel = this.activeBuffs.speed ? 1100 : 840;
       const blocking = this.isBlockingWithShield();
       const mobileAxis = this.mobileMoveAxis();
@@ -2912,9 +4046,26 @@
         this.spawnDust(p.x + p.w / 2, p.y + p.h, 8, "#d1c0a0");
         this.playTone(300, 0.06);
       }
-      p.vy += 1080 * dt;
-      p.vy = Math.min(780, p.vy);
+      const fluidHere = this.playerFluidId ? this.playerFluidId() : BLOCK.AIR;
+      if (fluidHere === BLOCK.WATER) {
+        p.inWater = true;
+        p.vx *= Math.pow(0.86, dt * 60);
+        p.vy += 260 * dt;
+        const swimUp = this.keys[" "] || this.keys.w || this.keys.arrowup || mobileJump;
+        if (swimUp) p.vy -= 620 * dt;
+        p.vy = clamp(p.vy, -210, 260);
+      } else if (fluidHere === BLOCK.LAVA) {
+        p.inWater = false;
+        p.vy += 360 * dt;
+        p.vy = Math.min(300, p.vy);
+        this.damagePlayer(18 * dt, "lava", true);
+      } else {
+        p.inWater = false;
+        p.vy += 1080 * dt;
+        p.vy = Math.min(780, p.vy);
+      }
       this.movePlayer(p.vx * dt, 0);
+      if (Math.abs(p.vx) > 28) p.facing = p.vx > 0 ? 1 : -1;
       this.movePlayer(0, p.vy * dt);
       this.unstuckPlayer();
       const moving = Math.abs(p.vx) > 12 || left || right;
@@ -2931,6 +4082,33 @@
       const feetY = Math.floor((p.y + p.h - 2) / TILE);
       const under = BLOCKS[this.getBlock(feetX, feetY)];
       if (under && under.danger) this.damagePlayer(under.danger * dt, under.name, true);
+      if (this.biomeAtPixel(p.x) === "Corrupted") this.stats.enteredCorruption = true;
+      if (p.y / TILE > 72) this.stats.foundCrystalCave = true;
+    }
+
+    updateCreativeFlight(dt) {
+      const p = this.player;
+      const mobileAxis = this.mobileMoveAxis();
+      const mobileButtons = this.touch && this.touch.buttons ? this.touch.buttons : {};
+      const left = this.keys.a || this.keys.arrowleft || mobileAxis < -0.18;
+      const right = this.keys.d || this.keys.arrowright || mobileAxis > 0.18;
+      const up = this.keys[" "] || this.keys.w || this.keys.arrowup || !!mobileButtons.jump;
+      const down = this.keys.shift || this.keys.s || this.keys.arrowdown;
+      const speed = this.keys.control ? 330 : 230;
+      p.vx = 0;
+      p.vy = 0;
+      if (left) { p.vx = -speed; p.facing = -1; }
+      if (right) { p.vx = speed; p.facing = 1; }
+      if (up) p.vy = -speed;
+      if (down) p.vy = speed;
+      this.movePlayer(p.vx * dt, 0);
+      if (Math.abs(p.vx) > 28) p.facing = p.vx > 0 ? 1 : -1;
+      this.movePlayer(0, p.vy * dt);
+      p.grounded = false;
+      p.fallStart = p.y;
+      p.hunger = 100;
+      p.stamina = 100;
+      this.updateHealthRegen(dt);
       if (this.biomeAtPixel(p.x) === "Corrupted") this.stats.enteredCorruption = true;
       if (p.y / TILE > 72) this.stats.foundCrystalCave = true;
     }
@@ -3099,14 +4277,27 @@
         this.mining = null;
         return;
       }
-      const id = this.getBlock(tx, ty);
+      let id = this.getBlock(tx, ty);
+      let miningWall = false;
+      if (id === BLOCK.AIR && this.getWallBlock(tx, ty) !== BLOCK.AIR) {
+        id = this.getWallBlock(tx, ty);
+        miningWall = true;
+      }
       const block = BLOCKS[id];
       if (!block || !block.breakable) {
         this.mining = null;
         return;
       }
-      if (!this.mining || this.mining.x !== tx || this.mining.y !== ty) {
-        this.mining = { x: tx, y: ty, progress: 0 };
+      if (!this.mining || this.mining.x !== tx || this.mining.y !== ty || !!this.mining.wall !== miningWall) {
+        this.mining = { x: tx, y: ty, progress: 0, wall: miningWall };
+      }
+      if (miningWall && !(itemData && itemData.hammer)) {
+        if (!this.mining.warned) {
+          this.addNotification("Background walls need a hammer");
+          this.mining.warned = true;
+        }
+        this.mining.progress = 0;
+        return;
       }
       this.player.miningHungerTimer = (this.player.miningHungerTimer || 0) + dt;
       if (!this.isCreative() && this.player.miningHungerTimer >= 45) {
@@ -3114,40 +4305,99 @@
         this.applyHungerDrain(1, "mining");
       }
       const toolLevel = itemData && itemData.toolLevel ? itemData.toolLevel : 0;
-      const power = this.isCreative() ? 999 : itemData && itemData.miningPower ? itemData.miningPower : 0.55;
-      if (!this.isCreative() && toolLevel < block.req) {
+      const heldKind = this.itemToolKind ? this.itemToolKind(held && held.id, itemData) : (itemData && itemData.toolKind) || "";
+      const neededKind = this.requiredToolKindForBlock ? this.requiredToolKindForBlock(id, block, miningWall) : "";
+      if (!this.isCreative() && neededKind && heldKind && !this.toolKindCanBreak(heldKind, neededKind, id, block)) {
         if (!this.mining.warned) {
-          const needed = ["hand", "wooden pickaxe", "stone pickaxe", "iron pickaxe", "crystal pickaxe", "shadow pickaxe"][block.req] || "stronger tool";
+          this.addNotification(block.name + " needs " + neededKind);
+          this.mining.warned = true;
+        }
+        this.mining.progress = 0;
+        return;
+      }
+      let power = itemData && itemData.miningPower ? itemData.miningPower : (this.isCreative() ? 999 : 0.55);
+      if (!this.isCreative() && neededKind && !heldKind) power *= 0.45;
+      if (!this.isCreative() && neededKind && heldKind && this.toolKindCanBreak(heldKind, neededKind, id, block)) power *= 1.3;
+      const requiredTool = miningWall ? 0 : block.req;
+      const targetHardness = miningWall ? Math.max(0.12, (block.hardness || 0.6) * 0.38) : block.hardness;
+      if (!this.isCreative() && toolLevel < requiredTool) {
+        if (!this.mining.warned) {
+          const needed = ["hand", "wooden pickaxe", "stone pickaxe", "iron pickaxe", "crystal pickaxe", "shadow pickaxe"][requiredTool] || "stronger tool";
           this.addNotification(block.name + " needs " + needed);
           this.mining.warned = true;
         }
         this.mining.progress += dt * 0.08;
-        if (this.mining.progress > block.hardness * 0.55) this.mining.progress = block.hardness * 0.55;
+        if (this.mining.progress > targetHardness * 0.55) this.mining.progress = targetHardness * 0.55;
       } else {
         this.mining.progress += dt * power;
       }
       if (this.rand() < dt * 12) this.spawnParticle(tx * TILE + 8 + this.rand() * 16, ty * TILE + 8 + this.rand() * 16, block.edge || block.color, 1);
-      if (this.mining.progress >= block.hardness) {
-        this.mineBlock(tx, ty);
+      if (this.mining.progress >= targetHardness) {
+        if (miningWall) this.mineWall(tx, ty);
+        else this.mineBlock(tx, ty);
         this.mining = null;
       }
+    }
+
+    blockDropsFor(id, block) {
+      if (!block || !block.drop) return [];
+      const roll = (min, max) => Math.floor(min + this.rand() * (max - min + 1));
+      const make = (itemId, count) => itemId && ITEMS[itemId] && count > 0 ? { id: itemId, count: Math.max(1, Math.floor(count)) } : null;
+      const name = String(block.name || "").toLowerCase();
+      let dropId = block.drop;
+      let count = Math.max(1, Math.floor(block.dropCount || 1));
+      if (block.dropMin !== undefined || block.dropMax !== undefined) {
+        const min = Math.max(1, Math.floor(block.dropMin || count));
+        const max = Math.max(min, Math.floor(block.dropMax || min));
+        count = roll(min, max);
+      }
+      if (id === BLOCK.STONE) return [make("cobblestoneBlock", 1)].filter(Boolean);
+      if (name === "deepslate") return [make("cobbledDeepslate", 1)].filter(Boolean);
+      if (name.includes("coal ore")) return [make("coal", 1)].filter(Boolean);
+      if (name.includes("copper ore")) return [make("rawCopper", roll(2, 5))].filter(Boolean);
+      if (name.includes("iron ore")) return [make("rawIron", 1)].filter(Boolean);
+      if (name.includes("gold ore") && name.includes("nether")) return [make("goldNugget", roll(2, 6))].filter(Boolean);
+      if (name.includes("gold ore")) return [make("rawGold", 1)].filter(Boolean);
+      if (name.includes("diamond ore")) return [make("diamond", 1)].filter(Boolean);
+      if (name.includes("emerald ore")) return [make("emerald", 1)].filter(Boolean);
+      if (name.includes("lapis ore")) return [make("lapis", roll(4, 9))].filter(Boolean);
+      if (name.includes("redstone ore")) return [make("redstone", roll(4, 5))].filter(Boolean);
+      if (name.includes("quartz ore")) return [make("quartz", 1)].filter(Boolean);
+      if (name === "gravel" && this.rand() < 0.10) return [make("flint", 1)].filter(Boolean);
+      return [make(dropId, count)].filter(Boolean);
     }
 
     mineBlock(tx, ty) {
       const id = this.getBlock(tx, ty);
       const block = BLOCKS[id];
       if (!block || !block.breakable) return false;
+      if (id === BLOCK.CHEST) this.dropChestContents(tx, ty);
+      if (block && block.door) {
+        const bottomY = block.doorPart === "top" ? ty + 1 : ty;
+        const bottomId = block.doorPart === "top" ? this.getBlock(tx, bottomY) : id;
+        const bottomBlock = BLOCKS[bottomId] || block;
+        const key = tx + "," + bottomY;
+        this.setBlock(tx, bottomY, BLOCK.AIR);
+        this.setBlock(tx, bottomY - 1, BLOCK.AIR);
+        if (this.doorStates) delete this.doorStates[key];
+        this.dropItem(bottomBlock.drop || "door", 1, tx * TILE + 16, bottomY * TILE - 2);
+        this.spawnDust(tx * TILE + 16, bottomY * TILE - 16, 14, block.edge || block.color);
+        this.playTone(150 + this.rand() * 80, 0.045, "triangle");
+        return true;
+      }
       this.setBlock(tx, ty, BLOCK.AIR);
-      if (block.drop) this.dropItem(block.drop, 1, tx * TILE + 16, ty * TILE + 16);
+      const blockDrops = this.blockDropsFor(id, block);
+      for (const drop of blockDrops) this.dropItem(drop.id, drop.count, tx * TILE + 16, ty * TILE + 16);
       if (block.dropsExtra) {
         for (const extra of block.dropsExtra) {
           if (this.rand() < extra.chance) this.dropItem(extra.id, 1, tx * TILE + 16, ty * TILE + 16);
         }
       }
       this.stats.blocksMined++;
-      if (block.drop === "wood") this.stats.woodCollected++;
-      if (block.drop === "stone") this.stats.stoneMined++;
-      if (block.drop) this.unlockRecipesFromItem(block.drop, false);
+      const primaryDrop = blockDrops[0] && blockDrops[0].id;
+      if (block.drop === "wood" || primaryDrop === "wood") this.stats.woodCollected++;
+      if (id === BLOCK.STONE || block.drop === "stone" || primaryDrop === "cobblestoneBlock") this.stats.stoneMined++;
+      for (const drop of blockDrops) this.unlockRecipesFromItem(drop.id, false);
       const xpReward = this.blockXPReward(id);
       if (xpReward > 0) this.addXP(xpReward, tx * TILE + 16, ty * TILE + 8);
       this.player.minedBlocksSinceHunger = (this.player.minedBlocksSinceHunger || 0) + 1;
@@ -3157,6 +4407,18 @@
       }
       this.spawnDust(tx * TILE + 16, ty * TILE + 16, 12, block.edge || block.color);
       this.playTone(150 + this.rand() * 80, 0.045, "triangle");
+      return true;
+    }
+
+    mineWall(tx, ty) {
+      const id = this.getWallBlock(tx, ty);
+      const block = BLOCKS[id];
+      if (!block || id === BLOCK.AIR) return false;
+      const drop = this.wallItemForBlock(id);
+      this.setWallBlock(tx, ty, BLOCK.AIR);
+      if (drop) this.dropItem(drop, 1, tx * TILE + 16, ty * TILE + 16);
+      this.spawnDust(tx * TILE + 16, ty * TILE + 16, 8, block.edge || block.color || "#777777");
+      this.playTone(190 + this.rand() * 60, 0.035, "triangle");
       return true;
     }
 
@@ -3221,18 +4483,77 @@
     DropXPOrb(x, y, amount) { return this.dropXPOrb(x, y, amount); }
     CollectXPOrb(amount) { return this.collectXPOrb(amount); }
 
+    replaceSelectedItemAfterBucket(newItemId) {
+      if (this.isCreative()) return true;
+      const stack = this.inventory[this.selectedHotbar];
+      if (!stack) return false;
+      if (stack.count > 1) {
+        stack.count -= 1;
+        if (!this.addItemToInventory(newItemId, 1, true)) this.dropItem(newItemId, 1, this.player.x + this.player.w / 2, this.player.y + this.player.h / 2);
+      } else {
+        this.inventory[this.selectedHotbar] = createStack(newItemId, 1);
+      }
+      return true;
+    }
+
+    useBucketAt(tx, ty, itemId, data) {
+      if (!this.inWorld(tx, ty) || !this.canReachTile(tx, ty)) {
+        this.playTone(90, 0.04);
+        return false;
+      }
+      const existingId = this.getBlock(tx, ty);
+      if (data.bucket === "empty") {
+        if (existingId === BLOCK.WATER || existingId === BLOCK.LAVA) {
+          const level = this.fluidLevelAt(tx, ty);
+          if (level !== null && level <= 0) {
+            const fillItem = existingId === BLOCK.WATER ? "waterBucket" : "lavaBucket";
+            this.setBlock(tx, ty, BLOCK.AIR);
+            this.clearFluidMeta(tx, ty);
+            this.replaceSelectedItemAfterBucket(fillItem);
+            this.spawnDust(tx * TILE + 16, ty * TILE + 16, 8, existingId === BLOCK.WATER ? "#5ea7e8" : "#ff8b2a");
+            this.playTone(existingId === BLOCK.WATER ? 420 : 260, 0.05);
+            return true;
+          }
+          this.addNotification("Buckets can only pick up source fluid");
+        }
+        this.playTone(110, 0.035);
+        return false;
+      }
+      if (data.bucketFluid) {
+        const fillable = existingId === BLOCK.AIR || existingId === BLOCK.FLOWER || existingId === BLOCK.GRASS_DECOR || existingId === BLOCK.SHORT_GRASS || existingId === BLOCK.TALL_GRASS || existingId === BLOCK.FERN || existingId === BLOCK.LARGE_FERN || existingId === BLOCK.VINE || this.isFluidId(existingId);
+        if (!fillable) {
+          this.playTone(90, 0.04);
+          return false;
+        }
+        this.setFluidBlock(tx, ty, data.bucketFluid, 0);
+        this.replaceSelectedItemAfterBucket("emptyBucket");
+        this.spawnDust(tx * TILE + 16, ty * TILE + 16, 10, data.bucketFluid === BLOCK.WATER ? "#5ea7e8" : "#ff8b2a");
+        this.playTone(data.bucketFluid === BLOCK.WATER ? 390 : 220, 0.055);
+        return true;
+      }
+      return false;
+    }
+
     updatePlacement() {
       if (!this.mouse.rightClicked) return;
       const held = this.getSelectedItem();
       if (!held) return;
       const data = ITEMS[held.id];
-      if (data.type === "Food" || data.type === "Consumable") {
+      if (data.type === "Food" || data.type === "Consumable" || data.spawnEgg) {
         this.useSelectedItem();
         return;
       }
-      if (!data.place) return;
       const tx = Math.floor(this.mouse.wx / TILE);
       const ty = Math.floor(this.mouse.wy / TILE);
+      if (data.bucket || data.bucketFluid) {
+        this.useBucketAt(tx, ty, held.id, data);
+        return;
+      }
+      if (data.wallPlace) {
+        this.placeWall(data.wallPlace, tx, ty);
+        return;
+      }
+      if (!data.place) return;
       this.placeBlock(data.place, tx, ty);
     }
 
@@ -3255,13 +4576,52 @@
       });
     }
 
+    canPlaceWall(blockID, tx, ty) {
+      if (!this.inWorld(tx, ty) || !this.canReachTile(tx, ty)) return false;
+      if (!WALL_BLOCK_TO_ITEM[Number(blockID)] || this.getWallBlock(tx, ty) !== BLOCK.AIR) return false;
+      const nearWall = [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy]) => this.getWallBlock(tx + dx, ty + dy) !== BLOCK.AIR);
+      const nearSolid = [[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy]) => {
+        const b = BLOCKS[this.getBlock(tx + dx, ty + dy)];
+        return b && (b.solid || b.platform || b.station);
+      });
+      return nearWall || nearSolid || this.isCreative();
+    }
+
+    placeWall(blockID, tx, ty) {
+      if (!this.canPlaceWall(blockID, tx, ty)) {
+        this.playTone(90, 0.05);
+        return false;
+      }
+      this.setWallBlock(tx, ty, blockID);
+      if (!this.isCreative()) this.removeFromSlot(this.selectedHotbar, 1);
+      const b = BLOCKS[blockID] || {};
+      this.spawnDust(tx * TILE + 16, ty * TILE + 16, 6, b.edge || b.color || "#777777");
+      this.playTone(230, 0.035);
+      return true;
+    }
+
     canPlaceBlock(blockID, tx, ty) {
       if (!this.inWorld(tx, ty) || !this.canReachTile(tx, ty)) return false;
       const placeData = BLOCKS[blockID];
       if (!placeData || !placeData.placeable) return false;
+      if (placeData && placeData.door && placeData.doorPart === "bottom") {
+        if (!this.inWorld(tx, ty - 1)) return false;
+        const bottom = BLOCKS[this.getBlock(tx, ty)];
+        const top = BLOCKS[this.getBlock(tx, ty - 1)];
+        const bottomClear = bottom && (bottom.id === BLOCK.AIR || this.isFluidId(bottom.id) || bottom.id === BLOCK.FLOWER || bottom.id === BLOCK.GRASS_DECOR || bottom.id === BLOCK.SHORT_GRASS || bottom.id === BLOCK.TALL_GRASS || bottom.id === BLOCK.FERN || bottom.id === BLOCK.LARGE_FERN);
+        const topClear = top && (top.id === BLOCK.AIR || this.isFluidId(top.id) || top.id === BLOCK.FLOWER || top.id === BLOCK.GRASS_DECOR || top.id === BLOCK.SHORT_GRASS || top.id === BLOCK.TALL_GRASS || top.id === BLOCK.FERN || top.id === BLOCK.LARGE_FERN || top.id === BLOCK.VINE);
+        if (!bottomClear || !topClear) return false;
+        const below = BLOCKS[this.getBlock(tx, ty + 1)];
+        if (!below || !(below.solid || below.platform || below.station)) return false;
+        const rect = { x: tx * TILE, y: (ty - 1) * TILE, w: TILE, h: TILE * 2 };
+        if (rectsOverlap(rect, this.playerFullRect(2))) return false;
+        if (this.enemies.some(e => rectsOverlap(rect, { x: e.x, y: e.y, w: e.w, h: e.h }))) return false;
+        return true;
+      }
       const existing = BLOCKS[this.getBlock(tx, ty)];
-      const replacingDecoration = existing && (existing.id === BLOCK.FLOWER || existing.id === BLOCK.GRASS_DECOR);
-      if (!existing || (existing.id !== BLOCK.AIR && !replacingDecoration)) return false;
+      const replacingDecoration = existing && (existing.id === BLOCK.FLOWER || existing.id === BLOCK.GRASS_DECOR || existing.id === BLOCK.SHORT_GRASS || existing.id === BLOCK.TALL_GRASS || existing.id === BLOCK.FERN || existing.id === BLOCK.LARGE_FERN || existing.id === BLOCK.VINE);
+      const replacingFluid = existing && this.isFluidId(existing.id);
+      if (!existing || (existing.id !== BLOCK.AIR && !replacingDecoration && !replacingFluid)) return false;
       if (!this.hasPlacementSupport(tx, ty)) return false;
       const rect = { x: tx * TILE, y: ty * TILE, w: TILE, h: TILE };
       if (placeData.solid && rectsOverlap(rect, this.playerFullRect(2))) return false;
@@ -3274,7 +4634,14 @@
         this.playTone(90, 0.05);
         return false;
       }
-      this.setBlock(tx, ty, blockID);
+      if (BLOCKS[blockID] && BLOCKS[blockID].door && BLOCKS[blockID].doorPart === "bottom") {
+        this.setBlock(tx, ty, blockID);
+        this.setBlock(tx, ty - 1, BLOCKS[blockID].doorTop || BLOCK.DOOR_TOP);
+        this.doorStates = this.doorStates || {};
+        delete this.doorStates[tx + "," + ty];
+      } else {
+        this.setBlock(tx, ty, blockID);
+      }
       if (!this.isCreative()) this.removeFromSlot(this.selectedHotbar, 1);
       this.spawnDust(tx * TILE + 16, ty * TILE + 16, 8, BLOCKS[blockID].edge || BLOCKS[blockID].color);
       this.playTone(260, 0.04);
@@ -3889,18 +5256,138 @@
 
     dropInventoryOnDeath() {
       if (this.keepInventoryEnabled()) return;
-      const drops = this.settings.difficulty === "Hard" ? 8 : 3;
-      const candidates = this.inventory
-        .map((stack, index) => ({ stack, index }))
-        .filter(entry => entry.stack && !["woodenSword", "woodenPickaxe"].includes(entry.stack.id));
-      for (let i = 0; i < drops && candidates.length > 0; i++) {
-        const pickIndex = Math.floor(this.rand() * candidates.length);
-        const entry = candidates.splice(pickIndex, 1)[0];
-        const amount = Math.max(1, Math.ceil(entry.stack.count * (this.settings.difficulty === "Hard" ? 0.5 : 0.25)));
-        this.dropItem(entry.stack.id, amount, this.player.x + this.player.w / 2, this.player.y + 14, { pickupDelay: 1.2 });
-        entry.stack.count -= amount;
-        if (entry.stack.count <= 0) this.inventory[entry.index] = null;
+      this.createDeathTombstone();
+    }
+
+    findTombstoneTile() {
+      const p = this.player;
+      let tx = clamp(Math.floor((p.x + p.w / 2) / TILE), 1, WORLD_W - 2);
+      let ty = clamp(Math.floor((p.y + p.h / 2) / TILE), 1, WORLD_H - 5);
+      for (let r = 0; r <= 7; r++) {
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dy = -r; dy <= r; dy++) {
+            if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+            const x = clamp(tx + dx, 1, WORLD_W - 2);
+            let y = clamp(ty + dy, 1, WORLD_H - 5);
+            for (let fall = 0; fall < 10 && y < WORLD_H - 4 && !this.isSolidTile(x, y + 1); fall++) y++;
+            if (this.getBlock(x, y) === BLOCK.AIR && this.isSolidTile(x, y + 1)) return { x, y };
+          }
+        }
       }
+      return { x: tx, y: ty };
+    }
+
+    createDeathTombstone() {
+      const hasLoot = (this.inventory || []).some(Boolean) || Object.values(this.armor || {}).some(Boolean) || !!this.offhand;
+      if (!hasLoot) return false;
+      const spot = this.findTombstoneTile();
+      const key = spot.x + "," + spot.y;
+      const slotMap = [];
+      const items = [];
+      for (let i = 0; i < 36; i++) {
+        slotMap.push({ kind: "inventory", index: i });
+        items.push(cloneStack(this.inventory[i]));
+      }
+      for (const slot of ["helmet", "chest", "legs", "boots"]) {
+        slotMap.push({ kind: "armor", slot });
+        items.push(cloneStack(this.armor[slot]));
+      }
+      slotMap.push({ kind: "offhand" });
+      items.push(cloneStack(this.offhand));
+      this.setBlock(spot.x, spot.y, BLOCK.CHEST);
+      this.chests[key] = items;
+      this.tombstones = this.tombstones || {};
+      this.tombstones[key] = { x: spot.x, y: spot.y, slotMap, created: nowISO(), cause: this.lastDeathCause || "death" };
+      this.inventory = Array.from({ length: 36 }, () => null);
+      this.armor = { helmet: null, chest: null, legs: null, boots: null };
+      this.offhand = null;
+      this.hand = null;
+      this.updateStats();
+      this.addNotification("Your loot was stored in a tombstone");
+      return true;
+    }
+
+    isOpenTombstone() {
+      return !!(this.chestOpen && this.tombstones && this.tombstones[this.chestOpen]);
+    }
+
+    currentChestSlotCount() {
+      const chest = this.chestOpen && this.chests ? this.chests[this.chestOpen] : null;
+      if (!chest) return 0;
+      return Array.isArray(chest) ? chest.length : 0;
+    }
+
+    currentChestLayout() {
+      const base = this.inventoryLayout().chest;
+      const tomb = this.isOpenTombstone && this.isOpenTombstone();
+      if (tomb) return { x: 552, y: 132, cols: 9, rows: 5, size: 32 };
+      return { x: 548, y: 126, cols: 9, rows: 3, size: 36 };
+    }
+
+    tombstoneTransferButtonRect() {
+      const c = this.currentChestLayout();
+      return { x: c.x + c.cols * c.size - 128, y: c.y - 34, w: 128, h: 24 };
+    }
+
+    transferAllFromTombstone() {
+      if (!this.isOpenTombstone()) return false;
+      const key = this.chestOpen;
+      const tombstone = this.tombstones[key];
+      const chest = this.chests[key] || [];
+      const moveExact = (target, stack) => {
+        if (!stack) return null;
+        let left = cloneStack(stack);
+        if (target.kind === "inventory") {
+          const existing = this.inventory[target.index];
+          if (!existing) {
+            this.inventory[target.index] = cloneStack(left);
+            return null;
+          }
+          if (existing.id === left.id) {
+            const max = this.stackMax(existing);
+            const move = Math.min(left.count, Math.max(0, max - existing.count));
+            existing.count += move;
+            left.count -= move;
+            if (left.count <= 0) return null;
+          }
+          return this.moveStackIntoSlotRefs(left, this.playerInventorySlotRefs());
+        }
+        if (target.kind === "armor") {
+          if (!this.armor[target.slot] && this.canPlaceInSlot({ kind: "armor", slot: target.slot }, left)) {
+            this.armor[target.slot] = cloneStack(left);
+            this.updateStats();
+            return null;
+          }
+          return this.moveStackIntoSlotRefs(left, this.playerInventorySlotRefs());
+        }
+        if (target.kind === "offhand") {
+          if (!this.offhand && this.canPlaceInSlot({ kind: "offhand" }, left)) {
+            this.offhand = cloneStack(left);
+            this.validateOffhandSlot();
+            return null;
+          }
+          return this.moveStackIntoSlotRefs(left, this.playerInventorySlotRefs());
+        }
+        return left;
+      };
+      for (let i = 0; i < chest.length; i++) {
+        const stack = chest[i];
+        if (!stack) continue;
+        chest[i] = moveExact((tombstone.slotMap || [])[i] || { kind: "inventory", index: i % 36 }, stack);
+      }
+      const remaining = chest.some(Boolean);
+      if (!remaining) {
+        const parts = key.split(",").map(Number);
+        if (parts.length === 2 && this.getBlock(parts[0], parts[1]) === BLOCK.CHEST) this.setBlock(parts[0], parts[1], BLOCK.AIR);
+        delete this.chests[key];
+        delete this.tombstones[key];
+        this.chestOpen = null;
+        this.closeInventory();
+        this.addNotification("Recovered all tombstone items");
+      } else {
+        this.addNotification("Inventory full - some tombstone items remain");
+      }
+      return true;
     }
 
     respawn() {
@@ -4115,12 +5602,40 @@
       this.playTone(170, 0.04);
     }
 
+
+
+    spawnMobFromEgg(mob, tx, ty) {
+      if (!mob || !this.inWorld(tx, ty) || !this.canReachTile(tx, ty)) return false;
+      const px = tx * TILE + 8;
+      const py = ty * TILE - 20;
+      const simple = {
+        zombie: "nightStalker", skeleton: "nightStalker", spider: "crawler", cave_spider: "crawler", slime: "slime", bat: "bat",
+        cow: "deer", sheep: "sheep", chicken: "chicken", pig: "boar", bee: "wisp", allay: "wisp", vex: "wisp", blaze: "wisp",
+        ender_dragon: "dragon", wither: "overlord", warden: "golem", iron_golem: "golem"
+      };
+      const type = simple[mob] || (mob.includes("slime") ? "slime" : mob.includes("bat") ? "bat" : mob.includes("spider") ? "crawler" : mob.includes("sheep") ? "sheep" : mob.includes("chicken") ? "chicken" : mob.includes("cow") || mob.includes("horse") || mob.includes("llama") ? "deer" : mob.includes("pig") || mob.includes("hoglin") ? "boar" : "nightStalker");
+      const e = this.createEnemy(type, px, py, Math.max(1, Math.floor((this.dayNumber || 1) / 2)));
+      if (e) {
+        e.name = mob.replace(/_/g, " ").replace(/\w/g, c => c.toUpperCase());
+        e.spawnedFromEgg = true;
+        this.enemies.push(e);
+        this.spawnDust(px + 10, py + 12, 14, "#d7d9ff");
+        this.playTone(660, 0.05);
+        return true;
+      }
+      return false;
+    }
+
     useSelectedItem() {
       const s = this.getSelectedItem();
       if (!s) return;
       const data = ITEMS[s.id];
       const p = this.player;
-      if (data.type === "Food") {
+      if (data.spawnEgg) {
+        const tx = Math.floor(this.mouse.wx / TILE);
+        const ty = Math.floor(this.mouse.wy / TILE);
+        if (this.spawnMobFromEgg(data.spawnEgg, tx, ty) && !this.isCreative()) this.removeFromSlot(this.selectedHotbar, 1);
+      } else if (data.type === "Food") {
         this.eatFood(s.id, this.selectedHotbar);
       } else if (data.type === "Consumable") {
         let consumed = true;
@@ -4174,7 +5689,308 @@
       return base;
     }
 
+    defaultStationSlots() {
+      const furnaceLike = () => ({ input: null, fuel: null, output: null, progress: 0, burn: 0, burnMax: 0, smeltFlash: 0 });
+      return {
+        furnace: furnaceLike(),
+        blast_furnace: furnaceLike(),
+        smoker: furnaceLike(),
+        anvil: { input: null, material: null, output: null },
+        grindstone: { input: null, material: null, output: null },
+        stonecutter: { input: null, output: null, selected: "" },
+        enchanting: { input: null, lapis: null, output: null, selected: 0 }
+      };
+    }
+
+    ensureStationSlots() {
+      if (!this.stationSlots) this.stationSlots = this.defaultStationSlots();
+      const fresh = this.defaultStationSlots();
+      for (const key of Object.keys(fresh)) {
+        if (!this.stationSlots[key]) this.stationSlots[key] = fresh[key];
+        else {
+          for (const prop of Object.keys(fresh[key])) {
+            if (this.stationSlots[key][prop] === undefined) this.stationSlots[key][prop] = fresh[key][prop];
+          }
+        }
+      }
+      return this.stationSlots;
+    }
+
+    activeStationSlotBag() {
+      this.ensureStationSlots();
+      return this.stationSlots[this.stationContext] || null;
+    }
+
+    stationUsesRecipeBook() {
+      return this.stationContext === "table";
+    }
+
+    stationInputRefs(station) {
+      if (station === "furnace" || station === "blast_furnace" || station === "smoker") {
+        return [{ kind: "station", station, slot: "input" }, { kind: "station", station, slot: "fuel" }];
+      }
+      if (station === "anvil" || station === "grindstone") {
+        return [{ kind: "station", station, slot: "input" }, { kind: "station", station, slot: "material" }];
+      }
+      if (station === "stonecutter") return [{ kind: "station", station, slot: "input" }];
+      if (station === "enchanting") return [{ kind: "station", station, slot: "input" }, { kind: "station", station, slot: "lapis" }];
+      return [];
+    }
+
+    returnTemporaryStationSlots(station) {
+      if (!station || station === "table" || station === "furnace" || station === "blast_furnace" || station === "smoker") return;
+      for (const ref of this.stationInputRefs(station)) {
+        const stack = this.getSlotStack(ref);
+        if (!stack) continue;
+        this.setSlotStack(ref, null);
+        if (!this.addStackToInventory(stack, true)) {
+          this.dropItem(stack.id, stack.count, this.player.x + this.player.w / 2, this.player.y + 20, { pickupDelay: 0.4, vx: this.player.facing * 60, vy: -50 });
+        }
+      }
+    }
+
+    isFurnaceInputAllowed(station, id) {
+      const r = this.furnaceRecipeForInput(station, id);
+      return !!r;
+    }
+
+    furnaceRecipeForInput(station, id) {
+      const recipes = RECIPES.filter(r => r.station === "furnace");
+      const food = new Set(["rawMeat", "mushroom", "cookedMeat"]);
+      const ores = new Set(["coalOre", "copperOre", "ironOre", "goldOre", "rawCopper", "rawIron", "rawGold", "diamondOreBlock", "emeraldOreBlock", "lapisOreBlock", "redstoneOreBlock", "deepslateDiamondOre", "deepslateEmeraldOre", "deepslateLapisOre", "deepslateRedstoneOre", "netherQuartzOreBlock", "netherGoldOreBlock", "sand", "cobblestoneBlock"]);
+      for (const r of recipes) {
+        if (!r.ingredients || !r.ingredients[0] || r.ingredients[0][0] !== id) continue;
+        if (station === "smoker" && !food.has(id)) continue;
+        if (station === "blast_furnace" && !ores.has(id)) continue;
+        return r;
+      }
+      return null;
+    }
+
+    stationOutputFor(station) {
+      this.ensureStationSlots();
+      const s = this.stationSlots[station];
+      if (!s) return null;
+      if (station === "furnace" || station === "blast_furnace" || station === "smoker") return s.output || null;
+      if (station === "anvil") return this.anvilOutputFor(s);
+      if (station === "grindstone") return this.grindstoneOutputFor(s);
+      if (station === "stonecutter") return this.stonecutterOutputFor(s);
+      if (station === "enchanting") return this.enchantingOutputFor(s);
+      return null;
+    }
+
+    anvilOutputFor(s) {
+      if (!s || !s.input) return null;
+      for (const r of RECIPES.filter(r => r.station === "anvil")) {
+        if (!r.ingredients || !r.ingredients[0] || r.ingredients[0][0] !== s.input.id) continue;
+        if (r.ingredients[1] && (!s.material || s.material.id !== r.ingredients[1][0] || s.material.count < r.ingredients[1][1])) continue;
+        return createStack(r.output[0], r.output[1]);
+      }
+      const data = ITEMS[s.input.id];
+      if (data && data.durabilityMax && s.material) {
+        const mat = s.material.id;
+        const ok = (mat === "ironBar" || mat === "goldBar" || mat === "crystalShard" || mat === s.input.id);
+        if (ok) {
+          const out = cloneStack(s.input);
+          out.durability = data.durabilityMax;
+          out.maxDurability = data.durabilityMax;
+          out.repairCost = (out.repairCost || 0) + 1;
+          return out;
+        }
+      }
+      return null;
+    }
+
+    grindstoneOutputFor(s) {
+      if (!s || !s.input) return null;
+      for (const r of RECIPES.filter(r => r.station === "grindstone")) {
+        if (!r.ingredients || !r.ingredients[0] || r.ingredients[0][0] !== s.input.id) continue;
+        if (r.ingredients[1] && (!s.material || s.material.id !== r.ingredients[1][0] || s.material.count < r.ingredients[1][1])) continue;
+        return createStack(r.output[0], r.output[1]);
+      }
+      const out = cloneStack(s.input);
+      delete out.enchanted;
+      delete out.enchantName;
+      out.count = 1;
+      return out;
+    }
+
+    stonecutterRecipesForInput(id) {
+      if (!id) return [];
+      return RECIPES.filter(r => r.station === "stonecutter" && r.ingredients && r.ingredients[0] && r.ingredients[0][0] === id);
+    }
+
+    stonecutterOutputFor(s) {
+      if (!s || !s.input) return null;
+      const list = this.stonecutterRecipesForInput(s.input.id);
+      if (!list.length) return null;
+      let r = list.find(v => v.id === s.selected) || list[0];
+      s.selected = r.id;
+      return createStack(r.output[0], r.output[1]);
+    }
+
+    enchantingOutputFor(s) {
+      if (!s || !s.input || !s.lapis) return null;
+      if (s.lapis.id !== "crystalShard" && s.lapis.id !== "lapis" && s.lapis.id !== "enchantedBook") return null;
+      const data = ITEMS[s.input.id];
+      if (!data || !(data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield")) return null;
+      const options = ["Efficiency I", "Protection I", "Unbreaking I"];
+      const out = cloneStack(s.input);
+      out.count = 1;
+      out.enchanted = true;
+      out.enchantName = options[clamp(s.selected || 0, 0, 2)];
+      return out;
+    }
+
+    consumeStationOutput(station) {
+      this.ensureStationSlots();
+      const s = this.stationSlots[station];
+      const out = this.stationOutputFor(station);
+      if (!s || !out) return false;
+      if (station === "furnace" || station === "blast_furnace" || station === "smoker") {
+        s.output = null;
+        return true;
+      }
+      if (station === "stonecutter") {
+        if (!s.input || s.input.count < 1) return false;
+        s.input.count -= 1;
+        s.input = this.cleanStack(s.input);
+        return true;
+      }
+      if (station === "enchanting") {
+        if (!s.input || !s.lapis) return false;
+        s.input.count -= 1;
+        s.lapis.count -= 1;
+        s.input = this.cleanStack(s.input);
+        s.lapis = this.cleanStack(s.lapis);
+        this.addXP(3, this.player.x + this.player.w / 2, this.player.y - 28);
+        return true;
+      }
+      if (station === "anvil" || station === "grindstone") {
+        if (!s.input) return false;
+        s.input.count -= 1;
+        s.input = this.cleanStack(s.input);
+        if (s.material) {
+          s.material.count -= 1;
+          s.material = this.cleanStack(s.material);
+        }
+        if (station === "anvil") this.addXP(1, this.player.x + this.player.w / 2, this.player.y - 28);
+        return true;
+      }
+      return false;
+    }
+
+    takeStationOutput(ref, quick) {
+      const station = ref && ref.station;
+      const out = this.stationOutputFor(station);
+      if (!out) {
+        this.playTone(120, 0.03);
+        return false;
+      }
+      if (quick) {
+        if (!this.addStackToInventory(out, true)) {
+          this.addNotification("Inventory full");
+          this.playTone(100, 0.05);
+          return false;
+        }
+        this.consumeStationOutput(station);
+        this.playTone(620, 0.04);
+        return true;
+      }
+      if (!this.hand) {
+        this.hand = cloneStack(out);
+        this.consumeStationOutput(station);
+        this.playTone(620, 0.04);
+        return true;
+      }
+      if (this.sameStackType(this.hand, out) && this.hand.count + out.count <= this.stackMax(this.hand)) {
+        this.hand.count += out.count;
+        this.consumeStationOutput(station);
+        this.playTone(620, 0.04);
+        return true;
+      }
+      this.flashInvalidInventorySlot(ref);
+      return false;
+    }
+
+    stationSlotRefAt(mx, my) {
+      if (!this.usingStationGui || !this.usingStationGui() || this.stationContext === "table") return null;
+      const layout = this.inventoryLayout();
+      const station = this.stationContext;
+      const map = this.stationSlotRects(layout);
+      for (const [slot, rect] of Object.entries(map)) {
+        if (this.pointInBox(mx, my, rect.x, rect.y, rect.size || rect.w, rect.size || rect.h)) {
+          if (slot === "output") return { kind: "stationOutput", station, slot: "output" };
+          return { kind: "station", station, slot };
+        }
+      }
+      return null;
+    }
+
+    stationSlotRects(layout) {
+      const w = layout.work;
+      const station = this.stationContext;
+      const size = 42;
+      if (station === "furnace" || station === "blast_furnace" || station === "smoker") {
+        return {
+          input: { x: w.x + 72, y: w.y + 36, size },
+          fuel: { x: w.x + 72, y: w.y + 104, size },
+          output: { x: w.x + 344, y: w.y + 70, size }
+        };
+      }
+      if (station === "anvil") {
+        return {
+          input: { x: w.x + 76, y: w.y + 70, size },
+          material: { x: w.x + 160, y: w.y + 70, size },
+          output: { x: w.x + 356, y: w.y + 70, size }
+        };
+      }
+      if (station === "grindstone") {
+        return {
+          input: { x: w.x + 96, y: w.y + 44, size },
+          material: { x: w.x + 96, y: w.y + 100, size },
+          output: { x: w.x + 340, y: w.y + 72, size }
+        };
+      }
+      if (station === "stonecutter") {
+        return {
+          input: { x: w.x + 300, y: w.y + 44, size },
+          output: { x: w.x + 420, y: w.y + 44, size }
+        };
+      }
+      if (station === "enchanting") {
+        return {
+          input: { x: w.x + 52, y: w.y + 50, size },
+          lapis: { x: w.x + 52, y: w.y + 106, size },
+          output: { x: w.x + 420, y: w.y + 82, size }
+        };
+      }
+      return {};
+    }
+
+    stationOptionAt(mx, my) {
+      if (!this.usingStationGui || !this.usingStationGui()) return null;
+      const layout = this.inventoryLayout();
+      const w = layout.work;
+      if (this.stationContext === "stonecutter") {
+        const s = this.activeStationSlotBag();
+        const list = this.stonecutterRecipesForInput(s && s.input && s.input.id);
+        for (let i = 0; i < Math.min(list.length, 12); i++) {
+          const x = w.x + 22 + (i % 4) * 50;
+          const y = w.y + 44 + Math.floor(i / 4) * 50;
+          if (this.pointInBox(mx, my, x, y, 42, 42)) return { station: "stonecutter", id: list[i].id };
+        }
+      } else if (this.stationContext === "enchanting") {
+        for (let i = 0; i < 3; i++) {
+          const yy = w.y + 34 + i * 44;
+          if (this.pointInBox(mx, my, w.x + 132, yy, 250, 34)) return { station: "enchanting", index: i };
+        }
+      }
+      return null;
+    }
+
     inventoryLayout() {
+      if (this.usingStationGui && this.usingStationGui()) return this.stationInventoryLayout();
       const scale = 2.35;
       const slot = Math.round(18 * scale);
       const x = 44;
@@ -4196,8 +6012,8 @@
         mainSlots,
         hotbarSlots,
         chest: { x: 56, y: 126, cols: 9, rows: 3, size: 36 },
-        armor: { x: px(7), y: py(7), size: slot, gap: Math.round(18 * scale) },
-        offhand: { x: px(76), y: py(61), size: slot },
+        armor: { x: px(8), y: py(8), size: slot, gap: Math.round(18 * scale) },
+        offhand: { x: px(75), y: py(61), size: slot },
         crafting: { x: px(97), y: py(17), size: slot, gap: Math.round(18 * scale) },
         craftingOutput: { x: px(153), y: py(27), size: slot },
         preview: { x: px(32), y: py(8), w: Math.round(38 * scale), h: Math.round(70 * scale) },
@@ -4205,15 +6021,63 @@
       };
     }
 
+    stationInventoryLayout() {
+      const isTable = this.stationContext === "table";
+      const left = isTable ? { x: 34, y: 54, w: 252, h: 432 } : null;
+      const panel = isTable ? { x: 302, y: 54, w: 624, h: 432 } : { x: 154, y: 54, w: 672, h: 432 };
+      const slot = 36;
+      const mainSlots = [];
+      const invX = panel.x + Math.round((panel.w - slot * 9) / 2);
+      const invY = panel.y + 282;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 9; c++) mainSlots.push({ x: invX + c * slot, y: invY + r * slot, size: slot, index: 9 + r * 9 + c });
+      }
+      const hotbarSlots = [];
+      for (let c = 0; c < 9; c++) hotbarSlots.push({ x: invX + c * slot, y: invY + 3 * slot + 8, size: slot, index: c });
+      return {
+        panel,
+        stationPanel: panel,
+        stationRecipe: left,
+        mc: { x: panel.x, y: panel.y, w: panel.w, h: panel.h, scale: 1, slot },
+        inv: { x: invX, y: invY, cols: 9, rows: 4, size: slot },
+        mainSlots,
+        hotbarSlots,
+        chest: { x: 56, y: 126, cols: 9, rows: 3, size: 36 },
+        armor: { x: panel.x + 28, y: panel.y + 86, size: 34, gap: 38 },
+        offhand: { x: panel.x + 86, y: panel.y + 154, size: 34 },
+        crafting: { x: panel.x + 116, y: panel.y + 92, size: 36, gap: 40 },
+        craftingOutput: { x: panel.x + 350, y: panel.y + 110, size: 40 },
+        preview: { x: panel.x + 32, y: panel.y + 92, w: 72, h: 112 },
+        recipe: left || { x: panel.x, y: panel.y, w: 0, h: 0 },
+        closeButton: { x: panel.x + panel.w - 34, y: panel.y + 10, w: 24, h: 24 },
+        work: { x: panel.x + 30, y: panel.y + 62, w: panel.w - 60, h: 190 },
+        craftOne: { x: panel.x + panel.w - 196, y: panel.y + 222, w: 82, h: 30 },
+        craftMax: { x: panel.x + panel.w - 104, y: panel.y + 222, w: 76, h: 30 }
+      };
+    }
+
+
     recipeGridLayout() {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 118, cols: 4, rows: 6, size: 42, gap: 8 };
+      }
       return { x: 548, y: 170, cols: 4, rows: 4, size: 42, gap: 8 };
     }
 
     recipeDetailLayout() {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationPanel;
+        return { x: p.x + 340, y: p.y + 76, w: 240, h: 190 };
+      }
       return { x: 748, y: 170, w: 140, h: 282 };
     }
 
     recipeTabLayout() {
+      if (this.usingStationGui && this.usingStationGui() && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) {
+        const p = this.inventoryLayout().stationRecipe;
+        return { x: p.x + 16, y: p.y + 76, size: 29, gap: 6 };
+      }
       return { x: 548, y: 124, size: 29, gap: 6 };
     }
 
@@ -4230,6 +6094,7 @@
       this.inventoryOpen = true;
       if (this.shieldBlock) this.shieldBlock.active = false;
       this.stationContext = context || "none";
+      this.ensureStationSlots();
       if (this.stationContext !== "chest") this.chestOpen = null;
       this.recipeCategory = this.recipeCategory || "all";
       this.recipePage = 0;
@@ -4238,6 +6103,8 @@
     }
 
     closeInventory() {
+      const closingStationContext = this.stationContext;
+      const wasStationGui = this.usingStationGui && this.usingStationGui();
       this.inventoryDrag = null;
       this.hoveredInventorySlotRef = null;
       if (this.hand) {
@@ -4245,7 +6112,9 @@
           this.dropItem(this.hand.id, this.hand.count, this.player.x + this.player.w / 2, this.player.y + 18, { pickupDelay: 0.85, vx: this.player.facing * 80, vy: -70 });
         }
       }
+      if (wasStationGui) this.returnTemporaryStationSlots(closingStationContext);
       this.inventoryOpen = false;
+      this.creativeFlying = false;
       this.stationContext = "none";
       this.chestOpen = null;
       this.hand = null;
@@ -4309,6 +6178,7 @@
     slotRefId(ref) {
       if (!ref) return "";
       if (ref.kind === "armor") return "armor:" + ref.slot;
+      if (ref.kind === "station" || ref.kind === "stationOutput") return ref.kind + ":" + (ref.station || "") + ":" + (ref.slot || "out");
       return ref.kind + ":" + (ref.index !== undefined ? ref.index : ref.slot || "out");
     }
 
@@ -4328,7 +6198,8 @@
 
     chestSlotRefs() {
       if (!this.chestOpen) return [];
-      return Array.from({ length: 27 }, (_, i) => ({ kind: "chest", index: i }));
+      const count = this.currentChestSlotCount() || 27;
+      return Array.from({ length: count }, (_, i) => ({ kind: "chest", index: i }));
     }
 
     getSlotStack(ref) {
@@ -4339,6 +6210,12 @@
       if (ref.kind === "offhand") return this.offhand || null;
       if (ref.kind === "craft") return this.craftingGrid[ref.index] || null;
       if (ref.kind === "craftOutput") return this.craftingGridOutput();
+      if (ref.kind === "station") {
+        this.ensureStationSlots();
+        const bag = this.stationSlots[ref.station];
+        return bag ? bag[ref.slot] || null : null;
+      }
+      if (ref.kind === "stationOutput") return this.stationOutputFor(ref.station);
       return null;
     }
 
@@ -4354,16 +6231,34 @@
         this.offhand = next;
         this.validateOffhandSlot();
       } else if (ref.kind === "craft") this.craftingGrid[ref.index] = next;
+      else if (ref.kind === "station") {
+        this.ensureStationSlots();
+        const bag = this.stationSlots[ref.station];
+        if (!bag || !(ref.slot in bag)) return false;
+        bag[ref.slot] = next;
+      }
       else return false;
       return true;
     }
 
     canPlaceInSlot(ref, stack) {
       if (!stack || !ITEMS[stack.id]) return true;
-      if (!ref || ref.kind === "craftOutput") return false;
+      if (!ref || ref.kind === "craftOutput" || ref.kind === "stationOutput") return false;
       const data = ITEMS[stack.id];
       if (ref.kind === "armor") return data.type === "Armor" && data.armorSlot === ref.slot;
       if (ref.kind === "offhand") return this.isOffhandItem(stack.id);
+      if (ref.kind === "station") {
+        if (ref.station === "furnace" || ref.station === "blast_furnace" || ref.station === "smoker") {
+          if (ref.slot === "fuel") return !!FURNACE_FUELS[stack.id];
+          if (ref.slot === "input") return this.isFurnaceInputAllowed(ref.station, stack.id);
+        }
+        if (ref.station === "enchanting") {
+          if (ref.slot === "lapis") return stack.id === "crystalShard" || stack.id === "enchantedBook" || stack.id === "lapis";
+          if (ref.slot === "input") return data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield";
+        }
+        if (ref.station === "stonecutter") return ref.slot === "input" && this.stonecutterRecipesForInput(stack.id).length > 0;
+        if (ref.station === "anvil" || ref.station === "grindstone") return ref.slot === "input" || ref.slot === "material";
+      }
       return true;
     }
 
@@ -4423,28 +6318,43 @@
     }
 
     creativePageButtonAt(mx, my) {
-      const layout = this.creativeInventoryLayout();
-      if (!layout.creativeGrid) return null;
-      const grid = layout.creativeGrid;
-      const y = grid.y + grid.rows * grid.size + 10;
-      if (this.pointInBox(mx, my, grid.x, y, 70, 24)) return "prev";
-      if (this.pointInBox(mx, my, grid.x + grid.cols * grid.size - 70, y, 70, 24)) return "next";
+      // The creative menu now scrolls with the mouse wheel instead of using Prev/Next buttons.
       return null;
+    }
+
+    handleCreativeInventoryWheel(deltaY, event) {
+      if (!this.inventoryOpen || !this.isCreative()) return false;
+      const layout = this.creativeInventoryLayout();
+      const grid = layout.creativeGrid;
+      if (!grid) return false;
+      const overGrid = this.pointInBox(this.mouse.x, this.mouse.y, grid.x - 8, grid.y - 8, grid.cols * grid.size + 26, grid.rows * grid.size + 18);
+      const overPanel = this.pointInBox(this.mouse.x, this.mouse.y, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h);
+      if (!overGrid && !overPanel) return false;
+      const max = this.creativeMaxScrollRows(layout);
+      if (max <= 0) return false;
+      this.creativeScrollTarget = clamp((Number(this.creativeScrollTarget) || 0) + deltaY / 140, 0, max);
+      this.creativeScrollPulse = 0.25;
+      this.playTone(520, 0.012);
+      if (event) event.preventDefault();
+      return true;
+    }
+
+    creativeGridRectAt(mx, my) {
+      const layout = this.creativeInventoryLayout();
+      const grid = layout.creativeGrid;
+      if (!grid) return false;
+      return this.pointInBox(mx, my, grid.x, grid.y, grid.cols * grid.size, grid.rows * grid.size);
     }
 
     creativeItemIdAt(mx, my) {
       const layout = this.creativeInventoryLayout();
       const grid = layout.creativeGrid;
       if (!grid) return null;
-      for (let i = 0; i < grid.cols * grid.rows; i++) {
-        const x = grid.x + (i % grid.cols) * grid.size;
-        const y = grid.y + Math.floor(i / grid.cols) * grid.size;
-        if (this.pointInBox(mx, my, x, y, grid.size - 4, grid.size - 4)) {
-          const page = this.creativeVisiblePage(layout);
-          return page[i] || null;
-        }
-      }
-      return null;
+      if (!this.pointInBox(mx, my, grid.x, grid.y, grid.cols * grid.size, grid.rows * grid.size)) return null;
+      const col = Math.floor((mx - grid.x) / grid.size);
+      const row = Math.floor((my - grid.y) / grid.size + (Number(this.creativeScroll) || 0));
+      const items = this.creativeVisibleItems();
+      return items[row * grid.cols + col] || null;
     }
 
     creativeInventorySlotRefAt(mx, my) {
@@ -4480,8 +6390,10 @@
     }
 
     inventorySlotRefAt(mx, my) {
-      if (this.inventoryOpen && this.isCreative()) return this.creativeInventorySlotRefAt(mx, my);
+      if (this.inventoryOpen && this.isCreative() && !(this.usingStationGui && this.usingStationGui())) return this.creativeInventorySlotRefAt(mx, my);
       const layout = this.inventoryLayout();
+      const stationRef = this.stationSlotRefAt ? this.stationSlotRefAt(mx, my) : null;
+      if (stationRef) return stationRef;
       if (this.craftingOutputSlotAt(mx, my)) return { kind: "craftOutput" };
       const craft = this.craftingSlotAt(mx, my);
       if (craft !== null) return { kind: "craft", index: craft };
@@ -4541,7 +6453,7 @@
     }
 
     addInventoryDragTarget(ref) {
-      if (!this.inventoryDrag || !ref || ref.kind === "craftOutput") return false;
+      if (!this.inventoryDrag || !ref || ref.kind === "craftOutput" || ref.kind === "stationOutput") return false;
       const id = this.slotRefId(ref);
       if (this.inventoryDrag.visited[id]) return false;
       this.inventoryDrag.visited[id] = true;
@@ -4599,8 +6511,8 @@
         return stack;
       };
       this.inventory = this.inventory.map(fix);
-      this.craftingGrid = (this.craftingGrid || []).slice(0, 4).map(fix);
-      while (this.craftingGrid.length < 4) this.craftingGrid.push(null);
+      this.craftingGrid = (this.craftingGrid || []).slice(0, 9).map(fix);
+      while (this.craftingGrid.length < 9) this.craftingGrid.push(null);
       for (const slot of ["helmet", "chest", "legs", "boots"]) this.armor[slot] = fix(this.armor[slot]);
       this.offhand = fix(this.offhand);
       if (this.hand) this.hand = fix(this.hand);
@@ -4611,6 +6523,7 @@
     inventoryLeftClick(ref) {
       if (!ref) return false;
       if (ref.kind === "craftOutput") return this.takeCraftingOutput(false);
+      if (ref.kind === "stationOutput") return this.takeStationOutput(ref, false);
       const slotStack = this.getSlotStack(ref);
       if (!this.hand && slotStack) {
         this.hand = cloneStack(slotStack);
@@ -4645,6 +6558,7 @@
     inventoryRightClick(ref) {
       if (!ref) return false;
       if (ref.kind === "craftOutput") return this.takeCraftingOutput(false);
+      if (ref.kind === "stationOutput") return this.takeStationOutput(ref, false);
       const slotStack = this.getSlotStack(ref);
       if (!this.hand && slotStack) {
         const take = Math.ceil(slotStack.count / 2);
@@ -4730,6 +6644,7 @@
     quickMoveSlot(ref) {
       if (!ref) return false;
       if (ref.kind === "craftOutput") return this.takeCraftingOutput(true);
+      if (ref.kind === "stationOutput") return this.takeStationOutput(ref, true);
       const stack = this.getSlotStack(ref);
       if (!stack) return false;
       if ((ref.kind === "inventory" || ref.kind === "hotbar") && !this.chestOpen && this.shiftClickEquipArmorOrShield(ref.index)) {
@@ -4752,7 +6667,7 @@
     swapHoveredSlotWithHotbar(index) {
       const ref = this.hoveredInventorySlotRef || this.inventorySlotRefAt(this.mouse.x, this.mouse.y);
       const hot = { kind: "hotbar", index: clamp(index, 0, 8) };
-      if (!this.inventoryOpen || !ref || ref.kind === "craftOutput") {
+      if (!this.inventoryOpen || !ref || ref.kind === "craftOutput" || ref.kind === "stationOutput") {
         this.selectedHotbar = clamp(index, 0, 8);
         this.playTone(520, 0.03);
         return true;
@@ -4807,7 +6722,7 @@
       if (raw && raw.length === 1 && /^[\w \-']$/.test(raw)) {
         this.creativeSearch = (String(this.creativeSearch || "") + raw).slice(0, 28);
         this.creativeCategory = "search";
-        this.creativePage = 0;
+        this.resetCreativeScroll();
         if (event) event.preventDefault();
         this.playTone(420, 0.012);
         return true;
@@ -4838,6 +6753,14 @@
       }
       const mx = this.mouse.x;
       const my = this.mouse.y;
+      if (this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) {
+        const ref = this.inventorySlotRefAt(mx, my);
+        const opt = this.stationOptionAt ? this.stationOptionAt(mx, my) : null;
+        const target = opt ? "stationOption" : ref ? "slot:" + this.slotRefId(ref) : "";
+        if (target && target !== this.lastCraftingHover) this.playTone(610, 0.012);
+        this.lastCraftingHover = target;
+        return;
+      }
       let target = "";
       const view = this.creativeViewModeAt(mx, my);
       if (view) target = "view:" + view;
@@ -4878,7 +6801,7 @@
         if (modeAction === "close") this.closeInventory();
         else {
           this.creativeViewMode = this.normalizeCreativeViewMode(modeAction);
-          this.creativePage = 0;
+          this.resetCreativeScroll();
           this.creativeSearchActive = false;
           this.playTone(560, 0.03);
         }
@@ -4888,14 +6811,14 @@
       if (tab) {
         this.creativeCategory = this.normalizeCreativeCategory(tab);
         this.creativeSearchActive = tab === "search";
-        this.creativePage = 0;
+        this.resetCreativeScroll();
         this.playTone(560, 0.025);
         return;
       }
       if (this.mouse.clicked && this.creativeSearchBoxAt(mx, my)) {
         this.creativeCategory = "search";
         this.creativeSearchActive = true;
-        this.creativePage = 0;
+        this.resetCreativeScroll();
         this.playTone(500, 0.018);
         return;
       }
@@ -4907,6 +6830,13 @@
         return;
       }
       const itemId = this.creativeItemIdAt(mx, my);
+      if (this.hand && this.mouse.clicked && (itemId || this.creativeGridRectAt(mx, my))) {
+        this.hand = null;
+        this.inventoryDrag = null;
+        this.addNotification("Creative item deleted");
+        this.playTone(180, 0.035);
+        return;
+      }
       if (itemId) {
         this.creativeTakeItem(itemId, this.mouse.rightClicked);
         return;
@@ -4920,7 +6850,7 @@
     }
 
     updateInventoryInput() {
-      if (this.isCreative()) {
+      if (this.isCreative() && !(this.usingStationGui && this.usingStationGui())) {
         this.updateCreativeInventoryInput();
         return;
       }
@@ -4933,13 +6863,32 @@
       if (!this.mouse.clicked && !this.mouse.rightClicked) return;
       const mx = this.mouse.x;
       const my = this.mouse.y;
+      if (this.mouse.clicked && this.usingStationGui && this.usingStationGui()) {
+        const close = this.inventoryLayout().closeButton;
+        if (close && this.pointInRect(mx, my, close)) {
+          this.closeInventory();
+          return;
+        }
+      }
       const slotRef = this.inventorySlotRefAt(mx, my);
       if (slotRef) {
         this.beginInventoryPointer(slotRef, this.mouse.rightClicked ? 2 : 0);
         return;
       }
+      if (this.mouse.clicked && this.isOpenTombstone() && this.pointInRect(mx, my, this.tombstoneTransferButtonRect())) {
+        this.transferAllFromTombstone();
+        return;
+      }
       if (this.mouse.clicked) {
-        const tab = this.recipeTabAt(mx, my);
+        const stationOption = this.stationOptionAt ? this.stationOptionAt(mx, my) : null;
+        if (stationOption) {
+          if (stationOption.station === "stonecutter") this.activeStationSlotBag().selected = stationOption.id;
+          if (stationOption.station === "enchanting") this.activeStationSlotBag().selected = stationOption.index;
+          this.playTone(560, 0.025);
+          return;
+        }
+        const allowRecipes = !this.usingStationGui || !this.usingStationGui() || (this.stationUsesRecipeBook && this.stationUsesRecipeBook());
+        const tab = (allowRecipes && !this.isOpenTombstone()) ? this.recipeTabAt(mx, my) : null;
         if (tab) {
           this.recipeCategory = tab;
           this.recipePage = 0;
@@ -4947,31 +6896,27 @@
           this.playTone(560, 0.025);
           return;
         }
-        if (this.craftableToggleAt(mx, my)) {
+        if (allowRecipes && this.craftableToggleAt(mx, my)) {
           this.showCraftableOnly = !this.showCraftableOnly;
           this.recipePage = 0;
           this.ensureSelectedRecipeVisible();
           this.playTone(520, 0.025);
           return;
         }
-        const pageAction = this.recipePageButtonAt(mx, my);
+        const pageAction = allowRecipes ? this.recipePageButtonAt(mx, my) : null;
         if (pageAction) {
           const maxPage = this.maxRecipePage();
           this.recipePage = clamp(this.recipePage + (pageAction === "next" ? 1 : -1), 0, maxPage);
           this.playTone(520, 0.025);
           return;
         }
-        if (this.stationContext === "furnace" && this.furnaceOutputSlotAt(mx, my)) {
-          this.collectFurnaceOutput();
-          return;
-        }
-        const action = this.craftButtonAt(mx, my);
+        const action = allowRecipes ? this.craftButtonAt(mx, my) : null;
         if (action) {
           if (action === "max") this.craftMaxRecipe(this.selectedRecipeId);
           else this.craftRecipe(this.selectedRecipeId, 1);
           return;
         }
-        const recipeId = this.recipeAt(mx, my);
+        const recipeId = allowRecipes ? this.recipeAt(mx, my) : null;
         if (recipeId) {
           this.selectRecipe(recipeId);
           return;
@@ -5052,6 +6997,15 @@
 
     craftingSlotAt(mx, my) {
       const layout = this.inventoryLayout().crafting;
+      if (this.usingStationGui && this.usingStationGui()) {
+        if (this.stationContext !== "table") return null;
+        for (let i = 0; i < 9; i++) {
+          const x = layout.x + (i % 3) * layout.gap;
+          const y = layout.y + Math.floor(i / 3) * layout.gap;
+          if (this.pointInBox(mx, my, x, y, layout.size, layout.size)) return i;
+        }
+        return null;
+      }
       for (let i = 0; i < 4; i++) {
         const x = layout.x + (i % 2) * layout.gap;
         const y = layout.y + Math.floor(i / 2) * layout.gap;
@@ -5067,8 +7021,9 @@
 
     chestSlotAt(mx, my) {
       if (!this.chestOpen) return null;
-      const chest = this.inventoryLayout().chest;
-      for (let i = 0; i < chest.cols * chest.rows; i++) {
+      const chest = this.currentChestLayout();
+      const count = Math.min(this.currentChestSlotCount() || chest.cols * chest.rows, chest.cols * chest.rows);
+      for (let i = 0; i < count; i++) {
         const col = i % chest.cols;
         const row = Math.floor(i / chest.cols);
         const x = chest.x + col * chest.size;
@@ -5079,7 +7034,9 @@
     }
 
     recipeTabAt(mx, my) {
+      if (this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
       const tabLayout = this.recipeTabLayout();
+      if (!tabLayout) return null;
       for (let i = 0; i < RECIPE_CATEGORIES.length; i++) {
         const x = tabLayout.x + i * (tabLayout.size + tabLayout.gap);
         if (this.pointInBox(mx, my, x, tabLayout.y, tabLayout.size, tabLayout.size)) return RECIPE_CATEGORIES[i].id;
@@ -5088,18 +7045,34 @@
     }
 
     craftableToggleAt(mx, my) {
+      if (this.usingStationGui && this.usingStationGui()) {
+        if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return false;
+        const p = this.inventoryLayout().stationRecipe;
+        if (!p) return false;
+        return this.pointInBox(mx, my, p.x + p.w - 104, p.y + 16, 88, 22);
+      }
       return this.pointInBox(mx, my, 804, 100, 86, 20);
     }
 
     recipePageButtonAt(mx, my) {
+      if (this.usingStationGui && this.usingStationGui()) {
+        if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
+        const p = this.inventoryLayout().stationRecipe;
+        if (!p) return null;
+        if (this.pointInBox(mx, my, p.x + 16, p.y + p.h - 36, 58, 24)) return "prev";
+        if (this.pointInBox(mx, my, p.x + p.w - 74, p.y + p.h - 36, 58, 24)) return "next";
+        return null;
+      }
       if (this.pointInBox(mx, my, 550, 424, 52, 22)) return "prev";
       if (this.pointInBox(mx, my, 674, 424, 52, 22)) return "next";
       return null;
     }
 
     recipeAt(mx, my) {
+      if (this.usingStationGui && this.usingStationGui() && !(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return null;
       const list = this.visibleRecipePage();
       const grid = this.recipeGridLayout();
+      if (!grid) return null;
       for (let i = 0; i < list.length; i++) {
         const x = grid.x + (i % grid.cols) * (grid.size + grid.gap);
         const y = grid.y + Math.floor(i / grid.cols) * (grid.size + grid.gap);
@@ -5488,12 +7461,24 @@
     stationAvailable(r) {
       if (!r) return false;
       if (r.station === "none") return true;
+      if (this.isFurnaceStation && this.isFurnaceStation()) return r.station === "furnace";
       return this.stationContext === r.station;
     }
 
+    isFurnaceStation() {
+      return this.stationContext === "furnace" || this.stationContext === "blast_furnace" || this.stationContext === "smoker";
+    }
+
+    usingStationGui() {
+      return !!(this.inventoryOpen && this.stationContext && this.stationContext !== "none" && this.stationContext !== "chest" && this.stationContext !== "trader");
+    }
+
     recipeBelongsToCurrentMode(r) {
-      if (this.stationContext === "furnace") return r.station === "furnace";
+      if (this.isFurnaceStation()) return r.station === "furnace";
       if (this.stationContext === "anvil") return r.station === "anvil" || r.station === "none";
+      if (this.stationContext === "grindstone") return r.station === "grindstone" || r.station === "anvil" || r.station === "none";
+      if (this.stationContext === "stonecutter") return r.station === "stonecutter" || r.station === "none";
+      if (this.stationContext === "enchanting") return r.station === "enchanting" || r.station === "none";
       if (this.stationContext === "table") return r.station === "table" || r.station === "none";
       if (this.stationContext === "chest" || this.stationContext === "trader") return r.station === "none";
       return r.station === "none" || !this.showCraftableOnly;
@@ -5650,11 +7635,11 @@
       if (r.requiresFuel) maxByIngredients = Math.min(maxByIngredients, this.availableFuelUnits());
       if (!Number.isFinite(maxByIngredients) || maxByIngredients <= 0) return 0;
       let high = Math.min(maxByIngredients, 999);
-      if (r.station === "furnace" && this.stationContext === "furnace") high = Math.min(high, this.furnaceOutputCapacityFor(r));
+      if (r.station === "furnace" && this.isFurnaceStation && this.isFurnaceStation()) high = Math.min(high, this.furnaceOutputCapacityFor(r));
       let low = 0;
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
-        const fits = r.station === "furnace" && this.stationContext === "furnace" ? mid <= this.furnaceOutputCapacityFor(r) : this.canFitRecipeOutputs(r, mid);
+        const fits = r.station === "furnace" && this.isFurnaceStation && this.isFurnaceStation() ? mid <= this.furnaceOutputCapacityFor(r) : this.canFitRecipeOutputs(r, mid);
         if (fits) low = mid;
         else high = mid - 1;
       }
@@ -5718,7 +7703,7 @@
         this.playTone(100, 0.05);
         return false;
       }
-      if (r.station === "furnace" && this.stationContext === "furnace") {
+      if (r.station === "furnace" && this.isFurnaceStation && this.isFurnaceStation()) {
         if (!this.startFurnaceJob(r, craftAmount)) {
           this.inventory = inventorySnapshot;
           this.furnaceState = this.normalizeFurnaceState(furnaceSnapshot);
@@ -5793,6 +7778,8 @@
     }
 
     updateFurnace(dt) {
+      this.ensureStationSlots();
+      for (const station of ["furnace", "blast_furnace", "smoker"]) this.updateStationFurnace(station, dt);
       this.furnaceState = this.normalizeFurnaceState(this.furnaceState);
       const active = this.furnaceState.active;
       if (!active) return;
@@ -5810,20 +7797,54 @@
       }
       this.furnaceState.progress = 0;
       active.remaining--;
-      this.damageNumbers.push({
-        x: this.player.x + this.player.w / 2,
-        y: this.player.y - 10,
-        text: "+" + r.output[1] + " " + ITEMS[r.output[0]].name,
-        color: "#ffd86b",
-        vy: -26,
-        life: 0.9
-      });
-      this.addXP(2, this.player.x + this.player.w / 2, this.player.y - 24);
       if (active.remaining <= 0) this.furnaceState.active = null;
     }
 
+    updateStationFurnace(station, dt) {
+      const s = this.stationSlots && this.stationSlots[station];
+      if (!s) return;
+      const input = s.input;
+      const recipe = input ? this.furnaceRecipeForInput(station, input.id) : null;
+      if (!recipe) {
+        s.progress = 0;
+        return;
+      }
+      const outId = recipe.output[0];
+      const outCount = recipe.output[1];
+      const max = ITEMS[outId].maxStack || 64;
+      if (s.output && (s.output.id !== outId || s.output.count + outCount > max)) return;
+      const need = recipe.ingredients[0][1] || 1;
+      if (input.count < need) return;
+      if ((s.burn || 0) <= 0) {
+        if (!s.fuel || !FURNACE_FUELS[s.fuel.id]) return;
+        s.burn = FURNACE_FUELS[s.fuel.id];
+        s.burnMax = s.burn;
+        s.fuel.count -= 1;
+        s.fuel = this.cleanStack(s.fuel);
+      }
+      s.burn = Math.max(0, (s.burn || 0) - dt);
+      if ((s.burn || 0) <= 0) s.burnMax = 0;
+      const speed = station === "blast_furnace" || station === "smoker" ? 0.72 : 1.25;
+      s.progress = Math.min(1, (s.progress || 0) + dt / speed);
+      s.smeltFlash = Math.max(0, (s.smeltFlash || 0) - dt);
+      if (s.progress < 1) return;
+      s.progress = 0;
+      input.count -= need;
+      s.input = this.cleanStack(input);
+      if (!s.output) s.output = createStack(outId, outCount);
+      else s.output.count += outCount;
+      s.smeltFlash = 0.22;
+      if (this.inventoryOpen && this.stationContext === station) this.playTone(320, 0.04, "triangle");
+    }
+
     furnaceOutputSlotAt(mx, my) {
-      return this.stationContext === "furnace" && this.pointInBox(mx, my, 826, 252, 38, 38);
+      if (!(this.isFurnaceStation && this.isFurnaceStation())) return false;
+      if (this.usingStationGui && this.usingStationGui()) {
+        const map = this.stationSlotRects ? this.stationSlotRects(this.inventoryLayout()) : null;
+        const b = map && map.output;
+        return !!(b && this.pointInBox(mx, my, b.x, b.y, b.size || b.w, b.size || b.h));
+      }
+      return this.pointInBox(mx, my, 826, 252, 38, 38);
     }
 
     collectFurnaceOutput() {
@@ -5846,6 +7867,12 @@
 
     craftButtonAt(mx, my) {
       if (!this.selectedRecipeId) return null;
+      if (this.usingStationGui && this.usingStationGui()) {
+        const layout = this.inventoryLayout();
+        if (this.pointInRect(mx, my, layout.craftOne)) return "one";
+        if (this.pointInRect(mx, my, layout.craftMax)) return "max";
+        return null;
+      }
       if (this.pointInBox(mx, my, 754, 402, 58, 28)) return "one";
       if (this.pointInBox(mx, my, 820, 402, 62, 28)) return "max";
       return null;
@@ -5861,7 +7888,7 @@
         const data = ITEMS[stack.id];
         if (!data) continue;
         defense += data.defense || 0;
-        maxHealth += data.maxHealth || 0;
+        // Armour now reduces damage instead of adding extra hearts.
       }
       p.defense = defense;
       p.maxHealth = maxHealth;
@@ -5893,15 +7920,57 @@
       return !!this.nearestStation(stationType);
     }
 
+
+
+    mouseTargetTile() {
+      if (!this.player) return null;
+      const tx = Math.floor(this.mouse.wx / TILE);
+      const ty = Math.floor(this.mouse.wy / TILE);
+      if (!this.inWorld(tx, ty) || !this.canReachTile(tx, ty)) return null;
+      return { x: tx, y: ty, id: this.getBlock(tx, ty), block: BLOCKS[this.getBlock(tx, ty)] };
+    }
+
+    targetedStationAtMouse() {
+      const t = this.mouseTargetTile();
+      if (!t || !t.block || !t.block.station) return null;
+      return { x: t.x, y: t.y, block: t.block, station: t.block.station };
+    }
+
+    tryToggleTargetDoor() {
+      const t = this.mouseTargetTile();
+      if (!t || !t.block || !t.block.door) return false;
+      const bottomY = t.block.doorPart === "top" ? t.y + 1 : t.y;
+      const key = t.x + "," + bottomY;
+      this.doorStates = this.doorStates || {};
+      if (this.doorStates[key]) {
+        const closedRect = { x: t.x * TILE, y: (bottomY - 1) * TILE, w: TILE, h: TILE * 2 };
+        if (rectsOverlap(closedRect, this.playerFullRect(1))) {
+          this.addNotification("Move clear of the door first");
+          return true;
+        }
+        delete this.doorStates[key];
+        this.addNotification("Closed door");
+      } else {
+        this.doorStates[key] = true;
+        this.addNotification("Opened door");
+      }
+      this.playTone(this.doorStates[key] ? 320 : 210, 0.05);
+      return true;
+    }
+
     openNearestStation() {
-      const station = this.nearestStation();
+      const station = this.targetedStationAtMouse() || this.nearestStation();
       if (!station) return false;
       if (station.station === "chest") {
         const key = station.x + "," + station.y;
-        if (!this.chests[key]) this.addChestLoot(key, this.randomLoot());
+        const isTombstone = !!(this.tombstones && this.tombstones[key]);
+        if (!this.chests[key]) {
+          if (isTombstone) this.chests[key] = Array.from({ length: 41 }, () => null);
+          else this.addChestLoot(key, this.randomLoot());
+        }
         this.chestOpen = key;
         this.openInventory("chest");
-        this.addNotification("Opened chest");
+        this.addNotification(isTombstone ? "Opened tombstone" : "Opened chest");
         return true;
       }
       if (station.station === "portal") {
@@ -5910,6 +7979,42 @@
       }
       this.openCraftingMode(station.station);
       this.addNotification("Opened " + stationLabel(station.station));
+      return true;
+    }
+
+    tryToggleNearestDoor() {
+      const p = this.player;
+      const cx = Math.floor((p.x + p.w / 2) / TILE);
+      const cy = Math.floor((p.y + p.h / 2) / TILE);
+      let best = null;
+      let bestD = Infinity;
+      for (let y = cy - 3; y <= cy + 3; y++) {
+        for (let x = cx - 3; x <= cx + 3; x++) {
+          const id = this.getBlock(x, y);
+          const db = BLOCKS[id];
+          if (!db || !db.door) continue;
+          const bx = x;
+          const by = db.doorPart === "top" ? y + 1 : y;
+          const d = dist(p.x + p.w / 2, p.y + p.h / 2, bx * TILE + TILE / 2, (by - 0.5) * TILE);
+          if (d < TILE * 2.8 && d < bestD) { bestD = d; best = { x: bx, y: by }; }
+        }
+      }
+      if (!best) return false;
+      const key = best.x + "," + best.y;
+      this.doorStates = this.doorStates || {};
+      if (this.doorStates[key]) {
+        const closedRect = { x: best.x * TILE, y: (best.y - 1) * TILE, w: TILE, h: TILE * 2 };
+        if (rectsOverlap(closedRect, this.playerFullRect(1))) {
+          this.addNotification("Move clear of the door first");
+          return true;
+        }
+        delete this.doorStates[key];
+        this.addNotification("Closed door");
+      } else {
+        this.doorStates[key] = true;
+        this.addNotification("Opened door");
+      }
+      this.playTone(this.doorStates[key] ? 320 : 210, 0.05);
       return true;
     }
 
@@ -5946,7 +8051,9 @@
         this.openTrader();
         return;
       }
+      if (this.tryToggleTargetDoor()) return;
       if (this.openNearestStation()) return;
+      if (this.tryToggleNearestDoor()) return;
       if (this.collectNearestDrop()) return;
       if (this.player.y / TILE > 75 && this.player.x / TILE > 100 && this.player.x / TILE < 124 && !this.bossesDefeated.golem) {
         this.summonBoss("golem");
@@ -5959,7 +8066,8 @@
 
     openTrader() {
       this.openInventory("trader");
-      this.addNotification("Wanderer: Build a shelter before night falls.");
+      this.addNotification("The Wanderer has been removed.");
+      return;
       const trades = [
         { need: ["slimeGel", 10], give: ["healingPotion", 1] },
         { need: ["stone", 20], give: ["coal", 5] },
@@ -6028,7 +8136,7 @@
         if (!OBJECTIVES[i].done(this)) {
           if (this.objectiveIndex !== i) {
             if (i > (this.objectiveIndex || 0)) this.addXP(10 + Math.min(30, i * 2), this.player.x + this.player.w / 2, this.player.y - 30);
-            this.addNotification("New objective: " + OBJECTIVES[i].text);
+            this.addNotification("Achievement unlocked: " + OBJECTIVES[Math.max(0, i - 1)].text);
           }
           this.objectiveIndex = i;
           return;
@@ -6044,6 +8152,10 @@
       this.camera.y = lerp(this.camera.y, targetY, 1 - Math.pow(0.001, dt));
       this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
       this.screenFlash = Math.max(0, this.screenFlash - dt);
+      if (this.gamemodeSwitcher && this.gamemodeSwitcher.open) {
+        this.gamemodeSwitcher.timer = Math.max(0, (this.gamemodeSwitcher.timer || 0) - dt);
+        if (this.gamemodeSwitcher.timer <= 0) this.gamemodeSwitcher.open = false;
+      }
     }
 
     shake(amount) {
@@ -6154,7 +8266,7 @@
         PlayerData: cloneSaveValue(this.player),
         InventoryData: { inventory: cloneSaveValue(this.inventory), hotbar: this.selectedHotbar, armor: cloneSaveValue(this.armor), offhand: cloneSaveValue(this.offhand) },
         CraftingData: { grid: cloneSaveValue(this.craftingGrid || []) },
-        WorldChangeData: { world: cloneSaveValue(this.world), surface: cloneSaveValue(this.surface), chests: cloneSaveValue(this.chests || {}) },
+        WorldChangeData: { world: cloneSaveValue(this.world), walls: cloneSaveValue(this.worldWalls || []), surface: cloneSaveValue(this.surface), chests: cloneSaveValue(this.chests || {}), tombstones: cloneSaveValue(this.tombstones || {}), doorStates: cloneSaveValue(this.doorStates || {}), fluidLevels: cloneSaveValue(this.fluidLevels || {}) },
         ProgressionData: {
           objectiveIndex: this.objectiveIndex || 0,
           bossesDefeated: cloneSaveValue(this.bossesDefeated || defaultBosses()),
@@ -6165,8 +8277,12 @@
         Metadata: meta,
         worldOptions: cloneSaveValue(this.worldOptions || defaultWorldOptions(meta.name)),
         world: cloneSaveValue(this.world),
+        walls: cloneSaveValue(this.worldWalls || []),
         surface: cloneSaveValue(this.surface),
         chests: cloneSaveValue(this.chests || {}),
+        tombstones: cloneSaveValue(this.tombstones || {}),
+        doorStates: cloneSaveValue(this.doorStates || {}),
+        fluidLevels: cloneSaveValue(this.fluidLevels || {}),
         spawnPoint: cloneSaveValue(this.spawnPoint),
         player: cloneSaveValue(this.player),
         inventory: cloneSaveValue(this.inventory),
@@ -6235,12 +8351,18 @@
       source.CreatedDate = source.CreatedDate || meta.created || nowISO();
       source.LastPlayedDate = source.LastPlayedDate || meta.lastPlayed || nowISO();
       source.GameMode = GAME_MODES.includes(source.GameMode || meta.gameMode) ? (source.GameMode || meta.gameMode) : "Survival";
+      if (source.GameMode === "Creative") source.CheatsEnabled = true;
       source.Difficulty = DIFFICULTIES.includes(source.Difficulty || meta.difficulty) ? (source.Difficulty || meta.difficulty) : "Normal";
       source.WorldSize = WORLD_SIZES.includes(source.WorldSize || meta.worldSize) ? (source.WorldSize || meta.worldSize) : "Medium";
       source.TexturePack = TEXTURE_PACKS.includes(source.TexturePack || meta.texturePack) ? (source.TexturePack || meta.texturePack) : "Imported";
+      source.StartBiome = START_BIOMES.includes(source.StartBiome || meta.startBiome) ? (source.StartBiome || meta.startBiome) : "Mixed";
       source.world = Array.isArray(source.world) ? source.world : worldData.world;
+      source.walls = Array.isArray(source.walls) ? source.walls : (Array.isArray(worldData.walls) ? worldData.walls : []);
       source.surface = Array.isArray(source.surface) ? source.surface : worldData.surface;
       source.chests = source.chests || worldData.chests || {};
+      source.tombstones = source.tombstones || worldData.tombstones || {};
+      source.doorStates = source.doorStates || worldData.doorStates || {};
+      source.fluidLevels = source.fluidLevels || worldData.fluidLevels || {};
       source.player = Object.assign({}, playerData);
       source.player.playerLevel = Math.max(0, Math.floor(source.player.playerLevel || source.PlayerLevel || 0));
       source.player.playerXP = Math.max(0, Number(source.player.playerXP !== undefined ? source.player.playerXP : source.PlayerXP || 0) || 0);
@@ -6287,7 +8409,16 @@
         this.world = s.world;
         this.surface = s.surface;
       }
+      this.worldWalls = Array.isArray(s.walls) ? s.walls : [];
+      this.ensureWallLayer();
       this.chests = s.chests || {};
+      this.tombstones = s.tombstones || {};
+      this.doorStates = s.doorStates || {};
+      this.fluidLevels = s.fluidLevels || {};
+      this.fluidAges = {};
+      this.ensureWorldDimensions();
+      this.ensureWallLayer();
+      if (this.countBackgroundWalls() < Math.floor(WORLD_W * 4)) this.addNaturalUndergroundWalls(true);
       this.spawnPoint = s.spawnPoint;
       if (!this.spawnPoint) {
         const spawnX = Math.floor(WORLD_W * 0.18);
@@ -6328,7 +8459,7 @@
       this.player.playerXP = Math.max(0, Number(this.player.playerXP) || 0);
       this.player.xpToNextLevel = Math.max(1, Math.floor(this.player.xpToNextLevel || this.getXPToNextLevel(this.player.playerLevel)));
       this.inventory = normalizeInventory(s.inventory, 36);
-      this.craftingGrid = normalizeInventory(s.craftingGrid, 4);
+      this.craftingGrid = normalizeInventory(s.craftingGrid, 9);
       this.armor = Object.assign({ helmet: null, chest: null, legs: null, boots: null }, s.armor || {});
       for (const slot of ["helmet", "chest", "legs", "boots"]) {
         this.armor[slot] = this.armor[slot] && ITEMS[this.armor[slot].id] ? cloneStack(this.armor[slot]) : null;
@@ -6449,6 +8580,8 @@
       const id = last && list.some(w => w.id === last) ? last : (list[0] && list[0].id);
       if (id) return this.loadWorld(id);
       this.menuMode = "createWorld";
+      this.createWorldTab = "General";
+      this.createWorldScroll = 0;
       this.createWorldDraft = defaultWorldOptions(this.nextWorldName());
       this.createWorldDraft.difficulty = this.settings.difficulty || "Normal";
       this.createWorldDraft.texturePack = this.settings.texturePack || "Imported";
@@ -6467,6 +8600,7 @@
       localStorage.removeItem(WORLD_KEY_PREFIX + worldId + WORLD_BACKUP_SUFFIX);
       this.saveWorldList(this.loadWorldList().filter(w => w.id !== worldId));
       if (this.currentWorldId === worldId) this.currentWorldId = "";
+      if (this.editWorldId === worldId) this.editWorldId = "";
       if (localStorage.getItem("blockbound-survival-last-world-v1") === worldId) localStorage.removeItem("blockbound-survival-last-world-v1");
       this.addNotification("Deleted " + meta.name);
       return true;
@@ -6486,6 +8620,129 @@
         return true;
       } catch (e) {
         this.addNotification("Rename failed");
+        return false;
+      }
+    }
+
+
+    createWorldScrollMax(tab) {
+      const limits = {
+        General: 230,
+        Advanced: 150,
+        Multiplayer: 70,
+        Cheats: 95,
+        "Resource Packs": 70
+      };
+      return limits[tab] || 0;
+    }
+
+    handleMenuWheel(deltaY) {
+      const dir = deltaY > 0 ? 1 : -1;
+      if (this.menuMode === "worlds") {
+        const worlds = this.loadWorldList();
+        const maxPage = Math.max(0, Math.ceil(worlds.length / 4) - 1);
+        this.worldListScroll = clamp((this.worldListScroll || 0) + dir, 0, maxPage);
+        return;
+      }
+      if (this.menuMode === "createWorld" || this.menuMode === "editWorld") {
+        const tabKey = this.menuMode === "editWorld" ? "editWorldTab" : "createWorldTab";
+        const scrollKey = this.menuMode === "editWorld" ? "editWorldScroll" : "createWorldScroll";
+        const max = this.createWorldScrollMax(this[tabKey] || "General");
+        this[scrollKey] = clamp((this[scrollKey] || 0) + dir * 38, 0, max);
+      }
+    }
+
+    openEditWorld(worldId) {
+      const payload = this.getStoredWorldPayload(worldId);
+      if (!payload) {
+        this.addNotification("Could not open world settings");
+        return false;
+      }
+      const repaired = this.repairOldSaveData(payload);
+      const meta = this.worldMetadataFromPayload(repaired);
+      const options = Object.assign(defaultWorldOptions(meta.name), repaired.worldOptions || {}, {
+        name: meta.name,
+        seed: (repaired.worldOptions && repaired.worldOptions.seed) || repaired.SeedText || meta.seedText || "",
+        gameMode: meta.gameMode || repaired.GameMode || "Survival",
+        difficulty: meta.difficulty || repaired.Difficulty || "Normal",
+        worldSize: meta.worldSize || repaired.WorldSize || "Medium",
+        keepInventory: !!(meta.keepInventory || repaired.KeepInventory),
+        cheats: !!(meta.cheats || repaired.CheatsEnabled),
+        texturePack: meta.texturePack || repaired.TexturePack || "Imported",
+        startingChest: repaired.worldOptions ? repaired.worldOptions.startingChest !== false : true,
+        startBiome: (repaired.worldOptions && repaired.worldOptions.startBiome) || meta.startBiome || "Mixed"
+      });
+      this.editWorldId = meta.id;
+      this.editWorldDraft = options;
+      this.editWorldLocked = {
+        seed: options.seed,
+        seedText: repaired.SeedText || meta.seedText || String(repaired.seed || ""),
+        worldSize: options.worldSize
+      };
+      this.editWorldTab = "General";
+      this.editWorldScroll = 0;
+      this.menuMode = "editWorld";
+      this.state = "mainMenu";
+      return true;
+    }
+
+    saveEditedWorldFromDraft() {
+      const id = this.editWorldId;
+      const payload = this.getStoredWorldPayload(id);
+      if (!id || !payload) {
+        this.addNotification("World settings could not be saved");
+        this.menuMode = "worlds";
+        return false;
+      }
+      const repaired = this.repairOldSaveData(payload);
+      const originalOptions = Object.assign(defaultWorldOptions(repaired.WorldName), repaired.worldOptions || {});
+      const locked = this.editWorldLocked || {};
+      const d = Object.assign(defaultWorldOptions(repaired.WorldName), originalOptions, this.editWorldDraft || {});
+      d.name = sanitizeWorldName(d.name || repaired.WorldName || "New World");
+      d.seed = originalOptions.seed || locked.seed || repaired.SeedText || "";
+      d.worldSize = originalOptions.worldSize || locked.worldSize || repaired.WorldSize || "Medium";
+      if (!GAME_MODES.includes(d.gameMode)) d.gameMode = "Survival";
+      if (!DIFFICULTIES.includes(d.difficulty)) d.difficulty = "Normal";
+      if (!TEXTURE_PACKS.includes(d.texturePack)) d.texturePack = "Imported";
+
+      repaired.WorldName = d.name;
+      repaired.GameMode = d.gameMode;
+      repaired.Difficulty = d.difficulty;
+      repaired.WorldSize = d.worldSize;
+      repaired.KeepInventory = !!d.keepInventory;
+      repaired.CheatsEnabled = !!d.cheats;
+      repaired.TexturePack = d.texturePack;
+      repaired.LastPlayedDate = nowISO();
+      repaired.worldOptions = Object.assign({}, originalOptions, d, { seed: d.seed, worldSize: d.worldSize });
+      if (repaired.Metadata) {
+        repaired.Metadata.name = d.name;
+        repaired.Metadata.gameMode = d.gameMode;
+        repaired.Metadata.difficulty = d.difficulty;
+        repaired.Metadata.worldSize = d.worldSize;
+        repaired.Metadata.keepInventory = !!d.keepInventory;
+        repaired.Metadata.cheats = !!d.cheats;
+        repaired.Metadata.texturePack = d.texturePack;
+        repaired.Metadata.lastPlayed = repaired.LastPlayedDate;
+      }
+      repaired.settings = Object.assign(defaultSettings(), repaired.settings || {}, {
+        difficulty: d.difficulty,
+        texturePack: d.texturePack
+      });
+      try {
+        localStorage.setItem(WORLD_KEY_PREFIX + id, JSON.stringify(repaired));
+        const meta = this.worldMetadataFromPayload(repaired);
+        this.upsertWorldMetadata(meta);
+        if (this.currentWorldId === id) {
+          this.worldMeta = Object.assign(this.worldMeta || {}, meta);
+          this.worldOptions = Object.assign(this.worldOptions || {}, repaired.worldOptions);
+          this.settings.difficulty = d.difficulty;
+          this.settings.texturePack = d.texturePack;
+        }
+        this.addNotification("Saved world settings");
+        this.menuMode = "worlds";
+        return true;
+      } catch (e) {
+        this.addNotification("Could not save world settings");
         return false;
       }
     }
@@ -6667,6 +8924,8 @@
       this.drawWorld(ctx);
       this.drawEntities(ctx);
       this.drawUI(ctx);
+      if (typeof this.drawGamemodeSwitcher === "function") this.drawGamemodeSwitcher(ctx);
+      if (typeof this.drawChatOverlay === "function") this.drawChatOverlay(ctx);
       if (this.inventoryOpen) this.drawInventory(ctx);
       if (this.questOpen) this.drawQuestMenu(ctx);
       if (this.state === "playing" || this.inventoryOpen) this.drawTooltip(ctx);
@@ -6700,6 +8959,13 @@
       const endX = Math.min(WORLD_W - 1, Math.floor((this.camera.x + W) / TILE) + 2);
       const startY = Math.max(0, Math.floor(this.camera.y / TILE) - 2);
       const endY = Math.min(WORLD_H - 1, Math.floor((this.camera.y + H) / TILE) + 2);
+      this.ensureWallLayer();
+      for (let y = startY; y <= endY; y++) {
+        for (let x = startX; x <= endX; x++) {
+          const wallId = this.getWallBlock(x, y);
+          if (wallId !== BLOCK.AIR) this.drawWallBlock(ctx, wallId, x * TILE, y * TILE, x, y);
+        }
+      }
       for (let y = startY; y <= endY; y++) {
         for (let x = startX; x <= endX; x++) {
           const id = this.world[y][x];
@@ -6767,10 +9033,197 @@
       ctx.fillRect(x + 36 * s, y + 5 * s, 28 * s, 20 * s);
     }
 
+    drawWallBlock(ctx, id, x, y, tx, ty) {
+      const b = BLOCKS[id];
+      if (!b) return;
+      ctx.save();
+      // Background walls use the block texture, slightly darker than foreground blocks.
+      this.drawBlock(ctx, id, x, y);
+      ctx.globalAlpha = 0.13;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(x, y, TILE, TILE);
+
+      // Wall depth should not look like every tile has a full border.
+      // Keep the depth shadow on the bottom edge only, Terraria-style.
+      const sameWall = (nx, ny) => this.inWorld(nx, ny) && this.getWallBlock(nx, ny) === id;
+      const solidBlock = (nx, ny) => this.inWorld(nx, ny) && this.getBlock(nx, ny) !== BLOCK.AIR && BLOCKS[this.getBlock(nx, ny)] && BLOCKS[this.getBlock(nx, ny)].solid;
+      if (Number.isFinite(tx) && Number.isFinite(ty)) {
+        const bottomEdge = !sameWall(tx, ty + 1) || solidBlock(tx, ty + 1);
+        if (bottomEdge) {
+          ctx.globalAlpha = 0.34;
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(x, y + TILE - 4, TILE, 4);
+          ctx.globalAlpha = 0.18;
+          ctx.fillRect(x, y + TILE - 7, TILE, 3);
+        }
+        // If a foreground block is directly in front/below the wall, make that bottom contact darker.
+        if (solidBlock(tx, ty + 1)) {
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(x, y + TILE - 5, TILE, 5);
+        }
+      }
+      ctx.restore();
+    }
+
+
+    furnaceStationForBlock(id) {
+      if (id === BLOCK.BLAST_FURNACE) return "blast_furnace";
+      if (id === BLOCK.SMOKER) return "smoker";
+      return "furnace";
+    }
+
+
+
+    stationCanActuallySmelt(station) {
+      this.ensureStationSlots();
+      const s = this.stationSlots && this.stationSlots[station];
+      if (!s || !s.input) return false;
+      const recipe = this.furnaceRecipeForInput(station, s.input.id);
+      if (!recipe) return false;
+      const outId = recipe.output[0];
+      const outCount = recipe.output[1];
+      const max = ITEMS[outId] ? (ITEMS[outId].maxStack || 64) : 64;
+      if (s.output && (s.output.id !== outId || s.output.count + outCount > max)) return false;
+      const need = recipe.ingredients[0][1] || 1;
+      return s.input.count >= need && ((s.burn || 0) > 0 || (s.fuel && FURNACE_FUELS[s.fuel.id]));
+    }
+
+    isStationFurnaceLit(station) {
+      return this.stationCanActuallySmelt(station);
+    }
+
+    stationFurnaceTextureKey(id, lit) {
+      if (id === BLOCK.BLAST_FURNACE) return lit ? "block.blastFurnaceOn" : "block." + id;
+      if (id === BLOCK.SMOKER) return lit ? "block.smokerOn" : "block." + id;
+      return lit ? "block.furnaceOn" : "block." + id;
+    }
+
     drawBlock(ctx, id, x, y) {
       const b = BLOCKS[id];
       if (!b) return;
       if (b.alpha) ctx.globalAlpha = b.alpha;
+      if (id === BLOCK.WATER) {
+        ctx.save();
+        const waterTexture = this.textureFor("block." + id);
+        if (waterTexture) {
+          this.applyTextureSmoothing(ctx);
+          const iw = waterTexture.naturalWidth || waterTexture.width || TILE;
+          const ih = waterTexture.naturalHeight || waterTexture.height || TILE;
+          const frameSize = Math.max(1, Math.min(iw, ih >= iw ? iw : ih));
+          const frames = Math.max(1, Math.floor(ih / frameSize));
+          const frameIndex = Math.floor(performance.now() / 260) % frames;
+          try {
+            ctx.drawImage(waterTexture, 0, frameIndex * frameSize, frameSize, frameSize, x, y, TILE, TILE);
+          } catch (e) {
+            this.drawTextureImage(ctx, waterTexture, x, y, TILE, TILE);
+          }
+        } else {
+          ctx.fillStyle = b.color;
+          ctx.fillRect(x, y, TILE, TILE);
+        }
+        // Minecraft water textures are mostly light/transparent, so tint them blue after drawing.
+        ctx.fillStyle = "rgba(20,110,215,0.62)";
+        ctx.fillRect(x, y, TILE, TILE);
+        const wave = 6 + Math.sin((x + performance.now() / 8) / 13) * 2;
+        ctx.fillStyle = "rgba(90,190,255,0.35)";
+        ctx.fillRect(x, y + wave, TILE, 7);
+        ctx.fillStyle = "rgba(255,255,255,0.10)";
+        ctx.fillRect(x + 2, y + 3, TILE - 4, 2);
+        ctx.fillStyle = "rgba(0,35,100,0.16)";
+        ctx.fillRect(x, y + TILE - 4, TILE, 4);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (id === BLOCK.CHEST) {
+        const tx = Math.floor(x / TILE);
+        const ty = Math.floor(y / TILE);
+        const key = tx + "," + ty;
+        if (this.tombstones && this.tombstones[key]) {
+          const tombTexture = this.textureFor("block.tombstone");
+          ctx.save();
+          const tw = 18;
+          const th = 22;
+          const txo = x + Math.floor((TILE - tw) / 2);
+          const tyo = y + TILE - th - 3;
+          if (tombTexture) {
+            this.drawTextureImage(ctx, tombTexture, txo, tyo, tw, th);
+          } else {
+            ctx.fillStyle = "#8f9399";
+            ctx.fillRect(txo + 3, tyo + 2, tw - 6, th - 5);
+            ctx.fillStyle = "#5f646b";
+            ctx.fillRect(txo + 1, tyo + th - 5, tw - 2, 4);
+            ctx.fillStyle = "#c7ccd1";
+            ctx.fillRect(txo + 6, tyo + 6, 6, 2);
+            ctx.fillRect(txo + 8, tyo + 5, 2, 8);
+          }
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.fillRect(x + 6, y + TILE - 5, TILE - 12, 4);
+          ctx.restore();
+          ctx.globalAlpha = 1;
+          return;
+        }
+      }
+      if (id === BLOCK.DOOR || id === BLOCK.DOOR_TOP) {
+        const partKey = id === BLOCK.DOOR_TOP ? "block.doorTop" : "block.doorBottom";
+        const doorTexture = this.textureFor(partKey) || this.textureFor("block." + id);
+        const tx = Math.floor(x / TILE);
+        const ty = Math.floor(y / TILE);
+        const open = this.isDoorOpenAt(tx, ty);
+        ctx.save();
+        if (open) {
+          // Open doors show the full door face so it reads clearly as opened.
+          if (doorTexture) this.drawTextureImage(ctx, doorTexture, x, y, TILE, TILE);
+          else {
+            ctx.fillStyle = b.color;
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = "rgba(0,0,0,0.25)";
+            ctx.fillRect(x + 3, y, 2, TILE);
+            ctx.fillRect(x + TILE - 5, y, 2, TILE);
+            if (b.doorPart === "bottom") { ctx.fillStyle = "#f4cc62"; ctx.fillRect(x + 21, y + 12, 4, 4); }
+          }
+          // Slightly darken the whole open door and add a bottom contact shadow.
+          ctx.fillStyle = "rgba(0,0,0,0.14)";
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.fillRect(x, y + TILE - 4, TILE, 4);
+          ctx.fillStyle = "rgba(0,0,0,0.16)";
+          ctx.fillRect(x, y + TILE - 7, TILE, 3);
+        } else {
+          // Closed doors are drawn edge-on/thin, but still block movement.
+          const thinW = 8;
+          const thinX = x + Math.floor((TILE - thinW) / 2);
+          if (doorTexture) this.drawTextureImage(ctx, doorTexture, thinX, y, thinW, TILE);
+          else { ctx.fillStyle = "#8f572b"; ctx.fillRect(thinX, y, thinW, TILE); }
+          ctx.fillStyle = "rgba(0,0,0,0.16)";
+          ctx.fillRect(thinX, y, thinW, TILE);
+          ctx.fillStyle = "rgba(255,255,255,0.12)";
+          ctx.fillRect(thinX, y, 1, TILE);
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.fillRect(thinX + thinW - 2, y, 2, TILE);
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (id === BLOCK.FURNACE || id === BLOCK.BLAST_FURNACE || id === BLOCK.SMOKER) {
+        const station = this.furnaceStationForBlock(id);
+        const lit = this.isStationFurnaceLit(station);
+        const stationTexture = this.textureFor(this.stationFurnaceTextureKey(id, lit)) || this.textureFor("block." + id);
+        if (stationTexture) {
+          this.drawTextureImage(ctx, stationTexture, x, y, TILE, TILE);
+          if (lit) {
+            const pulse = 0.14 + 0.08 * Math.sin(performance.now() / 120);
+            ctx.fillStyle = "rgba(255,135,35," + pulse.toFixed(3) + ")";
+            ctx.fillRect(x + 8, y + 13, TILE - 16, 11);
+            ctx.fillStyle = "rgba(255,220,95,0.16)";
+            ctx.fillRect(x + 11, y + 15, TILE - 22, 6);
+          }
+          ctx.globalAlpha = 1;
+          return;
+        }
+      }
       const importedTexture = this.textureFor("block." + id);
       const texture = importedTexture || (this.blockTextures && this.blockTextures[id]);
       if (importedTexture) {
@@ -6803,7 +9256,7 @@
         ctx.fillRect(x + 21, y + 10, 6, 2);
         ctx.fillRect(x + 24, y + 8, 2, 6);
       } else if (id === BLOCK.FURNACE) {
-        const lit = this.furnaceState && this.furnaceState.active;
+        const lit = this.isStationFurnaceLit && this.isStationFurnaceLit(this.furnaceStationForBlock(id));
         ctx.fillStyle = "#1b1d22";
         ctx.fillRect(x + 7, y + 9, 18, 14);
         ctx.fillStyle = lit ? "#ff8b2a" : "#3c4048";
@@ -6849,16 +9302,14 @@
         ctx.fillRect(x + 8, y + 14, 3, 16);
         ctx.fillRect(x + 16, y + 10, 3, 20);
         ctx.fillRect(x + 24, y + 16, 3, 14);
-      } else if (id === BLOCK.WATER || id === BLOCK.LAVA) {
+      } else if (id === BLOCK.LAVA) {
         const wave = 6 + Math.sin((x + performance.now() / 8) / 13) * 2;
-        ctx.fillStyle = id === BLOCK.WATER ? "rgba(180,230,255,0.28)" : "rgba(255,230,100,0.38)";
+        ctx.fillStyle = "rgba(255,230,100,0.38)";
         ctx.fillRect(x, y + wave, TILE, 8);
-        if (id === BLOCK.LAVA) {
-          ctx.fillStyle = "rgba(255,90,20,0.18)";
-          ctx.beginPath();
-          ctx.arc(x + 16, y + 16, 30, 0, TWO_PI);
-          ctx.fill();
-        }
+        ctx.fillStyle = "rgba(255,90,20,0.18)";
+        ctx.beginPath();
+        ctx.arc(x + 16, y + 16, 30, 0, TWO_PI);
+        ctx.fill();
       } else if (id === BLOCK.PORTAL_FRAME) {
         ctx.fillStyle = "#cf86ff";
         ctx.fillRect(x + 5, y + 5, 22, 4);
@@ -6869,24 +9320,31 @@
 
     drawPlacementPreview(ctx) {
       const held = this.getSelectedItem();
-      if (!held || !ITEMS[held.id].place || this.inventoryOpen) return;
+      if (!held || this.inventoryOpen) return;
+      const data = ITEMS[held.id] || {};
+      if (!data.place && !data.wallPlace) return;
       const tx = Math.floor(this.mouse.wx / TILE);
       const ty = Math.floor(this.mouse.wy / TILE);
       if (!this.inWorld(tx, ty)) return;
-      const valid = this.canPlaceBlock(ITEMS[held.id].place, tx, ty);
-      const blockId = ITEMS[held.id].place;
-      ctx.globalAlpha = 0.5;
+      const blockId = data.wallPlace || data.place;
+      const valid = data.wallPlace ? this.canPlaceWall(blockId, tx, ty) : this.canPlaceBlock(blockId, tx, ty);
+      ctx.globalAlpha = data.wallPlace ? 0.32 : 0.5;
       const texture = this.blockTextureFor(blockId);
       if (texture) {
         if (this.textureFor("block." + blockId)) this.drawTextureImage(ctx, texture, tx * TILE, ty * TILE, TILE, TILE);
         else ctx.drawImage(texture, tx * TILE, ty * TILE);
       }
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = data.wallPlace ? 0.22 : 0.35;
       ctx.fillStyle = valid ? "#3cff7a" : "#ff4444";
       ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = valid ? "#89ffad" : "#ff9090";
+      ctx.strokeStyle = valid ? (data.wallPlace ? "#c6ffcb" : "#89ffad") : "#ff9090";
       ctx.strokeRect(tx * TILE + 1, ty * TILE + 1, TILE - 2, TILE - 2);
+      if (data.wallPlace) {
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(tx * TILE + 5, ty * TILE + 5, TILE - 10, TILE - 10);
+        ctx.setLineDash([]);
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -6944,7 +9402,7 @@
       }
       for (const e of this.enemies) this.drawEnemy(ctx, e);
       this.drawPlayer(ctx);
-      this.drawWanderer(ctx);
+      // Patch 31: wanderer removed from world rendering.
       if (this.settings.showDamageNumbers) {
         for (const n of this.damageNumbers) {
           ctx.globalAlpha = clamp(n.life / 0.8, 0, 1);
@@ -6957,55 +9415,226 @@
       ctx.restore();
     }
 
+    drawHeldItemInHand(ctx, itemId, x, y, size, facing) {
+      if (!itemId || !ITEMS[itemId]) return;
+      const data = ITEMS[itemId];
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      if (data.type === "Tool" || data.type === "Weapon") {
+        ctx.rotate((facing >= 0 ? -0.55 : 0.55));
+        this.drawItemIcon(ctx, itemId, -size / 2, -size / 2, size);
+      } else if (data.place || data.wallPlace) {
+        this.drawItemIcon(ctx, itemId, -size * 0.45, -size * 0.45, size * 0.9);
+      } else {
+        this.drawItemIcon(ctx, itemId, -size / 2, -size / 2, size);
+      }
+      ctx.restore();
+    }
+
+    drawBlockboundCharacter(ctx, p, opts) {
+      opts = opts || {};
+      const facing = opts.facing || p.facing || 1;
+      const bob = opts.bob || 0;
+      const hurt = !!opts.hurt;
+      const running = !!opts.running;
+      const scale = opts.scale || (p.h / 42);
+      const ox = p.x + (p.w - 24 * scale) / 2;
+      const oy = p.y + (p.h - 42 * scale);
+      const time = opts.animTime || performance.now();
+      const runStep = running ? Math.sin(time / 75) : 0;
+      const runStep2 = running ? Math.sin(time / 75 + Math.PI) : 0;
+      const idleBreath = running ? 0 : Math.sin(time / 520) * 0.55;
+      const px = v => Math.round(ox + v * scale);
+      const py = v => Math.round(oy + v * scale + (v < 35 ? bob : 0));
+      const sw = v => Math.max(1, Math.round(v * scale));
+      const armor = this.armor || {};
+      const held = opts.held || null;
+      const skin = hurt ? "#ffd1d1" : "#d79b72";
+      const skinShade = hurt ? "#eeb6b6" : "#b87551";
+      const hair = "#3a2115";
+      const shirt = "#365a8c";
+      const shirtLight = "#4f73aa";
+      const pants = "#23324a";
+      const bootBase = "#171e2d";
+      const outline = "rgba(0,0,0,0.55)";
+      const shade = color => this.shadeColor ? this.shadeColor(color, -30) : color;
+      const dark = color => this.shadeColor ? this.shadeColor(color, -55) : color;
+      const light = color => this.shadeColor ? this.shadeColor(color, 22) : color;
+      const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(px(x), py(y), sw(w), sw(h)); };
+      const pixelLine = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(px(x), py(y), sw(w), sw(h)); };
+      const piece = (x, y, w, h, color) => {
+        rect(x, y, w, h, outline);
+        rect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, h - 2), color);
+        rect(x + 2, y + 2, Math.max(1, w - 4), 1, "rgba(255,255,255,0.24)");
+        rect(x + 1, y + h - 2, Math.max(1, w - 2), 1, "rgba(0,0,0,0.32)");
+      };
+      const limb = (cx, cy, w, h, angle, color, endColor, endH) => {
+        ctx.save();
+        ctx.translate(Math.round(ox + cx * scale), Math.round(oy + cy * scale + bob));
+        ctx.rotate(angle * facing);
+        ctx.fillStyle = outline;
+        ctx.fillRect(Math.round(-w * scale / 2), Math.round(-h * scale / 2), sw(w), sw(h));
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round((-w / 2 + 1) * scale), Math.round((-h / 2 + 1) * scale), Math.max(1, sw(w - 2)), Math.max(1, sw(h - 2)));
+        ctx.fillStyle = "rgba(255,255,255,0.14)";
+        ctx.fillRect(Math.round((-w / 2 + 1) * scale), Math.round((-h / 2 + 1) * scale), Math.max(1, sw(1)), Math.max(1, sw(h - 3)));
+        if (endColor) {
+          const eh = endH || 4;
+          ctx.fillStyle = endColor;
+          ctx.fillRect(Math.round((-w / 2 + 1) * scale), Math.round((h / 2 - eh) * scale), Math.max(1, sw(w - 2)), sw(eh));
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.fillRect(Math.round((-w / 2 + 1) * scale), Math.round((h / 2 - 1) * scale), Math.max(1, sw(w - 2)), sw(1));
+        }
+        ctx.restore();
+      };
+      const foot = (cx, cy, w, h, angle, color) => {
+        ctx.save();
+        ctx.translate(Math.round(ox + cx * scale), Math.round(oy + cy * scale));
+        ctx.rotate(angle * facing);
+        ctx.fillStyle = outline;
+        ctx.fillRect(Math.round(-w * scale / 2), Math.round(-h * scale / 2), sw(w), sw(h));
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round((-w / 2 + 1) * scale), Math.round((-h / 2 + 1) * scale), Math.max(1, sw(w - 2)), Math.max(1, sw(h - 2)));
+        ctx.restore();
+      };
+      const armorColor = slot => slot ? this.armorColorForStack(slot) : "";
+      const chestC = armor.chest ? armorColor(armor.chest) : shirt;
+      const legC = armor.legs ? armorColor(armor.legs) : pants;
+      const bootC = armor.boots ? armorColor(armor.boots) : bootBase;
+      const armC = armor.chest ? chestC : shirt;
+      const drawFrontHelmet = () => {
+        if (!armor.helmet) return;
+        const c = armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet);
+        // Crown/band only covers the top and sides so the player's face stays readable.
+        piece(4, 1, 16, 5, c);
+        rect(4, 6, 3, 5, shade(c));
+        rect(17, 6, 3, 5, shade(c));
+        rect(7, 5, 10, 2, "rgba(0,0,0,0.20)");
+        if (armor.helmet.id === "headTorch") {
+          rect(10, 0, 4, 5, "#fff7d6");
+          rect(9, 0, 6, 1, "rgba(255,231,105,0.78)");
+        }
+      };
+      const drawSideHelmet = (x, y, w) => {
+        if (!armor.helmet) return;
+        const c = armor.helmet.id === "headTorch" ? "#f1c84b" : armorColor(armor.helmet);
+        piece(x, y, w, 5, c);
+        // Side-on helmet: back wrap and front rim are different widths.
+        if (facing >= 0) {
+          rect(x, y + 5, 3, 7, dark(c));
+          rect(x + w - 3, y + 5, 3, 4, shade(c));
+        } else {
+          rect(x + w - 3, y + 5, 3, 7, dark(c));
+          rect(x, y + 5, 3, 4, shade(c));
+        }
+        rect(x + 3, y + 5, w - 6, 2, "rgba(0,0,0,0.18)");
+        if (armor.helmet.id === "headTorch") {
+          if (facing >= 0) {
+            rect(x + w - 4, y + 1, 4, 4, "#fff7d6");
+            rect(x + w - 5, y, 5, 1, "rgba(255,231,105,0.78)");
+          } else {
+            rect(x, y + 1, 4, 4, "#fff7d6");
+            rect(x, y, 5, 1, "rgba(255,231,105,0.78)");
+          }
+        }
+      };
+      const drawHeld = (x, y, size, movingHand) => {
+        if (!held || !held.id) return;
+        const data = ITEMS[held.id];
+        const itemY = y + (movingHand || 0);
+        const itemX = x;
+        this.drawHeldItemInHand(ctx, held.id, px(itemX), py(itemY), sw(size), facing);
+      };
+      if (opts.shadow !== false) {
+        ctx.fillStyle = "rgba(0,0,0,0.24)";
+        ctx.fillRect(px(2), Math.round(oy + 39 * scale), sw(22), sw(3));
+      }
+
+      if (running) {
+        // Back limbs first, then torso/head, then front limbs for a proper side-on run.
+        const a = runStep;
+        const b = runStep2;
+        const legSwing = 0.62;
+        const armSwing = 0.72;
+        const lean = facing >= 0 ? 0.5 : -0.5;
+        limb(10, 31, 5, 15, -0.18 + a * legSwing, shade(legC), bootC, 5);
+        foot(10 + a * 3, 39, 9, 4, a * 0.18, bootC);
+        limb(7, 23, 5, 14, b * armSwing, shade(armC), skin, 4);
+        piece(6 + lean, 16, 15, 15, chestC);
+        if (!armor.chest) rect(8 + lean, 18, 4, 9, shirtLight);
+        if (armor.chest) {
+          rect(8 + lean, 18, 4, 8, light(chestC));
+          rect(18 + lean, 18, 2, 12, dark(chestC));
+        }
+        limb(17, 32, 5, 15, -0.18 + b * legSwing, legC, bootC, 5);
+        foot(17 + b * 3, 39, 9, 4, b * 0.18, bootC);
+        // Side head with visible face and side-facing helmet.
+        rect(7, 4, 14, 13, skin);
+        if (facing >= 0) {
+          rect(5, 4, 4, 13, hair);
+          rect(17, 8, 3, 3, "#ffffff");
+          rect(18, 9, 2, 2, "#1470ba");
+          rect(19, 13, 2, 1, skinShade);
+        } else {
+          rect(19, 4, 4, 13, hair);
+          rect(9, 8, 3, 3, "#ffffff");
+          rect(9, 9, 2, 2, "#1470ba");
+          rect(7, 13, 2, 1, skinShade);
+        }
+        rect(8, 3, 12, 2, hair);
+        drawSideHelmet(6, 1, 16);
+        // Front arm and held item swing opposite the front leg.
+        limb(20, 23, 5, 14, a * armSwing, armC, skin, 4);
+        const handY = (ITEMS[held && held.id] && (ITEMS[held.id].type === "Tool" || ITEMS[held.id].type === "Weapon")) ? 23 : 26;
+        drawHeld(facing > 0 ? 24 : 0, handY, 14, a * 2);
+        return;
+      }
+
+      // Front idle pose: clean face, separate arms, chestplate, leggings, boots, and helmet.
+      const breathe = idleBreath;
+      // Legs and boots behind torso.
+      piece(6, 29 + breathe, 6, 10, legC);
+      piece(13, 29 - breathe * 0.3, 6, 10, armor.legs ? shade(legC) : legC);
+      piece(5, 38, 8, 4, bootC);
+      piece(12, 38, 8, 4, armor.boots ? shade(bootC) : bootC);
+      // Arms hang away from body so armour layers are obvious.
+      limb(3, 25 + breathe, 5, 17, -0.07, armC, skin, 5);
+      limb(21, 25 - breathe * 0.4, 5, 17, 0.07, armC, skin, 5);
+      // Torso / chestplate.
+      piece(6, 16 + breathe, 13, 14, chestC);
+      if (!armor.chest) rect(9, 18 + breathe, 4, 9, shirtLight);
+      if (armor.chest) {
+        rect(8, 18 + breathe, 4, 8, light(chestC));
+        rect(16, 18 + breathe, 2, 10, dark(chestC));
+        rect(7, 29 + breathe, 11, 1, "rgba(0,0,0,0.36)");
+      }
+      // Face and hair.
+      rect(5, 4 + breathe, 14, 13, skin);
+      rect(4, 3 + breathe, 16, 3, hair);
+      rect(4, 6 + breathe, 3, 8, hair);
+      rect(17, 6 + breathe, 3, 8, hair);
+      rect(8, 8 + breathe, 3, 3, "#ffffff");
+      rect(15, 8 + breathe, 3, 3, "#ffffff");
+      rect(9, 9 + breathe, 2, 2, "#1470ba");
+      rect(15, 9 + breathe, 2, 2, "#1470ba");
+      rect(10, 14 + breathe, 6, 1, "rgba(0,0,0,0.20)");
+      drawFrontHelmet();
+      if (held && held.id) {
+        const isTool = ITEMS[held.id] && (ITEMS[held.id].type === "Tool" || ITEMS[held.id].type === "Weapon");
+        drawHeld(facing > 0 ? 23 : 1, isTool ? 25 : 28, isTool ? 15 : 14, 0);
+      }
+    }
+
     drawPlayer(ctx) {
       const p = this.player;
       if (p.invuln > 0 && Math.floor(performance.now() / 80) % 2 === 0) return;
       const moving = Math.abs(p.vx) > 20;
       const bob = p.grounded && moving ? Math.sin(performance.now() / 80) * 2 : 0;
       const hurt = p.recentDamage > 0 ? Math.sin(performance.now() / 45) > 0 : false;
-      const armorColor = this.playerArmorColor();
-      ctx.fillStyle = "rgba(0,0,0,0.22)";
-      ctx.fillRect(p.x + 1, p.y + p.h - 2, p.w + 6, 5);
-      const skin = this.textureFor("entity.player");
-      if (skin) {
-        this.drawTexturedPlayer(ctx, skin, p, bob, hurt, armorColor);
-        if ((p.spawnProtection || 0) > 0) {
-          ctx.strokeStyle = "rgba(120,210,255,0.65)";
-          ctx.strokeRect(p.x - 4, p.y - 4, p.w + 12, p.h + 8);
-        }
-        const held = this.getSelectedItem();
-        if (held) {
-          const hx = p.x + (p.facing > 0 ? 25 : -13);
-          const hy = p.y + 18 + bob;
-          this.drawMiniItem(ctx, held.id, hx, hy, 12);
-        }
-        this.drawPlayerShield(ctx, p, bob);
-        return;
-      }
-      ctx.fillStyle = hurt ? "#ffd1d1" : "#d79b72";
-      ctx.fillRect(p.x + 5, p.y + 2 + bob, p.w - 2, 16);
-      ctx.fillStyle = "#4a2a1a";
-      ctx.fillRect(p.x + 4, p.y + 1 + bob, p.w, 5);
-      ctx.fillRect(p.x + 5, p.y + 4 + bob, 4, 5);
-      ctx.fillStyle = armorColor || "#365a8c";
-      ctx.fillRect(p.x + 3, p.y + 16 + bob, p.w + 2, 19);
-      ctx.fillStyle = armorColor ? "rgba(255,255,255,0.22)" : "#4f73aa";
-      ctx.fillRect(p.x + 7, p.y + 19 + bob, 6, 12);
-      ctx.fillStyle = "#23324a";
-      ctx.fillRect(p.x + 5, p.y + 34, 7, 12 + Math.max(0, bob));
-      ctx.fillRect(p.x + 17, p.y + 34, 7, 12 - Math.min(0, bob));
-      ctx.fillStyle = "#1d2534";
-      const eyeX = p.facing > 0 ? p.x + 19 : p.x + 8;
-      ctx.fillRect(eyeX, p.y + 8 + bob, 3, 3);
+      this.drawBlockboundCharacter(ctx, p, { bob, hurt, facing: p.facing, held: this.getSelectedItem(), shadow: true, running: moving && p.grounded, animTime: performance.now() });
       if ((p.spawnProtection || 0) > 0) {
         ctx.strokeStyle = "rgba(120,210,255,0.65)";
         ctx.strokeRect(p.x - 4, p.y - 4, p.w + 12, p.h + 8);
-      }
-      const held = this.getSelectedItem();
-      if (held) {
-        const hx = p.x + (p.facing > 0 ? 25 : -13);
-        const hy = p.y + 18 + bob;
-        this.drawMiniItem(ctx, held.id, hx, hy, 12);
       }
       this.drawPlayerShield(ctx, p, bob);
     }
@@ -7043,11 +9672,70 @@
       draw(4, 20, 4, 12, p.x + (p.facing > 0 ? 0 : 22), p.y + 18 + bob, 7, 18);
       draw(20, 52, 4, 12, p.x + 7, p.y + 35, 7, 13);
       draw(4, 20, 4, 12, p.x + 16, p.y + 35, 7, 13);
-      if (armorColor) {
-        ctx.globalAlpha = 0.32;
-        ctx.fillStyle = armorColor;
-        ctx.fillRect(p.x + 5, p.y + 17 + bob, p.w - 1, 19);
-        ctx.globalAlpha = hurt ? 0.55 : 1;
+      this.drawPlayerArmorOverlay(ctx, p, bob, hurt);
+      ctx.restore();
+    }
+
+    shadeColor(color, amount) {
+      if (!color || typeof color !== "string" || !color.startsWith("#")) return color || "#ccd6d9";
+      const hex = color.length === 4 ? "#" + color[1] + color[1] + color[2] + color[2] + color[3] + color[3] : color;
+      const n = parseInt(hex.slice(1), 16);
+      if (!Number.isFinite(n)) return color;
+      const r = Math.max(0, Math.min(255, (n >> 16) + amount));
+      const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amount));
+      const b = Math.max(0, Math.min(255, (n & 255) + amount));
+      return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("");
+    }
+
+    armorColorForStack(stack) {
+      if (!stack || !stack.id || !ITEMS[stack.id]) return "";
+      return ITEMS[stack.id].icon || "#ccd6d9";
+    }
+
+    drawPlayerArmorOverlay(ctx, p, bob, hurt) {
+      const armor = this.armor || {};
+      const helmet = armor.helmet;
+      const chest = armor.chest;
+      const legs = armor.legs;
+      const boots = armor.boots;
+      ctx.save();
+      if (hurt) ctx.globalAlpha *= 0.72;
+      const shade = color => this.shadeColor ? this.shadeColor(color, -24) : color;
+      const drawPiece = (x, y, w, h, color) => {
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x + 1), Math.round(y + 1), Math.max(1, Math.round(w - 2)), Math.max(1, Math.round(h - 2)));
+        ctx.fillStyle = "rgba(255,255,255,0.20)";
+        ctx.fillRect(Math.round(x + 2), Math.round(y + 2), Math.max(1, Math.round(w - 4)), 1);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(Math.round(x + 1), Math.round(y + h - 2), Math.max(1, Math.round(w - 2)), 1);
+      };
+      if (legs) {
+        const c = this.armorColorForStack(legs);
+        drawPiece(p.x + 4, p.y + 31, 10, 13 + Math.max(0, bob), c);
+        drawPiece(p.x + 15, p.y + 31, 10, 13 - Math.min(0, bob), c);
+      }
+      if (boots) {
+        const c = this.armorColorForStack(boots);
+        drawPiece(p.x + 3, p.y + 42 + Math.max(0, bob), 11, 6, c);
+        drawPiece(p.x + 15, p.y + 42 - Math.min(0, bob), 11, 6, c);
+      }
+      if (chest) {
+        const c = this.armorColorForStack(chest);
+        drawPiece(p.x + 3, p.y + 16 + bob, p.w + 2, 15, c);
+        drawPiece(p.x + (p.facing > 0 ? 20 : 0), p.y + 18 + bob, 7, 14, c);
+        drawPiece(p.x + (p.facing > 0 ? 1 : 21), p.y + 18 + bob, 7, 14, c);
+      }
+      if (helmet) {
+        const c = helmet.id === "headTorch" ? "#f1c84b" : this.armorColorForStack(helmet);
+        drawPiece(p.x + 4, p.y + 1 + bob, p.w + 2, 5, c);
+        drawPiece(p.x + 4, p.y + 6 + bob, 4, 6, shade(c));
+        drawPiece(p.x + p.w + 2, p.y + 6 + bob, 4, 6, shade(c));
+        if (helmet.id === "headTorch") {
+          ctx.fillStyle = "#fff6cf";
+          ctx.fillRect(Math.round(p.x + 12), Math.round(p.y + 1 + bob), 5, 5);
+        }
       }
       ctx.restore();
     }
@@ -7166,35 +9854,160 @@
       ctx.fillText("Wanderer", x - 22, y - 8);
     }
 
+    isWeatherBlockingTile(tx, ty) {
+      // Only foreground blocks stop weather. Background wall blocks are ignored on purpose.
+      if (!this.inWorld(tx, ty)) return false;
+      const id = this.getBlock(tx, ty);
+      if (id === BLOCK.AIR) return false;
+      const b = BLOCKS[id];
+      if (!b) return false;
+      if (id === BLOCK.WATER || id === BLOCK.LAVA) return false;
+      // Solid foreground blocks, including leaves/glass-style blocks, count as a roof.
+      return !!b.solid;
+    }
+
+    weatherCanReachTile(tx, ty) {
+      if (!this.world || tx < 0 || tx >= WORLD_W) return false;
+      if (ty < 0) return true;
+      ty = clamp(Math.floor(ty), 0, WORLD_H - 1);
+      for (let y = 0; y <= ty; y++) {
+        if (this.isWeatherBlockingTile(tx, y)) return false;
+      }
+      return true;
+    }
+
+    weatherCanReachWorld(wx, wy) {
+      const tx = Math.floor(wx / TILE);
+      const ty = Math.floor(wy / TILE);
+      return this.weatherCanReachTile(tx, ty);
+    }
+
+    playerWeatherExposure() {
+      if (!this.player) return 1;
+      const tx = Math.floor((this.player.x + this.player.w / 2) / TILE);
+      const ty = Math.floor((this.player.y + this.player.h / 2) / TILE);
+      return this.weatherCanReachTile(tx, ty) ? 1 : 0;
+    }
+
     drawWeather(ctx) {
       if (this.weather === "Clear") return;
-      ctx.strokeStyle = this.weather === "Storm" ? "rgba(190,210,255,0.55)" : "rgba(160,210,255,0.45)";
+      const storm = this.weather === "Storm";
+      ctx.save();
+      ctx.strokeStyle = storm ? "rgba(190,210,255,0.55)" : "rgba(160,210,255,0.45)";
       ctx.lineWidth = 1;
       const time = performance.now() / 12;
-      for (let i = 0; i < (this.weather === "Storm" ? 95 : 55); i++) {
+      const count = storm ? 110 : 68;
+      for (let i = 0; i < count; i++) {
         const x = (i * 37 + time * 7) % W;
         const y = (i * 71 + time * 15) % H;
+        const x2 = x - 8;
+        const y2 = y + 20;
+        const wx1 = x + this.camera.x;
+        const wy1 = y + this.camera.y;
+        const wx2 = x2 + this.camera.x;
+        const wy2 = y2 + this.camera.y;
+        // Rain/storm only exists where the sky can actually reach. Foreground blocks make roofs; wall blocks do not.
+        if (!this.weatherCanReachWorld(wx1, wy1) || !this.weatherCanReachWorld(wx2, wy2)) continue;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x - 8, y + 20);
+        ctx.lineTo(x2, y2);
         ctx.stroke();
       }
-      if (this.weather === "Storm" && Math.floor(performance.now() / 1700) % 8 === 0) {
+      if (storm && this.playerWeatherExposure() > 0 && Math.floor(performance.now() / 1700) % 8 === 0) {
         ctx.fillStyle = "rgba(230,240,255,0.14)";
         ctx.fillRect(0, 0, W, H);
       }
+      ctx.restore();
+    }
+
+    isPlayerUnderground() {
+      if (!this.player) return false;
+      const tx = clamp(Math.floor((this.player.x + this.player.w / 2) / TILE), 0, WORLD_W - 1);
+      const ty = Math.floor((this.player.y + this.player.h / 2) / TILE);
+      const surfaceY = this.surface && this.surface[tx] !== undefined ? this.surface[tx] : 42;
+      return ty > surfaceY + 3 || ty > 58;
+    }
+
+    playerNeedsEquippedLight() {
+      return this.isNight() || this.isPlayerUnderground();
+    }
+
+    playerLightRadius() {
+      if (!this.player || !this.playerNeedsEquippedLight()) return 0;
+      let radius = 0;
+      // Equipped light sources only switch on when it is actually dark: night or underground.
+      if (this.offhand && this.offhand.id === "torch") radius = Math.max(radius, 112);
+      const helmet = this.armor && this.armor.helmet;
+      if (helmet && helmet.id === "headTorch") radius = Math.max(radius, ITEMS.headTorch.light || 118);
+      return radius;
+    }
+
+    isLightBlockingTile(tx, ty, sourceX, sourceY) {
+      if (!this.inWorld(tx, ty)) return true;
+      if (tx === sourceX && ty === sourceY) return false;
+      const id = this.getBlock(tx, ty);
+      const b = BLOCKS[id];
+      if (!b || id === BLOCK.AIR) return false;
+      if (id === BLOCK.WATER || id === BLOCK.LAVA || b.alpha || b.platform || !b.solid) return false;
+      return true;
+    }
+
+    isLightSourceExposed(tx, ty) {
+      const b = BLOCKS[this.getBlock(tx, ty)];
+      if (!b || !b.light) return false;
+      if (!b.solid || b.alpha || b.platform) return true;
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      for (const d of dirs) {
+        const nx = tx + d[0];
+        const ny = ty + d[1];
+        if (!this.inWorld(nx, ny)) continue;
+        const nb = BLOCKS[this.getBlock(nx, ny)];
+        if (!nb || this.getBlock(nx, ny) === BLOCK.AIR || !nb.solid || nb.alpha || nb.platform) return true;
+      }
+      return false;
+    }
+
+    lightHasLineOfSightToPlayer(tx, ty) {
+      if (!this.player) return true;
+      let x0 = tx;
+      let y0 = ty;
+      const x1 = Math.floor((this.player.x + this.player.w / 2) / TILE);
+      const y1 = Math.floor((this.player.y + this.player.h / 2) / TILE);
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      let blocked = 0;
+      for (let step = 0; step < 96; step++) {
+        if (x0 === x1 && y0 === y1) return true;
+        const e2 = err * 2;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+        if (!this.inWorld(x0, y0)) return false;
+        if (this.isLightBlockingTile(x0, y0, tx, ty)) blocked++;
+        if (blocked >= 2) return false;
+      }
+      return false;
+    }
+
+    shouldRenderBlockLight(tx, ty) {
+      const b = BLOCKS[this.getBlock(tx, ty)];
+      if (!b || !b.light) return false;
+      if (!this.isLightSourceExposed(tx, ty)) return false;
+      // Stops hidden lava/glowstone/jack-o-lanterns behind stone from making random circular light splodges underground.
+      return this.lightHasLineOfSightToPlayer(tx, ty);
     }
 
     drawLighting(ctx) {
-      const darkness = this.isNight() ? 0.46 : (this.player.y / TILE > 58 ? 0.28 : 0);
-      const weatherDark = this.weather === "Storm" ? 0.18 : this.weather === "Rain" ? 0.08 : 0;
-      const totalDark = clamp(darkness + weatherDark + (this.player.y / TILE > 75 ? 0.18 : 0), 0, 0.72);
+      const darkness = this.isNight() ? 0.46 : (this.isPlayerUnderground() ? 0.34 : 0);
+      const weatherExposure = this.playerWeatherExposure ? this.playerWeatherExposure() : 1;
+      const weatherDark = weatherExposure * (this.weather === "Storm" ? 0.18 : this.weather === "Rain" ? 0.08 : 0);
+      const totalDark = clamp(darkness + weatherDark + (this.player.y / TILE > 75 ? 0.16 : 0), 0, 0.74);
       if (totalDark <= 0.01) return;
-      ctx.save();
-      ctx.fillStyle = "rgba(6,8,18," + totalDark + ")";
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = "destination-out";
-      const lights = [{ x: this.player.x + this.player.w / 2 - this.camera.x, y: this.player.y + this.player.h / 2 - this.camera.y, r: 105 + (this.activeBuffs.light ? 90 : 0) }];
+      const lights = [];
+      const playerLight = this.playerLightRadius();
+      if (playerLight > 0) lights.push({ x: this.player.x + this.player.w / 2 - this.camera.x, y: this.player.y + this.player.h / 2 - this.camera.y, r: playerLight, a: 0.64, warm: true });
       const startX = Math.max(0, Math.floor(this.camera.x / TILE) - 2);
       const endX = Math.min(WORLD_W - 1, Math.floor((this.camera.x + W) / TILE) + 2);
       const startY = Math.max(0, Math.floor(this.camera.y / TILE) - 2);
@@ -7202,25 +10015,106 @@
       for (let y = startY; y <= endY; y++) {
         for (let x = startX; x <= endX; x++) {
           const b = BLOCKS[this.getBlock(x, y)];
-          if (b && b.light) lights.push({ x: x * TILE + 16 - this.camera.x, y: y * TILE + 16 - this.camera.y, r: b.light });
+          if (b && b.light && this.shouldRenderBlockLight(x, y)) {
+            const blockId = this.getBlock(x, y);
+            const sourceAlpha = blockId === BLOCK.LAVA ? 0.16 : 0.66;
+            const glowType = blockId === BLOCK.LAVA ? "lava" : (blockId === BLOCK.TORCH ? "torch" : "normal");
+            lights.push({ x: x * TILE + 16 - this.camera.x, y: y * TILE + 16 - this.camera.y, r: b.light, a: sourceAlpha, warm: blockId === BLOCK.TORCH || blockId === BLOCK.LAVA, glowType });
+          }
         }
       }
+      ctx.save();
+      ctx.fillStyle = "rgba(6,8,18," + totalDark + ")";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "destination-out";
       for (const l of lights) {
         const g = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
-        g.addColorStop(0, "rgba(255,255,255,0.95)");
+        g.addColorStop(0, "rgba(255,255,255," + (l.a || 0.62) + ")");
+        g.addColorStop(0.42, "rgba(255,255,255," + ((l.a || 0.62) * 0.34) + ")");
         g.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(l.x, l.y, l.r, 0, TWO_PI);
         ctx.fill();
       }
+      ctx.globalCompositeOperation = "lighter";
+      for (const l of lights) {
+        const glow = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r * 0.82);
+        const alpha = l.glowType === "lava" ? 0.035 : (l.warm ? 0.14 : 0.08);
+        glow.addColorStop(0, "rgba(255,212,92," + alpha + ")");
+        glow.addColorStop(0.55, "rgba(255,184,64," + (alpha * 0.26) + ")");
+        glow.addColorStop(1, "rgba(255,184,64,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(l.x, l.y, l.r * 0.82, 0, TWO_PI);
+        ctx.fill();
+      }
       ctx.restore();
+    }
+
+
+
+    drawGamemodeSwitcher(ctx) {
+      const sw = this.gamemodeSwitcher;
+      if (!sw || !sw.open || sw.timer <= 0) return;
+      const x = Math.round(W / 2 - 178);
+      const y = 60;
+      const w = 356;
+      const h = 82;
+      this.drawPixelPanel(ctx, x, y, w, h, "rgba(8,12,22,0.94)", "#dce6f5");
+      ctx.fillStyle = "#fff6b3";
+      ctx.font = "bold 15px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Game Mode Switcher", W / 2, y + 24);
+      const modes = (typeof GAME_MODES !== "undefined" && GAME_MODES.length) ? GAME_MODES : ["Survival", "Creative", "Adventure"];
+      const buttonW = Math.floor((w - 44) / modes.length) - 8;
+      for (let i = 0; i < modes.length; i++) {
+        const bx = x + 22 + i * (buttonW + 12);
+        const selected = this.gameMode && this.gameMode() === modes[i];
+        ctx.fillStyle = selected ? "#2f8d25" : "rgba(19,25,39,0.96)";
+        ctx.fillRect(bx, y + 40, buttonW, 28);
+        ctx.strokeStyle = selected ? "#fff6b3" : "#5d6f8a";
+        ctx.lineWidth = selected ? 2 : 1;
+        ctx.strokeRect(bx + 0.5, y + 40.5, buttonW - 1, 27);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 12px monospace";
+        ctx.fillText(modes[i], bx + buttonW / 2, y + 59);
+      }
+      ctx.lineWidth = 1;
+      ctx.textAlign = "left";
+    }
+
+    drawChatOverlay(ctx) {
+      const history = this.chatHistory || [];
+      let y = H - 102;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      for (const msg of history.slice(-4)) {
+        const text = String(msg || "");
+        const bw = Math.min(W - 36, Math.max(210, ctx.measureText(text).width + 24));
+        ctx.fillStyle = "rgba(8,10,16,0.58)";
+        ctx.fillRect(18, y - 15, bw, 21);
+        ctx.fillStyle = text.startsWith("/") ? "#cfe0ff" : "#eaf2ff";
+        ctx.fillText(text, 26, y);
+        y += 22;
+      }
+      if (!this.chatOpen) return;
+      const box = { x: 18, y: H - 38, w: W - 36, h: 28 };
+      ctx.fillStyle = "rgba(5,8,15,0.92)";
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      ctx.strokeStyle = "#dce6f5";
+      ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 13px monospace";
+      const text = String(this.chatText || "");
+      const blink = Math.floor((typeof performance !== "undefined" ? performance.now() : Date.now()) / 420) % 2;
+      ctx.fillText(text + (blink ? "_" : ""), box.x + 10, box.y + 19);
     }
 
     drawUI(ctx) {
       this.drawSurvivalHud(ctx);
       this.drawHotbar(ctx);
-      if (this.settings.showObjectives) this.drawObjective(ctx);
+      // Patch 31: objectives removed from HUD; achievements are opened with K.
       this.drawInteractionPrompt(ctx);
       this.drawNotifications(ctx);
       this.drawBossBar(ctx);
@@ -7281,7 +10175,7 @@
       if (action === "place") {
         const held = this.getSelectedItem();
         const data = held ? ITEMS[held.id] : null;
-        return !!(data && (data.place || data.type === "Food" || data.type === "Consumable"));
+        return !!(data && (data.place || data.bucket || data.bucketFluid || data.type === "Food" || data.type === "Consumable"));
       }
       if (action === "shield") return !!this.getOffhandShield();
       return true;
@@ -7794,17 +10688,38 @@
       const importedIcon = this.itemTextureFor(id);
       if (importedIcon) {
         this.drawTextureFit(ctx, importedIcon, px(4), py(4), sw(24), sw(24), 1);
-        ctx.strokeStyle = "#11131c";
-        ctx.lineWidth = Math.max(1, sw(1));
-        ctx.strokeRect(px(4), py(4), sw(24), sw(24));
+        if (data.wallPlace) {
+          ctx.fillStyle = "rgba(0,0,0,0.12)";
+          ctx.fillRect(px(4), py(4), sw(24), sw(24));
+          ctx.strokeStyle = "#58ff72";
+          ctx.lineWidth = Math.max(2, sw(2));
+          ctx.strokeRect(px(3), py(3), sw(26), sw(26));
+          ctx.strokeStyle = "rgba(10,45,18,0.9)";
+          ctx.lineWidth = Math.max(1, sw(1));
+          ctx.strokeRect(px(7), py(7), sw(18), sw(18));
+        } else {
+          ctx.strokeStyle = "#11131c";
+          ctx.lineWidth = Math.max(1, sw(1));
+          ctx.strokeRect(px(4), py(4), sw(24), sw(24));
+        }
         ctx.restore();
         return;
       }
       ctx.imageSmoothingEnabled = false;
-      if (data.place) {
-        const tex = this.blockTextures && this.blockTextures[data.place];
+      if (data.place || data.wallPlace) {
+        const sourceBlock = data.wallPlace || data.place;
+        const tex = this.blockTextures && this.blockTextures[sourceBlock];
         if (tex) ctx.drawImage(tex, px(4), py(4), sw(24), sw(24));
         else rect(5, 5, 22, 22, color);
+        if (data.wallPlace) {
+          rect(5, 5, 22, 22, "rgba(0,0,0,0.12)");
+          ctx.strokeStyle = "#58ff72";
+          ctx.lineWidth = Math.max(2, sw(2));
+          ctx.strokeRect(px(3), py(3), sw(26), sw(26));
+          ctx.strokeStyle = "rgba(10,45,18,0.9)";
+          ctx.lineWidth = Math.max(1, sw(1));
+          ctx.strokeRect(px(8), py(8), sw(16), sw(16));
+        }
         rect(5, 5, 22, 4, "rgba(255,255,255,0.16)");
         if (id === "craftingTable") {
           rect(8, 8, 16, 3, "#4d2f18");
@@ -7823,7 +10738,12 @@
         }
       } else if (data.type === "Tool") {
         rect(14, 10, 5, 19, "#7b4a27");
-        if (id === "shovel") {
+        if (data.hammer) {
+          rect(6, 4, 20, 9, color);
+          rect(5, 7, 22, 4, "rgba(0,0,0,0.18)");
+          rect(11, 3, 3, 11, "rgba(255,255,255,0.28)");
+          rect(17, 12, 4, 4, "rgba(0,0,0,0.22)");
+        } else if (id === "shovel") {
           rect(11, 3, 11, 10, color);
           rect(9, 7, 15, 4, "#11131c");
         } else if (id === "axe") {
@@ -8043,7 +10963,7 @@
       }
       if (data.damage) lines.push("Damage: " + data.damage);
       if (data.defense) lines.push("Defense +" + data.defense);
-      if (data.maxHealth) lines.push("Max health +" + data.maxHealth);
+      if (data.defense) lines.push("Damage reduction +" + data.defense);
       if (data.type === "Shield") {
         lines.push("Offhand Shield");
         lines.push("Blocks " + Math.round((data.blockReduction || 0) * 100) + "% front damage");
@@ -8301,48 +11221,67 @@
       ctx.lineWidth = active ? 2 : 1;
       ctx.strokeRect(box.x, box.y, box.w, box.h);
       ctx.lineWidth = 1;
-      this.drawCreativeCategoryIcon(ctx, "search", box.x + 10, box.y + 7, 20, true);
+      this.drawCreativeCategoryIcon(ctx, "search", box.x + 12, box.y + 8, 20, true);
       const text = String(this.creativeSearch || "");
       ctx.fillStyle = text ? "#f4f7ff" : "#aeb4bd";
       ctx.font = "bold 15px monospace";
-      ctx.fillText(text || "Search items", box.x + 42, box.y + 24);
+      const textX = box.x + 48;
+      const textY = box.y + Math.round(box.h / 2) + 6;
+      ctx.fillText(text || "Search items", textX, textY);
       if (active && Math.floor(performance.now() / 420) % 2 === 0) {
-        const cursorX = box.x + 44 + ctx.measureText(text).width;
+        const cursorX = textX + ctx.measureText(text).width + 2;
         ctx.fillStyle = "#f4f7ff";
-        ctx.fillRect(cursorX, box.y + 10, 2, 18);
+        ctx.fillRect(cursorX, box.y + 9, 2, box.h - 18);
       }
     }
 
     drawCreativeItemGrid(ctx, layout) {
       const grid = layout.creativeGrid;
       if (!grid) return;
-      const page = this.creativeVisiblePage(layout);
       const all = this.creativeVisibleItems();
-      for (let i = 0; i < grid.cols * grid.rows; i++) {
-        const x = grid.x + (i % grid.cols) * grid.size;
-        const y = grid.y + Math.floor(i / grid.cols) * grid.size;
-        const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, y, grid.size - 4, grid.size - 4);
-        this.drawSlotFrame(ctx, x, y, grid.size, false, hover);
-        const id = page[i];
-        if (id) this.drawItemIcon(ctx, id, x + 7, y + 7, grid.size - 18);
+      const maxScroll = this.clampCreativeScroll(layout, all);
+      this.creativeScroll += ((Number(this.creativeScrollTarget) || 0) - (Number(this.creativeScroll) || 0)) * 0.28;
+      if (Math.abs(this.creativeScroll - this.creativeScrollTarget) < 0.01) this.creativeScroll = this.creativeScrollTarget;
+      const firstRow = Math.floor(this.creativeScroll);
+      const offset = (this.creativeScroll - firstRow) * grid.size;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(grid.x - 2, grid.y - 2, grid.cols * grid.size + 4, grid.rows * grid.size + 4);
+      ctx.clip();
+      const visibleRows = grid.rows + 1;
+      for (let r = 0; r < visibleRows; r++) {
+        for (let c = 0; c < grid.cols; c++) {
+          const index = (firstRow + r) * grid.cols + c;
+          const id = all[index];
+          const x = grid.x + c * grid.size;
+          const y = grid.y + r * grid.size - offset;
+          const hover = this.pointInBox(this.mouse.x, this.mouse.y, x, y, grid.size - 4, grid.size - 4) && y >= grid.y - 2 && y <= grid.y + grid.rows * grid.size;
+          this.drawSlotFrame(ctx, x, y, grid.size, false, hover);
+          if (id) this.drawItemIcon(ctx, id, x + 7, y + 7, grid.size - 18);
+        }
       }
+      ctx.restore();
       if (!all.length) {
         ctx.fillStyle = "#3c414d";
         ctx.font = "bold 16px monospace";
         ctx.fillText("No matching items", grid.x + 18, grid.y + 58);
       }
-      const maxPage = this.maxCreativePage(layout, all);
-      if (maxPage > 0) {
-        const y = grid.y + grid.rows * grid.size + 10;
-        const prevHover = this.pointInBox(this.mouse.x, this.mouse.y, grid.x, y, 70, 24);
-        const nextX = grid.x + grid.cols * grid.size - 70;
-        const nextHover = this.pointInBox(this.mouse.x, this.mouse.y, nextX, y, 70, 24);
-        this.drawUiButton(ctx, grid.x, y, 70, 24, "Prev", this.creativePage > 0, prevHover);
-        this.drawUiButton(ctx, nextX, y, 70, 24, "Next", this.creativePage < maxPage, nextHover);
+      if (maxScroll > 0) {
+        const trackX = grid.x + grid.cols * grid.size + 5;
+        const trackY = grid.y;
+        const trackH = grid.rows * grid.size - 4;
+        ctx.fillStyle = "rgba(20,24,32,0.7)";
+        ctx.fillRect(trackX, trackY, 7, trackH);
+        ctx.strokeStyle = "#5c6678";
+        ctx.strokeRect(trackX, trackY, 7, trackH);
+        const thumbH = Math.max(22, Math.floor(trackH * (grid.rows / Math.max(grid.rows + maxScroll, grid.rows + 1))));
+        const thumbY = trackY + Math.round((trackH - thumbH) * ((Number(this.creativeScroll) || 0) / maxScroll));
+        ctx.fillStyle = "#c4c9d2";
+        ctx.fillRect(trackX + 2, thumbY + 2, 3, thumbH - 4);
         ctx.fillStyle = "#2f3238";
         ctx.font = "bold 11px monospace";
         ctx.textAlign = "center";
-        ctx.fillText("Page " + (this.creativePage + 1) + "/" + (maxPage + 1), grid.x + grid.cols * grid.size / 2, y + 16);
+        ctx.fillText("Scroll", grid.x + grid.cols * grid.size / 2, grid.y + grid.rows * grid.size + 16);
         ctx.textAlign = "left";
       }
     }
@@ -8397,24 +11336,277 @@
       ctx.fillRect(p.x, p.y, p.w, p.h);
       ctx.strokeStyle = "#0a0d12";
       ctx.strokeRect(p.x, p.y, p.w, p.h);
-      const cx = p.x + p.w / 2;
-      const scale = Math.min(p.w / 86, p.h / 122);
-      const h = v => Math.round(v * scale);
-      ctx.fillStyle = "#f0c29a";
-      ctx.fillRect(cx - h(10), p.y + h(15), h(20), h(18));
-      ctx.fillStyle = this.armor.chest ? (ITEMS[this.armor.chest.id].icon || "#c1c8cb") : "#455e8e";
-      ctx.fillRect(cx - h(13), p.y + h(34), h(26), h(42));
-      ctx.fillStyle = "#2c3448";
-      ctx.fillRect(cx - h(23), p.y + h(39), h(9), h(34));
-      ctx.fillRect(cx + h(14), p.y + h(39), h(9), h(34));
-      ctx.fillStyle = this.armor.legs ? (ITEMS[this.armor.legs.id].icon || "#c1c8cb") : "#273047";
-      ctx.fillRect(cx - h(10), p.y + h(76), h(8), h(28));
-      ctx.fillRect(cx + h(3), p.y + h(76), h(8), h(28));
-      if (this.armor.helmet) this.drawItemIcon(ctx, this.armor.helmet.id, cx - h(14), p.y + h(8), h(28));
-      if (this.offhand) this.drawItemIcon(ctx, this.offhand.id, p.x + p.w - h(26), p.y + p.h - h(42), h(24));
+      const charH = Math.min(p.h - 12, 94);
+      const charW = charH * 22 / 42;
+      const char = { x: p.x + p.w / 2 - charW / 2, y: p.y + p.h - charH - 5, w: charW, h: charH, facing: 1 };
+      this.drawBlockboundCharacter(ctx, char, { bob: 0, hurt: false, facing: 1, held: this.getSelectedItem(), shadow: false, scale: charH / 42, animTime: performance.now() });
+      if (this.offhand) this.drawItemIcon(ctx, this.offhand.id, p.x + p.w - 28, p.y + p.h - 40, 24);
+    }
+
+    stationOutputSlotRect() {
+      const layout = this.inventoryLayout();
+      if (!layout || !layout.work) return null;
+      const w = layout.work;
+      return { x: w.x + 360, y: w.y + 52, w: 42, h: 42 };
+    }
+
+    drawStationInventory(ctx) {
+      const layout = this.inventoryLayout();
+      ctx.fillStyle = "rgba(0,0,0,0.46)";
+      ctx.fillRect(0, 0, W, H);
+      if (layout.stationRecipe && this.stationUsesRecipeBook && this.stationUsesRecipeBook()) this.drawStationRecipePanel(ctx, layout);
+      this.drawStationWorkPanel(ctx, layout);
+      if (this.hand) {
+        const size = 30;
+        this.drawStack(ctx, this.hand, this.mouse.x - size / 2, this.mouse.y - size / 2, size);
+      }
+    }
+
+    drawStationRecipePanel(ctx, layout) {
+      const p = layout.stationRecipe;
+      if (!p) return;
+      this.drawPixelPanel(ctx, p.x, p.y, p.w, p.h, "rgba(8,12,22,0.92)", "#dce6f5");
+      ctx.fillStyle = "#fff6b3";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText("Recipe Book", p.x + 16, p.y + 32);
+      this.drawRecipeTabs(ctx);
+      this.drawCraftableToggle(ctx);
+      this.drawRecipeGrid(ctx);
+      this.drawRecipePageControls(ctx);
+    }
+
+    drawStationWorkPanel(ctx, layout) {
+      const p = layout.stationPanel;
+      const title = stationLabel(this.stationContext);
+      this.drawPixelPanel(ctx, p.x, p.y, p.w, p.h, "rgba(8,12,22,0.94)", "#dce6f5");
+      ctx.fillStyle = "#fff6b3";
+      ctx.font = "bold 18px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(title, p.x + p.w / 2, p.y + 28);
+      ctx.textAlign = "left";
+      this.drawUiButton(ctx, layout.closeButton.x, layout.closeButton.y, layout.closeButton.w, layout.closeButton.h, "×", true, this.pointInRect(this.mouse.x, this.mouse.y, layout.closeButton));
+      if (this.stationContext === "table") this.drawCraftingTableGui(ctx, layout);
+      else if (this.isFurnaceStation && this.isFurnaceStation()) this.drawFurnaceStationGui(ctx, layout);
+      else if (this.stationContext === "anvil") this.drawAnvilGui(ctx, layout);
+      else if (this.stationContext === "grindstone") this.drawGrindstoneGui(ctx, layout);
+      else if (this.stationContext === "stonecutter") this.drawStonecutterGui(ctx, layout);
+      else if (this.stationContext === "enchanting") this.drawEnchantingGui(ctx, layout);
+      else this.drawGenericStationGui(ctx, layout);
+      this.drawStationInventoryRows(ctx, layout);
+    }
+
+    drawStationInventoryRows(ctx, layout) {
+      ctx.fillStyle = "#cfe0f7";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("Inventory", layout.mainSlots[0].x, layout.mainSlots[0].y - 8);
+      for (const slot of layout.mainSlots) this.drawInventorySlotRef(ctx, { kind: "inventory", index: slot.index }, slot.x, slot.y, slot.size, false);
+      for (const slot of layout.hotbarSlots) this.drawInventorySlotRef(ctx, { kind: "hotbar", index: slot.index }, slot.x, slot.y, slot.size, slot.index === this.selectedHotbar);
+    }
+
+    drawStationArrow(ctx, x, y, w, progress) {
+      ctx.fillStyle = "rgba(150,160,175,0.42)";
+      ctx.fillRect(x, y + 10, w, 8);
+      ctx.beginPath();
+      ctx.moveTo(x + w, y + 4);
+      ctx.lineTo(x + w + 16, y + 14);
+      ctx.lineTo(x + w, y + 24);
+      ctx.closePath();
+      ctx.fill();
+      if (progress !== undefined) {
+        ctx.fillStyle = "#ffd86b";
+        ctx.fillRect(x, y + 10, Math.max(0, Math.min(w, w * progress)), 8);
+      }
+    }
+
+
+    drawStationSelectedRecipe(ctx, layout, yBase) {
+      if (!(this.stationUsesRecipeBook && this.stationUsesRecipeBook())) return;
+      const r = this.selectedRecipe();
+      const state = r ? this.recipeUiState(r) : null;
+      const can = state && state.key === "craftable";
+      const max = r ? this.maxCraftableRecipe(r) : 0;
+      const infoX = layout.stationPanel.x + 420;
+      const infoY = yBase || (layout.stationPanel.y + 72);
+      this.drawPixelPanel(ctx, infoX - 10, infoY - 6, 174, 126, "rgba(13,18,31,0.72)", "#5d6f8a");
+      if (!r) {
+        ctx.fillStyle = "#9fb0c8";
+        ctx.font = "12px monospace";
+        this.wrapText(ctx, "Pick a recipe from the left.", infoX, infoY + 20, 150, 14);
+        return;
+      }
+      this.drawItemIcon(ctx, r.output[0], infoX, infoY + 4, 36);
+      ctx.fillStyle = RARITY_COLORS[(ITEMS[r.output[0]] || {}).rarity] || "#ffffff";
+      ctx.font = "bold 12px monospace";
+      this.wrapText(ctx, ITEMS[r.output[0]].name, infoX + 46, infoY + 17, 110, 13);
+      ctx.fillStyle = state.color;
+      ctx.font = "10px monospace";
+      ctx.fillText(state.label, infoX, infoY + 56);
+      const rows = this.recipeIngredientRows(r);
+      for (let i = 0; i < Math.min(rows.length, 3); i++) {
+        const row = rows[i];
+        const have = row.fuel ? this.availableFuelUnits() : countItem(this.inventory, row.id);
+        const yy = infoY + 76 + i * 15;
+        this.drawItemIcon(ctx, row.id, infoX, yy - 11, 13);
+        ctx.fillStyle = have >= row.need ? "#7be989" : "#ff7d87";
+        ctx.fillText((row.fuel ? "Fuel" : ITEMS[row.id].name).slice(0, 11) + " " + have + "/" + row.need, infoX + 18, yy);
+      }
+      this.drawUiButton(ctx, layout.craftOne.x, layout.craftOne.y, layout.craftOne.w, layout.craftOne.h, "Craft", !!can, this.pointInRect(this.mouse.x, this.mouse.y, layout.craftOne));
+      this.drawUiButton(ctx, layout.craftMax.x, layout.craftMax.y, layout.craftMax.w, layout.craftMax.h, max > 1 ? "Max " + max : "Max", max > 0, this.pointInRect(this.mouse.x, this.mouse.y, layout.craftMax));
+    }
+
+    drawCraftingTableGui(ctx, layout) {
+      const c = layout.crafting;
+      ctx.fillStyle = "#cfe0f7";
+      ctx.font = "bold 13px monospace";
+      ctx.fillText("Crafting", c.x, c.y - 12);
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          const x = c.x + col * c.gap;
+          const y = c.y + row * c.gap;
+          this.drawInventorySlotRef(ctx, { kind: "craft", index: row * 3 + col }, x, y, c.size, false);
+        }
+      }
+      this.drawStationArrow(ctx, c.x + 136, c.y + 44, 48);
+      const out = layout.craftingOutput;
+      this.drawInventorySlotRef(ctx, { kind: "craftOutput" }, out.x, out.y, out.size, false);
+      this.drawStationSelectedRecipe(ctx, layout, layout.stationPanel.y + 68);
+    }
+
+    furnaceFuelRatio(s) {
+      if (!s || !(s.burn > 0)) return 0;
+      const max = Math.max(0.001, Number(s.burnMax || s.burn || 1));
+      return clamp(s.burn / max, 0, 1);
+    }
+
+    drawFuelFlame(ctx, x, y, pct, active) {
+      ctx.save();
+      ctx.fillStyle = "rgba(10,14,22,0.82)";
+      ctx.fillRect(x, y, 22, 28);
+      ctx.strokeStyle = "#5d6f8a";
+      ctx.strokeRect(x, y, 22, 28);
+      ctx.fillStyle = "rgba(80,88,100,0.55)";
+      ctx.fillRect(x + 7, y + 6, 8, 18);
+      if (pct > 0) {
+        const h = Math.max(2, Math.floor(18 * pct));
+        const baseY = y + 24 - h;
+        const flicker = active ? Math.sin(performance.now() / 95) * 1.5 : 0;
+        ctx.fillStyle = "#ff8b2a";
+        ctx.fillRect(x + 5, baseY, 12, h);
+        ctx.fillStyle = "#ffd86b";
+        ctx.fillRect(x + 8, baseY + 2 + flicker, 6, Math.max(1, h - 4));
+        ctx.fillStyle = "rgba(255,216,90,0.28)";
+        ctx.fillRect(x + 2, y + 3, 18, 22);
+      }
+      ctx.restore();
+    }
+
+    drawFurnaceStationGui(ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      const burnPct = this.furnaceFuelRatio(s);
+      const smeltPct = s ? clamp(s.progress || 0, 0, 1) : 0;
+      this.drawInventorySlotRef(ctx, { kind: "station", station: this.stationContext, slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: this.stationContext, slot: "fuel" }, map.fuel.x, map.fuel.y, map.fuel.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: this.stationContext, slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      this.drawFuelFlame(ctx, map.fuel.x + 10, map.fuel.y - 34, burnPct, smeltPct > 0);
+      this.drawStationArrow(ctx, map.input.x + 88, map.input.y + 36, 130, smeltPct);
+      if (s && s.smeltFlash > 0) {
+        ctx.fillStyle = "rgba(255,216,90," + (0.18 + s.smeltFlash * 0.65).toFixed(3) + ")";
+        ctx.fillRect(map.output.x - 4, map.output.y - 4, map.output.size + 8, map.output.size + 8);
+      }
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "11px monospace";
+      const label = burnPct > 0 ? ("Fuel " + Math.ceil((s && s.burn) || 0) + "s") : "Add fuel below";
+      ctx.fillText(label, map.fuel.x - 18, map.fuel.y + 66);
+    }
+
+    drawAnvilGui(ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      this.drawItemIcon(ctx, "anvil", w.x + 18, w.y - 4, 34);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "anvil", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "anvil", slot: "material" }, map.material.x, map.material.y, map.material.size, false);
+      ctx.fillStyle = "#9aa4b5";
+      ctx.font = "bold 34px monospace";
+      ctx.fillText("+", map.input.x + 58, map.input.y + 32);
+      this.drawStationArrow(ctx, map.material.x + 76, map.material.y + 10, 86);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "anvil", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "11px monospace";
+      ctx.fillText("Repair, combine, or make anvil-only gear.", w.x + 56, w.y + 150);
+    }
+
+    drawGrindstoneGui(ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      this.drawItemIcon(ctx, "grindstone", w.x + 18, w.y - 4, 34);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "grindstone", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "grindstone", slot: "material" }, map.material.x, map.material.y, map.material.size, false);
+      this.drawStationArrow(ctx, map.input.x + 82, map.input.y + 50, 120);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "grindstone", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "11px monospace";
+      ctx.fillText("Repair or remove enchantments.", w.x + 76, w.y + 156);
+    }
+
+    drawStonecutterGui(ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      this.drawItemIcon(ctx, "stonecutter", w.x + 18, w.y - 4, 34);
+      const s = this.activeStationSlotBag();
+      const list = this.stonecutterRecipesForInput(s && s.input && s.input.id);
+      this.drawPixelPanel(ctx, w.x + 12, w.y + 32, 222, 150, "rgba(255,255,255,0.10)", "#5d6f8a");
+      for (let i = 0; i < Math.min(list.length, 12); i++) {
+        const x = w.x + 22 + (i % 4) * 50;
+        const y = w.y + 44 + Math.floor(i / 4) * 50;
+        const selected = s && (s.selected === list[i].id || (!s.selected && i === 0));
+        this.drawSlotFrame(ctx, x, y, 42, selected, this.pointInBox(this.mouse.x, this.mouse.y, x, y, 42, 42));
+        this.drawItemIcon(ctx, list[i].output[0], x + 8, y + 8, 26);
+      }
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "stonecutter", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawStationArrow(ctx, map.input.x + 68, map.input.y + 10, 54);
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "stonecutter", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+    }
+
+    drawEnchantingGui(ctx, layout) {
+      const w = layout.work;
+      const map = this.stationSlotRects(layout);
+      const s = this.activeStationSlotBag();
+      this.drawItemIcon(ctx, "enchantingTable", w.x + 18, w.y - 4, 34);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "enchanting", slot: "input" }, map.input.x, map.input.y, map.input.size, false);
+      this.drawInventorySlotRef(ctx, { kind: "station", station: "enchanting", slot: "lapis" }, map.lapis.x, map.lapis.y, map.lapis.size, false);
+      for (let i = 0; i < 3; i++) {
+        const yy = w.y + 34 + i * 44;
+        const hover = this.pointInBox(this.mouse.x, this.mouse.y, w.x + 132, yy, 250, 34);
+        ctx.fillStyle = i === (s ? s.selected || 0 : 0) ? "rgba(181,101,255,0.34)" : "rgba(112,125,84,0.28)";
+        ctx.fillRect(w.x + 132, yy, 250, 34);
+        ctx.strokeStyle = hover ? "#fff6b3" : i === (s ? s.selected || 0 : 0) ? "#d98cff" : "#7be989";
+        ctx.strokeRect(w.x + 132, yy, 250, 34);
+        ctx.fillStyle = "#d8ff6b";
+        ctx.font = "bold 13px monospace";
+        ctx.fillText(String(i + 1), w.x + 142, yy + 22);
+        ctx.fillStyle = "#d9c7ff";
+        ctx.font = "bold 12px monospace";
+        ctx.fillText(i === 0 ? "Efficiency I" : i === 1 ? "Protection I" : "Unbreaking I", w.x + 170, yy + 22);
+        ctx.fillStyle = "#7be989";
+        ctx.fillText(String((i + 1) * 2), w.x + 350, yy + 22);
+      }
+      this.drawInventorySlotRef(ctx, { kind: "stationOutput", station: "enchanting", slot: "output" }, map.output.x, map.output.y, map.output.size, false);
+    }
+
+    drawGenericStationGui(ctx, layout) {
+      const w = layout.work;
+      ctx.fillStyle = "#9fb0c8";
+      ctx.font = "12px monospace";
+      this.wrapText(ctx, "This station has no custom actions yet.", w.x + 20, w.y + 60, w.w - 40, 16);
     }
 
     drawInventory(ctx) {
+      if (this.usingStationGui && this.usingStationGui()) {
+        this.drawStationInventory(ctx);
+        return;
+      }
       if (this.isCreative()) {
         this.drawCreativeInventory(ctx);
         return;
@@ -8432,12 +11624,18 @@
       this.drawMinecraftInventoryPanel(ctx, layout);
       const chest = this.chestOpen ? this.chests[this.chestOpen] : null;
       if (chest) {
-        ctx.fillStyle = "#ffd66b";
+        const chestLayout = this.currentChestLayout();
+        const tombstone = this.isOpenTombstone();
+        ctx.fillStyle = tombstone ? "#fff7bf" : "#ffd66b";
         ctx.font = "bold 14px monospace";
-        ctx.fillText("Chest", layout.chest.x, layout.chest.y - 12);
-        this.drawSlotGrid(ctx, chest, layout.chest.x, layout.chest.y, layout.chest.cols, layout.chest.rows, layout.chest.size, null);
+        ctx.fillText(tombstone ? "Tombstone" : "Chest", chestLayout.x, chestLayout.y - 12);
+        if (tombstone) {
+          const btn = this.tombstoneTransferButtonRect();
+          this.drawUiButton(ctx, btn.x, btn.y, btn.w, btn.h, "Transfer All", true, this.pointInRect(this.mouse.x, this.mouse.y, btn));
+        }
+        this.drawSlotGrid(ctx, chest, chestLayout.x, chestLayout.y, chestLayout.cols, chestLayout.rows, chestLayout.size, null);
       }
-      this.drawRecipeBook(ctx);
+      if (!this.chestOpen && !this.isOpenTombstone()) this.drawRecipeBook(ctx);
       if (this.hand) {
         const size = Math.max(32, Math.round(layout.mc.slot * 0.78));
         this.drawStack(ctx, this.hand, this.mouse.x - size / 2, this.mouse.y - size / 2, size);
@@ -8592,18 +11790,49 @@
       ctx.fillRect(p.x, p.y, p.w, p.h);
       ctx.strokeStyle = "rgba(0,0,0,0.36)";
       ctx.strokeRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = "#2b3348";
-      ctx.fillRect(p.x + p.w / 2 - 13, p.y + 38, 26, 55);
-      ctx.fillStyle = "#f0c29a";
-      ctx.fillRect(p.x + p.w / 2 - 12, p.y + 24, 24, 18);
-      ctx.fillStyle = "#455e8e";
-      ctx.fillRect(p.x + p.w / 2 - 22, p.y + 47, 10, 38);
-      ctx.fillRect(p.x + p.w / 2 + 12, p.y + 47, 10, 38);
-      ctx.fillStyle = "#273047";
-      ctx.fillRect(p.x + p.w / 2 - 9, p.y + 92, 8, 22);
-      ctx.fillRect(p.x + p.w / 2 + 4, p.y + 92, 8, 22);
-      if (this.offhand) {
-        this.drawItemIcon(ctx, this.offhand.id, p.x + p.w - 24, p.y + 50, 20);
+      const charH = Math.min(p.h - 12, 100);
+      const charW = charH * 22 / 42;
+      const char = { x: p.x + p.w / 2 - charW / 2, y: p.y + p.h - charH - 5, w: charW, h: charH, facing: 1 };
+      this.drawBlockboundCharacter(ctx, char, { bob: 0, hurt: false, facing: 1, held: this.getSelectedItem(), shadow: false, scale: charH / 42, animTime: performance.now() });
+      if (this.offhand) this.drawItemIcon(ctx, this.offhand.id, p.x + p.w - 28, p.y + p.h - 48, 22);
+    }
+
+    drawPlayerPreviewArmor(ctx, p) {
+      const armor = this.armor || {};
+      const cx = p.x + p.w / 2;
+      const drawBevel = (x, y, w, h, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+        ctx.fillStyle = "rgba(255,255,255,0.18)";
+        ctx.fillRect(Math.round(x + 3), Math.round(y + 3), Math.max(1, Math.round(w - 6)), 3);
+        ctx.fillStyle = "rgba(0,0,0,0.24)";
+        ctx.fillRect(Math.round(x), Math.round(y + h - 4), Math.round(w), 4);
+      };
+      if (armor.legs) {
+        const c = this.armorColorForStack(armor.legs);
+        drawBevel(cx - 12, p.y + 86, 11, 25, c);
+        drawBevel(cx + 3, p.y + 86, 11, 25, c);
+      }
+      if (armor.boots) {
+        const c = this.armorColorForStack(armor.boots);
+        drawBevel(cx - 14, p.y + 108, 14, 8, c);
+        drawBevel(cx + 2, p.y + 108, 14, 8, c);
+      }
+      if (armor.chest) {
+        const c = this.armorColorForStack(armor.chest);
+        drawBevel(cx - 17, p.y + 40, 34, 50, c);
+        drawBevel(cx - 26, p.y + 49, 10, 35, c);
+        drawBevel(cx + 16, p.y + 49, 10, 35, c);
+      }
+      if (armor.helmet) {
+        if (armor.helmet.id === "headTorch") {
+          ctx.fillStyle = "rgba(35,25,12,0.75)";
+          ctx.fillRect(cx - 13, p.y + 30, 26, 4);
+          this.drawItemIcon(ctx, "headTorch", cx - 8, p.y + 17, 16);
+        } else {
+          const c = this.armorColorForStack(armor.helmet);
+          drawBevel(cx - 15, p.y + 21, 30, 13, c);
+        }
       }
     }
 
@@ -8800,7 +12029,7 @@
 
     drawStationBadge(ctx, station, x, y) {
       if (station === "none") return;
-      ctx.fillStyle = station === "furnace" ? "#ff8b2a" : station === "anvil" ? "#b9c2cf" : "#d4a45d";
+      ctx.fillStyle = (station === "furnace" || station === "blast_furnace" || station === "smoker") ? "#ff8b2a" : (station === "anvil" || station === "grindstone") ? "#b9c2cf" : station === "enchanting" ? "#b565ff" : station === "stonecutter" ? "#9aa4b5" : "#d4a45d";
       ctx.fillRect(x, y, 10, 10);
       ctx.strokeStyle = "#11131c";
       ctx.strokeRect(x, y, 10, 10);
@@ -8953,11 +12182,12 @@
       ctx.fillText("Paused", W / 2, 120);
       ctx.textAlign = "left";
       const meta = this.worldMeta || {};
-      const objective = OBJECTIVES[this.objectiveIndex] ? OBJECTIVES[this.objectiveIndex].text : "Explore the world";
+      const achieved = OBJECTIVES.filter(o => o.done(this)).length;
+      const totalAchievements = OBJECTIVES.length;
       const info = [
         "World: " + (meta.name || "Unsaved World"),
         "Day " + (this.dayNumber || 1) + " | " + (meta.gameMode || this.gameMode()) + " | " + (this.settings.difficulty || "Normal"),
-        "Objective: " + objective
+        "Achievements: " + achieved + "/" + totalAchievements + "  |  Press K"
       ];
       ctx.font = "12px monospace";
       info.forEach((line, i) => {
@@ -9048,7 +12278,8 @@
       this.drawMenuBackdrop(ctx);
       this.buttons = [];
       if (this.menuMode === "worlds") this.drawWorldSelectMenu(ctx);
-      else if (this.menuMode === "createWorld") this.drawCreateWorldMenu(ctx);
+      else if (this.menuMode === "createWorld") this.drawCreateWorldMenu(ctx, false);
+      else if (this.menuMode === "editWorld") this.drawCreateWorldMenu(ctx, true);
       else if (this.menuMode === "settings" || this.menuMode === "settingsFromPause") this.drawSettingsMenu(ctx);
       else if (this.menuMode === "texturePacks") this.drawTexturePacksMenu(ctx, false);
       else if (this.menuMode === "controls") this.drawControlsMenu(ctx);
@@ -9102,7 +12333,6 @@
     }
 
     drawMainLanding(ctx) {
-      const list = this.loadWorldList();
       const titleY = 86 + Math.sin((this.menuPulse || 0) * 2.2) * 3;
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(0,0,0,0.35)";
@@ -9110,21 +12340,13 @@
       ctx.fillText("Blockbound Survival", W / 2 + 3, titleY + 3);
       ctx.fillStyle = "#fff7bf";
       ctx.fillText("Blockbound Survival", W / 2, titleY);
-      ctx.font = "14px monospace";
-      ctx.fillStyle = "#e7f2ff";
-      ctx.fillText("Made in GDevelop 5", W / 2, titleY + 27);
       ctx.textAlign = "left";
-      this.drawPixelPanel(ctx, 340, 142, 280, 330, "rgba(8,12,22,0.82)", "#dce6f5");
-      const playText = list.length ? "Play Last World" : "Play";
+      this.drawPixelPanel(ctx, 340, 168, 280, 244, "rgba(8,12,22,0.82)", "#dce6f5");
       this.buttons = [
-        this.button(380, 176, 200, 34, playText, () => this.startLastWorld()),
-        this.button(380, 218, 200, 34, "Worlds", () => { this.menuMode = "worlds"; }),
-        this.button(380, 260, 200, 34, "Create New World", () => { this.createWorldDraft = defaultWorldOptions(this.nextWorldName()); this.createWorldDraft.difficulty = this.settings.difficulty; this.createWorldDraft.texturePack = this.settings.texturePack; this.menuMode = "createWorld"; }),
-        this.button(380, 302, 200, 34, "Settings", () => { this.settingsTab = "Graphics"; this.menuMode = "settings"; }),
-        this.button(380, 344, 200, 34, "Texture Packs", () => { this.menuMode = "texturePacks"; }),
-        this.button(380, 386, 200, 34, "Controls", () => { this.menuMode = "controls"; }),
-        this.button(380, 428, 96, 30, "Credits", () => { this.menuMode = "credits"; }),
-        this.button(484, 428, 96, 30, "Quit", () => this.addNotification("Close the browser tab to quit."))
+        this.button(380, 202, 200, 38, "Play", () => { this.menuMode = "worlds"; }),
+        this.button(380, 252, 200, 38, "Settings", () => { this.settingsTab = "Graphics"; this.menuMode = "settings"; }),
+        this.button(380, 302, 200, 38, "Credits", () => { this.menuMode = "credits"; }),
+        this.button(380, 352, 200, 38, "Quit", () => this.addNotification("Close the browser tab to quit."))
       ];
       this.drawButtons(ctx);
       ctx.fillStyle = "#cfe0f7";
@@ -9138,101 +12360,622 @@
     drawWorldSelectMenu(ctx) {
       const worlds = this.loadWorldList();
       this.savedWorlds = worlds;
-      this.drawPixelPanel(ctx, 64, 52, 832, 438, "rgba(8,12,22,0.9)", "#dce6f5");
-      ctx.fillStyle = "#fff7bf";
-      ctx.font = "bold 28px monospace";
-      ctx.fillText("Worlds", 94, 92);
+      const panel = { x: 146, y: 42, w: 668, h: 456 };
+      const listX = panel.x + 34;
+      const listY = panel.y + 168;
+      const rowW = panel.w - 68;
+      const rowH = 58;
+      const pageSize = 4;
+      const addHiddenButton = (x, y, w, h, text, action, enabled) => {
+        const btn = this.button(x, y, w, h, text, action, enabled !== false);
+        btn.customDraw = true;
+        this.buttons.push(btn);
+        return btn;
+      };
+      const hoverRect = (btn) => btn.enabled !== false && this.pointInRect(this.mouse.x, this.mouse.y, btn);
+      const shadowText = (text, x, y, color, font, align) => {
+        ctx.textAlign = align || "left";
+        ctx.font = font;
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.fillText(text, x + 2, y + 2);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+        ctx.textAlign = "left";
+      };
+      const drawMenuButton = (btn, label, opts) => {
+        opts = opts || {};
+        const enabled = btn.enabled !== false;
+        const hover = hoverRect(btn);
+        const press = hover && this.mouse.down ? 1 : 0;
+        const x = btn.x + press;
+        const y = btn.y + press;
+        const fill = !enabled ? "rgba(45,50,62,0.78)" : hover ? "rgba(255,240,150,0.95)" : opts.primary ? "rgba(23,34,52,0.96)" : "rgba(16,22,34,0.92)";
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, btn.w, btn.h);
+        const texture = this.textureFor(hover ? "ui.buttonHover" : "ui.button");
+        if (texture) this.drawTextureImage(ctx, texture, x + 1, y + 1, btn.w - 2, btn.h - 2, enabled ? hover ? 0.34 : 0.22 : 0.1);
+        ctx.strokeStyle = !enabled ? "#536071" : hover ? "#ffffff" : "#8aa0bf";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, btn.w, btn.h);
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(x + 2, y + 2, btn.w - 4, 2);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(x + 2, y + btn.h - 4, btn.w - 4, 2);
+        ctx.fillStyle = !enabled ? "#8b95a8" : hover ? "#182036" : (opts.gold ? "#fff7bf" : "#f2f6ff");
+        ctx.font = opts.font || (btn.w < 120 ? "bold 12px monospace" : "bold 15px monospace");
+        ctx.textAlign = "center";
+        ctx.fillText(label || btn.text, x + btn.w / 2, y + btn.h / 2 + 5);
+        ctx.textAlign = "left";
+      };
+      const drawTab = (btn, title, count, selected) => {
+        const hover = hoverRect(btn);
+        ctx.fillStyle = selected ? "rgba(214,224,240,0.95)" : hover ? "rgba(96,112,132,0.92)" : "rgba(18,23,34,0.86)";
+        ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+        ctx.strokeStyle = selected ? "#ffffff" : "#5d6f8a";
+        ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+        ctx.fillStyle = selected ? "#111722" : "#dce6f5";
+        ctx.font = "bold 15px monospace";
+        ctx.fillText(title, btn.x + 44, btn.y + 21);
+        ctx.font = "bold 12px monospace";
+        ctx.fillText(String(count), btn.x + 44, btn.y + 38);
+        if (title === "Worlds") {
+          ctx.fillStyle = selected ? "#245db6" : "#4e77a9";
+          ctx.beginPath();
+          ctx.arc(btn.x + 22, btn.y + 22, 13, 0, TWO_PI);
+          ctx.fill();
+          ctx.fillStyle = selected ? "#42bf63" : "#83c969";
+          ctx.fillRect(btn.x + 16, btn.y + 17, 8, 5);
+          ctx.fillRect(btn.x + 23, btn.y + 25, 8, 5);
+        } else {
+          ctx.fillStyle = selected ? "#7d4f35" : "#9b6d4c";
+          ctx.fillRect(btn.x + 12, btn.y + 13, 22, 22);
+          ctx.fillStyle = "#e9bd8e";
+          ctx.fillRect(btn.x + 17, btn.y + 17, 13, 13);
+        }
+      };
+      const drawImportIcon = (btn) => {
+        const hover = hoverRect(btn);
+        const x = btn.x + (hover && this.mouse.down ? 1 : 0);
+        const y = btn.y + (hover && this.mouse.down ? 1 : 0);
+        ctx.strokeStyle = hover ? "#182036" : "#f2f6ff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + 22, y + 11);
+        ctx.lineTo(x + 22, y + 25);
+        ctx.moveTo(x + 14, y + 20);
+        ctx.lineTo(x + 22, y + 28);
+        ctx.lineTo(x + 30, y + 20);
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 12, y + 28, 20, 6);
+        ctx.lineWidth = 1;
+      };
+
+      this.drawPixelPanel(ctx, panel.x, panel.y, panel.w, panel.h, "rgba(8,12,22,0.91)", "#dce6f5");
+      shadowText("Worlds", panel.x + 34, panel.y + 36, "#fff7bf", "bold 26px monospace");
       ctx.fillStyle = "#cfe0f7";
       ctx.font = "12px monospace";
-      ctx.fillText("Saved worlds are stored separately. Most recent worlds appear first.", 94, 116);
-      const pageSize = 4;
+      ctx.fillText("Create, load, edit, export, or import local worlds.", panel.x + 34, panel.y + 58);
+
+      const backBtn = addHiddenButton(panel.x + panel.w - 118, panel.y + 24, 84, 30, "Back", () => this.closeMenuScreen());
+      const worldsTab = addHiddenButton(panel.x + 34, panel.y + 70, 168, 44, "Worlds", () => {}, false);
+      const friendsTab = addHiddenButton(panel.x + 214, panel.y + 70, 168, 44, "Friends", () => this.addNotification("Friends are not available in this build."));
+      drawTab(worldsTab, "Worlds", worlds.length, true);
+      drawTab(friendsTab, "Friends", 1, false);
+      drawMenuButton(backBtn, "Back");
+
+      const actionY = panel.y + 122;
+      const actionGap = 12;
+      const importW = 132;
+      const createW = rowW - importW - actionGap;
+      const createBtn = addHiddenButton(listX, actionY, createW, 38, "Create New", () => {
+        this.createWorldDraft = defaultWorldOptions(this.nextWorldName());
+        this.createWorldDraft.difficulty = this.settings.difficulty;
+        this.createWorldDraft.texturePack = this.settings.texturePack || "Imported";
+        this.createWorldTab = "General";
+        this.createWorldScroll = 0;
+        this.menuMode = "createWorld";
+      });
+      const importBtn = addHiddenButton(listX + createW + actionGap, actionY, importW, 38, "Import", () => this.importWorldFromFile());
+      drawMenuButton(createBtn, "Create New", { primary: true, gold: true, font: "bold 16px monospace" });
+      drawMenuButton(importBtn, "Import", { font: "bold 12px monospace" });
+      drawImportIcon(importBtn);
+
+      ctx.fillStyle = "rgba(18,23,34,0.72)";
+      ctx.fillRect(listX, listY, rowW, panel.y + panel.h - listY - 28);
+      ctx.strokeStyle = "#5d6f8a";
+      ctx.strokeRect(listX, listY, rowW, panel.y + panel.h - listY - 28);
+      shadowText("Saved Worlds", listX + 14, listY + 28, "#ffffff", "bold 17px monospace");
+
       const maxPage = Math.max(0, Math.ceil(worlds.length / pageSize) - 1);
       this.worldListScroll = clamp(this.worldListScroll || 0, 0, maxPage);
       const start = this.worldListScroll * pageSize;
       const visible = worlds.slice(start, start + pageSize);
+      const rowsY = listY + 42;
       if (!visible.length) {
+        ctx.fillStyle = "rgba(16,22,34,0.86)";
+        ctx.fillRect(listX + 12, rowsY, rowW - 24, rowH);
+        ctx.strokeStyle = "#8aa0bf";
+        ctx.strokeRect(listX + 12, rowsY, rowW - 24, rowH);
+        shadowText("No worlds found", listX + 30, rowsY + 26, "#ffffff", "bold 16px monospace");
         ctx.fillStyle = "#9fb0c8";
-        ctx.font = "bold 18px monospace";
-        ctx.fillText("No worlds found. Create a new world.", 250, 260);
+        ctx.font = "12px monospace";
+        ctx.fillText("Press Create New to start your first world, or Import a world file.", listX + 30, rowsY + 46);
       }
-      visible.forEach((meta, i) => this.drawWorldCard(ctx, meta, 94, 140 + i * 76, i));
-      this.buttons.push(
-        this.button(94, 448, 150, 30, "Create New World", () => { this.createWorldDraft = defaultWorldOptions(this.nextWorldName()); this.createWorldDraft.difficulty = this.settings.difficulty; this.menuMode = "createWorld"; }),
-        this.button(254, 448, 120, 30, "Import Text", () => this.importWorldFromPrompt()),
-        this.button(384, 448, 120, 30, "Import File", () => this.importWorldFromFile()),
-        this.button(608, 448, 68, 30, "Prev", () => { this.worldListScroll = Math.max(0, this.worldListScroll - 1); }, this.worldListScroll > 0),
-        this.button(684, 448, 68, 30, "Next", () => { this.worldListScroll = Math.min(maxPage, this.worldListScroll + 1); }, this.worldListScroll < maxPage),
-        this.button(762, 448, 92, 30, "Back", () => this.closeMenuScreen())
-      );
-      this.drawButtons(ctx);
+      visible.forEach((meta, i) => this.drawWorldCard(ctx, meta, listX + 12, rowsY + i * 62, i, rowW - 24, rowH));
+
+      if (maxPage > 0) {
+        const prev = addHiddenButton(panel.x + panel.w - 168, panel.y + panel.h - 44, 64, 28, "Prev", () => { this.worldListScroll = Math.max(0, this.worldListScroll - 1); }, this.worldListScroll > 0);
+        const next = addHiddenButton(panel.x + panel.w - 96, panel.y + panel.h - 44, 64, 28, "Next", () => { this.worldListScroll = Math.min(maxPage, this.worldListScroll + 1); }, this.worldListScroll < maxPage);
+        drawMenuButton(prev, "Prev", { font: "bold 11px monospace" });
+        drawMenuButton(next, "Next", { font: "bold 11px monospace" });
+        ctx.fillStyle = "#9fb0c8";
+        ctx.font = "11px monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("Page " + (this.worldListScroll + 1) + " / " + (maxPage + 1), panel.x + panel.w - 182, panel.y + panel.h - 26);
+        ctx.textAlign = "left";
+      }
     }
 
-    drawWorldCard(ctx, meta, x, y) {
-      this.drawPixelPanel(ctx, x, y, 760, 62, "rgba(13,18,31,0.86)", "#5d6f8a");
+    drawWorldCard(ctx, meta, x, y, index, w, h) {
+      w = w || 560;
+      h = h || 58;
+      const hoverMain = this.pointInBox(this.mouse.x, this.mouse.y, x, y, w - 52, h);
+      const rowFill = hoverMain ? "rgba(255,240,150,0.90)" : "rgba(16,22,34,0.92)";
+      ctx.fillStyle = rowFill;
+      ctx.fillRect(x, y, w, h);
+      const texture = this.textureFor(hoverMain ? "ui.buttonHover" : "ui.button");
+      if (texture) this.drawTextureImage(ctx, texture, x + 1, y + 1, w - 2, h - 2, hoverMain ? 0.26 : 0.16);
+      ctx.strokeStyle = hoverMain ? "#ffffff" : "#8aa0bf";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(x + 2, y + 2, w - 4, 2);
+      ctx.fillStyle = "rgba(0,0,0,0.30)";
+      ctx.fillRect(x + 2, y + h - 4, w - 4, 2);
+
+      const thumb = { x: x + 8, y: y + 6, w: 82, h: 46 };
       if (meta.thumbnail) {
         const img = new Image();
         img.src = meta.thumbnail;
-        if (img.complete) this.drawTextureImage(ctx, img, x + 8, y + 8, 76, 43, 1);
+        if (img.complete) this.drawTextureImage(ctx, img, thumb.x, thumb.y, thumb.w, thumb.h, 1);
+        else {
+          ctx.fillStyle = "#72b6eb";
+          ctx.fillRect(thumb.x, thumb.y, thumb.w, thumb.h);
+          ctx.fillStyle = "#58a84f";
+          ctx.fillRect(thumb.x, thumb.y + 30, thumb.w, 16);
+        }
       } else {
-        ctx.fillStyle = meta.difficulty === "Nightmare" ? "#4b205f" : "#5c8ec0";
-        ctx.fillRect(x + 8, y + 8, 76, 43);
+        ctx.fillStyle = meta.difficulty === "Nightmare" ? "#4b205f" : "#72b6eb";
+        ctx.fillRect(thumb.x, thumb.y, thumb.w, thumb.h);
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.fillRect(thumb.x + 8, thumb.y + 8, 26, 5);
+        ctx.fillRect(thumb.x + 44, thumb.y + 16, 24, 5);
         ctx.fillStyle = "#58a84f";
-        ctx.fillRect(x + 8, y + 34, 76, 17);
+        ctx.fillRect(thumb.x, thumb.y + 29, thumb.w, 17);
+        ctx.fillStyle = "#7a5132";
+        ctx.fillRect(thumb.x, thumb.y + 38, thumb.w, 8);
       }
-      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = hoverMain ? "#182036" : "#dce6f5";
+      ctx.strokeRect(thumb.x, thumb.y, thumb.w, thumb.h);
+
+      const titleX = x + 102;
+      const title = String(meta.name || "New World");
+      ctx.fillStyle = hoverMain ? "#182036" : "#ffffff";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText(title.length > 26 ? title.slice(0, 25) + "…" : title, titleX, y + 22);
+      ctx.fillStyle = hoverMain ? "#26334d" : "#9fb0c8";
       ctx.font = "bold 14px monospace";
-      ctx.fillText(meta.name, x + 98, y + 20);
-      ctx.font = "11px monospace";
-      ctx.fillStyle = "#cfe0f7";
-      ctx.fillText(meta.gameMode + " | " + meta.difficulty + " | Day " + (meta.days || 1) + " | " + friendlyDate(meta.lastPlayed), x + 98, y + 38);
-      ctx.fillStyle = "#9fb0c8";
-      ctx.fillText("Seed " + String(meta.seedText || meta.seed || "").slice(0, 22) + (meta.imported ? " | Imported" : ""), x + 98, y + 54);
-      const bx = x + 430;
-      this.buttons.push(
-        this.button(bx, y + 14, 58, 24, "Play", () => this.loadWorld(meta.id)),
-        this.button(bx + 64, y + 14, 72, 24, "Rename", () => { const v = window.prompt("Rename world:", meta.name); if (v) this.renameWorld(meta.id, v); }),
-        this.button(bx + 142, y + 14, 78, 24, "Duplicate", () => this.duplicateWorld(meta.id)),
-        this.button(bx + 226, y + 14, 64, 24, "Export", () => this.openExportWorld(meta.id)),
-        this.button(bx + 296, y + 14, 58, 24, "Delete", () => {
-          this.showChoicePopup("Delete World", "Delete " + meta.name + "? This cannot be undone.", [
-            { text: "Delete", action: () => { this.deleteWorld(meta.id); this.popup = null; } },
-            { text: "Cancel", action: () => { this.popup = null; } }
-          ]);
-        })
-      );
+      const details = (meta.gameMode || "Survival") + "  •  " + (meta.difficulty || "Normal");
+      ctx.fillText(details, titleX, y + 44);
+
+      const savedText = localStorage.getItem(WORLD_KEY_PREFIX + meta.id) || "";
+      const bytes = savedText.length * 2;
+      const sizeText = bytes > 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + "MB" : Math.max(1, Math.round(bytes / 1024)) + "KB";
+      const dateText = bedrockDate(meta.lastPlayed);
+      ctx.textAlign = "right";
+      ctx.fillStyle = hoverMain ? "#182036" : "#cfe0f7";
+      ctx.font = "bold 13px monospace";
+      ctx.fillText(dateText, x + w - 62, y + 22);
+      ctx.fillText(sizeText, x + w - 62, y + 43);
+      ctx.textAlign = "left";
+
+      const edit = this.button(x + w - 48, y, 48, h, "Edit World", () => {
+        this.openEditWorld(meta.id);
+      });
+      edit.customDraw = true;
+      this.buttons.push(edit);
+      const editHover = this.pointInRect(this.mouse.x, this.mouse.y, edit);
+      ctx.fillStyle = editHover ? "rgba(255,240,150,0.95)" : "rgba(18,23,34,0.96)";
+      ctx.fillRect(edit.x, edit.y, edit.w, edit.h);
+      ctx.strokeStyle = editHover ? "#ffffff" : "#8aa0bf";
+      ctx.strokeRect(edit.x, edit.y, edit.w, edit.h);
+      ctx.strokeStyle = editHover ? "#182036" : "#f2f6ff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(edit.x + 14, edit.y + 39);
+      ctx.lineTo(edit.x + 32, edit.y + 21);
+      ctx.stroke();
+      ctx.fillStyle = editHover ? "#182036" : "#f2f6ff";
+      ctx.fillRect(edit.x + 11, edit.y + 40, 10, 3);
+      ctx.fillRect(edit.x + 30, edit.y + 16, 7, 7);
+      ctx.lineWidth = 1;
+
+      const rowBtn = this.button(x, y, w - 52, h, "Play " + meta.name, () => this.loadWorld(meta.id));
+      rowBtn.customDraw = true;
+      this.buttons.push(rowBtn);
     }
 
-    drawCreateWorldMenu(ctx) {
-      const d = this.createWorldDraft || defaultWorldOptions(this.nextWorldName());
-      this.createWorldDraft = d;
-      this.drawPixelPanel(ctx, 150, 54, 660, 432, "rgba(8,12,22,0.91)", "#dce6f5");
-      ctx.fillStyle = "#fff7bf";
-      ctx.font = "bold 26px monospace";
-      ctx.fillText("Create New World", 190, 92);
+    drawCreateWorldMenu(ctx, editMode) {
+      editMode = !!editMode || this.menuMode === "editWorld";
+      const d = editMode ? (this.editWorldDraft || defaultWorldOptions(this.nextWorldName())) : (this.createWorldDraft || defaultWorldOptions(this.nextWorldName()));
+      if (editMode) this.editWorldDraft = d;
+      else this.createWorldDraft = d;
+      const tabKey = editMode ? "editWorldTab" : "createWorldTab";
+      const scrollKey = editMode ? "editWorldScroll" : "createWorldScroll";
+      this[tabKey] = this[tabKey] || "General";
+      const tabNames = ["General", "Advanced", "Multiplayer", "Cheats", "Resource Packs"];
+      if (!tabNames.includes(this[tabKey])) this[tabKey] = "General";
+      const activeTab = this[tabKey];
+      const scrollMax = this.createWorldScrollMax(activeTab);
+      this[scrollKey] = clamp(this[scrollKey] || 0, 0, scrollMax);
+      const contentScroll = this[scrollKey] || 0;
+      let activeButtonClip = null;
+      const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+      const addHiddenButton = (x, y, w, h, text, action, enabled) => {
+        const btn = this.button(x, y, w, h, text, action, enabled !== false);
+        btn.customDraw = true;
+        if (!activeButtonClip || rectsOverlap(btn, activeButtonClip)) this.buttons.push(btn);
+        return btn;
+      };
+      const hoverRect = (r) => this.pointInRect(this.mouse.x, this.mouse.y, r);
+      const mcFont = (size, bold) => (bold ? "bold " : "") + size + "px monospace";
+      const shadowText = (text, x, y, color, font, align) => {
+        ctx.textAlign = align || "left";
+        ctx.font = font;
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillText(text, x + 2, y + 2);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+        ctx.textAlign = "left";
+      };
+      const bevel = (x, y, w, h, fill, stroke, light, dark) => {
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = stroke || "#181818";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = light || "rgba(255,255,255,0.45)";
+        ctx.fillRect(x + 2, y + 2, w - 4, 3);
+        ctx.fillRect(x + 2, y + 2, 3, h - 4);
+        ctx.fillStyle = dark || "rgba(0,0,0,0.36)";
+        ctx.fillRect(x + 2, y + h - 5, w - 4, 3);
+        ctx.fillRect(x + w - 5, y + 2, 3, h - 4);
+        ctx.lineWidth = 1;
+      };
+      const drawMcButton = (btn, label, selected, enabled) => {
+        enabled = enabled !== false;
+        const hover = enabled && hoverRect(btn);
+        const press = hover && this.mouse.down ? 1 : 0;
+        const x = btn.x + press;
+        const y = btn.y + press;
+        const fill = !enabled ? "rgba(45,50,62,0.78)" : selected ? (hover ? "rgba(66,156,48,0.98)" : "rgba(49,139,36,0.96)") : hover ? "rgba(255,240,150,0.95)" : "rgba(16,22,34,0.92)";
+        const textColor = !enabled ? "#8b95a8" : hover && !selected ? "#182036" : "#f2f6ff";
+        bevel(x, y, btn.w, btn.h, fill, hover ? "#ffffff" : "#8aa0bf", "rgba(255,255,255,0.13)", "rgba(0,0,0,0.36)");
+        const texture = this.textureFor(hover ? "ui.buttonHover" : "ui.button");
+        if (texture) this.drawTextureImage(ctx, texture, x + 1, y + 1, btn.w - 2, btn.h - 2, enabled ? hover ? 0.32 : 0.18 : 0.08);
+        ctx.textAlign = "center";
+        ctx.font = mcFont(btn.w < 110 ? 13 : 15, true);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fillText(label, x + btn.w / 2 + 1, y + btn.h / 2 + 6);
+        ctx.fillStyle = textColor;
+        ctx.fillText(label, x + btn.w / 2, y + btn.h / 2 + 5);
+        ctx.textAlign = "left";
+      };
+      const drawGreenCreate = (btn, label) => {
+        const hover = hoverRect(btn);
+        bevel(btn.x, btn.y, btn.w, btn.h, hover ? "#44a72f" : "#348f27", "#10220d", "rgba(255,255,255,0.5)", "rgba(0,0,0,0.42)");
+        shadowText(label || "CREATE", btn.x + btn.w / 2, btn.y + 28, "#ffffff", mcFont(17, true), "center");
+      };
+      const sectionTitle = (label, x, y) => {
+        ctx.fillStyle = "#dce6f5";
+        ctx.font = mcFont(15, true);
+        ctx.fillText(label, x, y);
+      };
+      const divider = (y) => {
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fillRect(322, y, 560, 2);
+        ctx.fillStyle = "rgba(255,255,255,0.08)";
+        ctx.fillRect(322, y + 2, 560, 1);
+      };
+      const inputBox = (x, y, w, h, value, action, enabled) => {
+        enabled = enabled !== false;
+        const btn = addHiddenButton(x, y, w, h, "World Name", action, enabled);
+        const hover = enabled && hoverRect(btn);
+        ctx.fillStyle = !enabled ? "#20242d" : hover ? "#3a3a3a" : "#272727";
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = !enabled ? "#384354" : hover ? "#9b9b9b" : "#111";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+        ctx.lineWidth = 1;
+        ctx.fillStyle = enabled ? "#d9d9d9" : "#8b95a8";
+        ctx.font = mcFont(14, false);
+        const shown = String(value || "My World");
+        ctx.fillText(shown.length > 48 ? shown.slice(0, 47) + "…" : shown, x + 13, y + 28);
+      };
+      const twoChoice = (opts, selected, x, y, w, h, onSelect) => {
+        const bw = w / opts.length;
+        opts.forEach((opt, i) => {
+          const btn = addHiddenButton(x + i * bw, y, bw, h, opt, () => onSelect(opt));
+          drawMcButton(btn, opt, selected === opt);
+        });
+      };
+      const toggleRow = (label, value, x, y, action, note) => {
+        sectionTitle(label, x, y);
+        const btn = addHiddenButton(x + 330, y - 24, 190, 36, label, action);
+        drawMcButton(btn, value ? "On" : "Off", !!value);
+        if (note) {
+          ctx.fillStyle = "#c9c9c9";
+          ctx.font = mcFont(11, false);
+          this.wrapText(ctx, note, x, y + 18, 300, 13);
+        }
+      };
+      const optionRow = (label, value, x, y, action, note, enabled) => {
+        enabled = enabled !== false;
+        sectionTitle(label, x, y);
+        const btn = addHiddenButton(x + 280, y - 24, 240, 36, label, action, enabled);
+        drawMcButton(btn, value, false, enabled);
+        if (note) {
+          ctx.fillStyle = enabled ? "#c9c9c9" : "#8b95a8";
+          ctx.font = mcFont(11, false);
+          this.wrapText(ctx, note, x, y + 18, 270, 13);
+        }
+      };
+      const drawPreview = (x, y, w, h) => {
+        bevel(x, y, w, h, "#76b7f2", "#101010", "rgba(255,255,255,0.15)", "rgba(0,0,0,0.2)");
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, "#8dccff");
+        g.addColorStop(0.54, "#8dccff");
+        g.addColorStop(0.55, "#2e8251");
+        g.addColorStop(1, "#1d4e30");
+        ctx.fillStyle = g;
+        ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.fillRect(x + 28, y + 26, 78, 10);
+        ctx.fillRect(x + 82, y + 36, 54, 9);
+        ctx.fillRect(x + 168, y + 22, 64, 9);
+        ctx.fillRect(x + 218, y + 31, 36, 8);
+        ctx.fillStyle = "#5d9659";
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + h - 18); ctx.lineTo(x + 92, y + 86); ctx.lineTo(x + 178, y + h - 18); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#356e3e";
+        ctx.beginPath();
+        ctx.moveTo(x + 126, y + h - 18); ctx.lineTo(x + 226, y + 78); ctx.lineTo(x + w - 8, y + h - 18); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#2d75bd";
+        ctx.beginPath();
+        ctx.moveTo(x + 88, y + h - 8);
+        ctx.bezierCurveTo(x + 142, y + 118, x + 180, y + 88, x + w - 4, y + 70);
+        ctx.lineTo(x + w - 4, y + h - 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#bfa66b";
+        ctx.fillRect(x + 98, y + h - 27, 46, 8);
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+      };
+      const drawIcon = (name, x, y) => {
+        ctx.fillStyle = "#222";
+        ctx.fillRect(x, y, 24, 24);
+        ctx.strokeStyle = "#4f4f4f";
+        ctx.strokeRect(x, y, 24, 24);
+        if (name === "General") {
+          ctx.fillStyle = "#b46e38"; ctx.fillRect(x + 4, y + 4, 16, 16);
+          ctx.fillStyle = "#e6bd8d"; ctx.fillRect(x + 8, y + 6, 10, 10);
+          ctx.fillStyle = "#345f3a"; ctx.fillRect(x + 8, y + 15, 10, 4);
+        } else if (name === "Advanced") {
+          ctx.fillStyle = "#e4e4e4"; ctx.fillRect(x + 5, y + 4, 14, 16);
+          ctx.fillStyle = "#333"; ctx.fillRect(x + 7, y + 8, 10, 2); ctx.fillRect(x + 7, y + 13, 8, 2);
+        } else if (name === "Multiplayer") {
+          ctx.fillStyle = "#e7b98e"; ctx.fillRect(x + 3, y + 7, 9, 9); ctx.fillRect(x + 13, y + 5, 8, 8);
+          ctx.fillStyle = "#3d8b5b"; ctx.fillRect(x + 2, y + 16, 20, 5);
+        } else if (name === "Cheats") {
+          ctx.fillStyle = "#67d6ff"; ctx.fillRect(x + 3, y + 3, 8, 8);
+          ctx.fillStyle = "#ef5cff"; ctx.fillRect(x + 13, y + 5, 8, 8);
+          ctx.fillStyle = "#fff06b"; ctx.fillRect(x + 8, y + 14, 8, 8);
+        } else if (name === "Resource Packs") {
+          ctx.fillStyle = "#9b682d"; ctx.fillRect(x + 5, y + 5, 14, 14);
+          ctx.fillStyle = "#d3a463"; ctx.fillRect(x + 7, y + 7, 10, 3);
+        } else {
+          ctx.fillStyle = "#9c62c9"; ctx.fillRect(x + 4, y + 4, 16, 16);
+          ctx.fillStyle = "#c78cf0"; ctx.fillRect(x + 8, y + 8, 8, 8);
+        }
+      };
+
+      // Full-screen Blockbound-style layout.
+      const frame = { x: 34, y: 24, w: 892, h: 492 };
+      const leftPanel = { x: 64, y: 92, w: 238, h: 390 };
+      const contentPanel = { x: 322, y: 92, w: 604, h: 390 };
+      this.drawPixelPanel(ctx, frame.x, frame.y, frame.w, frame.h, "rgba(8,12,22,0.91)", "#dce6f5");
+      shadowText(editMode ? "Edit World" : "Create New World", W / 2, frame.y + 38, "#fff7bf", "bold 28px monospace", "center");
       ctx.fillStyle = "#cfe0f7";
       ctx.font = "12px monospace";
-      ctx.fillText("Choose the feel of this world before it is generated.", 190, 116);
-      const row = (label, value, x, y, action, enabled) => {
-        ctx.fillStyle = "#9fb0c8";
-        ctx.font = "11px monospace";
-        ctx.fillText(label, x, y - 6);
-        this.buttons.push(this.button(x, y, 270, 30, value, action, enabled !== false));
-      };
-      row("World Name", d.name, 190, 150, () => { const v = window.prompt("World name:", d.name); if (v) d.name = sanitizeWorldName(v); });
-      row("Seed", d.seed || "Random Seed", 500, 150, () => { const v = window.prompt("World seed:", d.seed || ""); if (v !== null) d.seed = String(v); });
-      row("Game Mode", d.gameMode, 190, 198, () => { d.gameMode = cycleValue(GAME_MODES, d.gameMode); if (d.gameMode === "Creative") d.keepInventory = true; });
-      row("Difficulty", d.difficulty, 500, 198, () => { d.difficulty = cycleValue(DIFFICULTIES, d.difficulty); if (d.difficulty === "Easy") d.keepInventory = true; if (d.difficulty === "Nightmare") d.keepInventory = false; });
-      row("World Size", d.worldSize, 190, 246, () => { d.worldSize = cycleValue(WORLD_SIZES, d.worldSize); });
-      row("Texture Pack", texturePackDisplayName(d.texturePack), 500, 246, () => { d.texturePack = cycleValue(TEXTURE_PACKS, d.texturePack); });
-      row("Structures", d.generateStructures ? "On" : "Off", 190, 294, () => { d.generateStructures = !d.generateStructures; });
-      row("Starting Chest", d.startingChest ? "On" : "Off", 500, 294, () => { d.startingChest = !d.startingChest; });
-      row("Keep Inventory", d.keepInventory ? "On" : "Off", 190, 342, () => { d.keepInventory = !d.keepInventory; });
-      row("Cheats", d.cheats ? "On" : "Off", 500, 342, () => { d.cheats = !d.cheats; });
-      this.buttons.push(
-        this.button(250, 420, 190, 34, "Create World", () => this.createWorldFromDraft()),
-        this.button(520, 420, 150, 34, "Back", () => this.closeMenuScreen())
-      );
-      this.drawButtons(ctx);
+      ctx.textAlign = "center";
+      ctx.fillText(editMode ? "Change this saved world's settings." : "Set up a local Blockbound world before you play.", W / 2, frame.y + 60);
+      ctx.textAlign = "left";
+      const back = addHiddenButton(frame.x + frame.w - 118, frame.y + 22, 84, 30, "Back", () => { this.menuMode = "worlds"; });
+      drawMcButton(back, "Back", false);
+
+      // Left preview + navigation.
+      this.drawPixelPanel(ctx, leftPanel.x, leftPanel.y, leftPanel.w, leftPanel.h, "rgba(18,23,34,0.72)", "#5d6f8a");
+      drawPreview(leftPanel.x + 18, leftPanel.y + 18, leftPanel.w - 36, 116);
+      const createBtn = addHiddenButton(leftPanel.x + 18, leftPanel.y + 140, leftPanel.w - 36, 38, editMode ? "Save Changes" : "Create World", () => editMode ? this.saveEditedWorldFromDraft() : this.createWorldFromDraft());
+      drawGreenCreate(createBtn, editMode ? "SAVE" : "CREATE");
+
+      let sy = leftPanel.y + 188;
+      tabNames.forEach((name) => {
+        const selected = activeTab === name;
+        const btn = addHiddenButton(leftPanel.x + 12, sy, leftPanel.w - 24, 29, name, () => { this[tabKey] = name; this[scrollKey] = 0; });
+        const hover = hoverRect(btn);
+        ctx.fillStyle = selected ? "rgba(214,224,240,0.95)" : hover ? "rgba(96,112,132,0.92)" : "rgba(16,22,34,0.92)";
+        ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+        ctx.strokeStyle = selected ? "#ffffff" : "#5d6f8a";
+        ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+        drawIcon(name, btn.x + 8, sy + 3);
+        shadowText(name, btn.x + 40, sy + 20, selected ? "#111722" : "#f2f6ff", mcFont(12, true));
+        sy += 31;
+      });
+
+      // Right content panel.
+      this.drawPixelPanel(ctx, contentPanel.x, contentPanel.y, contentPanel.w, contentPanel.h, "rgba(18,23,34,0.72)", "#5d6f8a");
+      const contentClip = { x: contentPanel.x + 6, y: contentPanel.y + 6, w: contentPanel.w - 54, h: contentPanel.h - 12 };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(contentClip.x, contentClip.y, contentClip.w, contentClip.h);
+      ctx.clip();
+      activeButtonClip = contentClip;
+      const contentX = 340;
+      const contentW = 520;
+      let y = 120 - contentScroll;
+
+      if (activeTab === "General") {
+        shadowText(editMode ? "Edit world settings" : "Welcome to world creation", contentX, y, "#f2f2f2", mcFont(15, true));
+        ctx.fillStyle = "#e0e0e0";
+        ctx.font = mcFont(12, false);
+        this.wrapText(ctx, editMode ? "Change the main settings for this saved Blockbound Survival world." : "Choose the main settings for your new Blockbound Survival world.", contentX, y + 21, contentW, 14);
+        y += 66;
+        divider(y);
+        y += 26;
+        sectionTitle("World Name", contentX, y);
+        inputBox(contentX, y + 12, contentW, 42, '"' + (d.name || "My World") + '"', () => {
+          const v = window.prompt("World name:", d.name || "My World");
+          if (v !== null) d.name = sanitizeWorldName(v);
+        });
+        y += 82;
+        divider(y);
+        y += 26;
+        sectionTitle("Game Mode", contentX, y);
+        twoChoice(["Survival", "Creative"], d.gameMode, contentX, y + 14, contentW, 46, (v) => {
+          d.gameMode = v;
+          if (v === "Creative") {
+            d.keepInventory = true;
+            d.cheats = true;
+          }
+        });
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(11, false);
+        const gameModeNote = d.gameMode === "Creative" ? "Build freely with quick access to items and safer testing." : "Explore a mysterious world where you build, collect, craft, and fight monsters.";
+        this.wrapText(ctx, gameModeNote, contentX, y + 75, contentW, 13);
+        y += 108;
+        divider(y);
+        y += 26;
+        sectionTitle("Difficulty", contentX, y);
+        twoChoice(["Peaceful", "Easy", "Normal", "Hard"], d.difficulty, contentX, y + 14, contentW, 46, (v) => {
+          d.difficulty = v;
+          if (v === "Easy") d.keepInventory = true;
+        });
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(11, false);
+        const diffNotes = {
+          Peaceful: "Hostile mobs are disabled and hunger is safer for relaxed building.",
+          Easy: "Hostile mobs are weaker. A good choice for casual survival.",
+          Normal: "Hostile mobs spawn and deal standard damage. Hunger can drain health down to half a heart.",
+          Hard: "Hostile mobs hit harder and survival is less forgiving."
+        };
+        this.wrapText(ctx, diffNotes[d.difficulty] || diffNotes.Normal, contentX, y + 75, contentW, 13);
+        y += 116;
+        if (editMode) {
+          divider(y);
+          y += 30;
+          sectionTitle("World Actions", contentX, y);
+          const exportBtn = addHiddenButton(contentX, y + 16, 250, 40, "Export World", () => this.openExportWorld(this.editWorldId));
+          const deleteBtn = addHiddenButton(contentX + 270, y + 16, 250, 40, "Delete World", () => {
+            const name = d.name || "this world";
+            if (window.confirm("Delete " + name + "? This cannot be undone.")) {
+              this.deleteWorld(this.editWorldId);
+              this.menuMode = "worlds";
+            }
+          });
+          drawMcButton(exportBtn, "Export", false);
+          drawMcButton(deleteBtn, "Delete", false);
+          ctx.fillStyle = "#ffb5b5";
+          ctx.font = mcFont(11, false);
+          this.wrapText(ctx, "Delete permanently removes this local world save.", contentX, y + 72, contentW, 13);
+        }
+      } else if (activeTab === "Advanced") {
+        shadowText("Advanced", contentX, y, "#f2f2f2", mcFont(18, true));
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(12, false);
+        ctx.fillText("Fine tune how your new world generates.", contentX, y + 24);
+        y += 64; divider(y); y += 36;
+        optionRow("World Size", d.worldSize, contentX, y, () => { if (!editMode) d.worldSize = cycleValue(WORLD_SIZES, d.worldSize); }, editMode ? "Locked for saved worlds." : "Bigger worlds take longer to generate but give you more space to explore.", !editMode);
+        y += 66;
+        optionRow("Starting Biome", d.startBiome || "Mixed", contentX, y, () => { if (!editMode) d.startBiome = cycleValue(START_BIOMES, d.startBiome || "Mixed"); }, editMode ? "Locked for saved worlds." : "Choose the biome around your spawn area.", !editMode);
+        y += 66;
+        inputBox(contentX + 280, y - 26, 240, 38, d.seed || "Random Seed", () => {
+          if (editMode) return;
+          const v = window.prompt("World seed:", d.seed || "");
+          if (v !== null) d.seed = String(v);
+        }, !editMode);
+        sectionTitle("Seed", contentX, y);
+        ctx.fillStyle = "#c9c9c9";
+        ctx.font = mcFont(11, false);
+        ctx.fillText(editMode ? "Seed is locked after the world is created." : "Leave blank for a random world.", contentX, y + 18);
+        y += 58; divider(y); y += 36;
+        ctx.fillStyle = "#c9c9c9";
+        ctx.font = mcFont(12, false);
+        this.wrapText(ctx, "Caves, ores, trees, and natural structures are always enabled so every world has proper survival content.", contentX, y, contentW, 15);
+      } else if (activeTab === "Multiplayer") {
+        shadowText("Multiplayer", contentX, y, "#f2f2f2", mcFont(18, true));
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(12, false);
+        this.wrapText(ctx, "This build saves worlds locally in the browser. Multiplayer can be added later, but this screen is laid out ready for it.", contentX, y + 26, contentW, 15);
+        y += 90; divider(y); y += 40;
+        optionRow("World Access", "Offline", contentX, y, () => this.addNotification("Multiplayer is not available in this build."), "Only you can play this world right now.");
+        y += 66;
+        optionRow("Visible to LAN Players", "Off", contentX, y, () => this.addNotification("LAN discovery is not available yet."), "Placeholder for a future multiplayer update.");
+      } else if (activeTab === "Cheats") {
+        shadowText("Cheats", contentX, y, "#f2f2f2", mcFont(18, true));
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(12, false);
+        this.wrapText(ctx, "Turn cheats on for testing, experimenting, and creative commands.", contentX, y + 26, contentW, 15);
+        y += 88; divider(y); y += 42;
+        toggleRow("Cheats", d.cheats, contentX, y, () => { d.cheats = !d.cheats; }, "Allows command-style features and easier testing.");
+        y += 58;
+        toggleRow("Keep Inventory", d.keepInventory, contentX, y, () => { d.keepInventory = !d.keepInventory; }, "Keep your items when you die.");
+        y += 58;
+        toggleRow("Starting Chest", d.startingChest, contentX, y, () => { d.startingChest = !d.startingChest; }, "Spawn with a small useful starter chest.");
+      } else if (activeTab === "Resource Packs") {
+        shadowText("Resource Packs", contentX, y, "#f2f2f2", mcFont(18, true));
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(12, false);
+        this.wrapText(ctx, "Choose which texture pack this world should use.", contentX, y + 26, contentW, 15);
+        y += 90; divider(y); y += 42;
+        sectionTitle("Active Texture Pack", contentX, y);
+        twoChoice(["Minecraft", "Default"], texturePackDisplayName(d.texturePack || "Imported"), contentX, y + 14, contentW, 46, (v) => { d.texturePack = v === "Minecraft" ? "Imported" : "Default"; });
+        ctx.fillStyle = "#d5d5d5";
+        ctx.font = mcFont(11, false);
+        this.wrapText(ctx, d.texturePack === "Default" ? "Uses the fallback built-in pixel art." : "Uses the Minecraft block and item textures when available.", contentX, y + 75, contentW, 13);
+      }
+      activeButtonClip = null;
+      ctx.restore();
+      if (scrollMax > 0) {
+        const trackX = contentPanel.x + contentPanel.w - 22;
+        const trackY = contentPanel.y + 48;
+        const trackH = contentPanel.h - 96;
+        ctx.fillStyle = "rgba(6,10,18,0.76)";
+        ctx.fillRect(trackX, trackY, 8, trackH);
+        ctx.strokeStyle = "#5d6f8a";
+        ctx.strokeRect(trackX, trackY, 8, trackH);
+        const knobH = Math.max(34, Math.floor(trackH * (trackH / (trackH + scrollMax))));
+        const knobY = trackY + Math.floor((trackH - knobH) * (contentScroll / scrollMax));
+        ctx.fillStyle = "#8aa0bf";
+        ctx.fillRect(trackX + 1, knobY, 6, knobH);
+        const up = addHiddenButton(contentPanel.x + contentPanel.w - 34, contentPanel.y + 12, 30, 26, "Scroll Up", () => { this[scrollKey] = clamp((this[scrollKey] || 0) - 38, 0, scrollMax); }, contentScroll > 0);
+        const down = addHiddenButton(contentPanel.x + contentPanel.w - 34, contentPanel.y + contentPanel.h - 38, 30, 26, "Scroll Down", () => { this[scrollKey] = clamp((this[scrollKey] || 0) + 38, 0, scrollMax); }, contentScroll < scrollMax);
+        drawMcButton(up, "▲", false, contentScroll > 0);
+        drawMcButton(down, "▼", false, contentScroll < scrollMax);
+      }
     }
 
     drawSettingsSidebar(ctx, sidebar) {
@@ -9381,7 +13124,7 @@
       } else if (this.settingsTab === "Gameplay") {
         b(0, 0, "Difficulty " + this.settings.difficulty, () => { this.settings.difficulty = cycleValue(DIFFICULTIES, this.settings.difficulty); if (this.worldMeta) this.worldMeta.difficulty = this.settings.difficulty; });
         b(1, 0, "Autosave " + this.settings.autoSaveInterval + "s", () => { this.settings.autoSaveInterval = this.settings.autoSaveInterval >= 300 ? 60 : this.settings.autoSaveInterval + 60; });
-        b(0, 1, "Objectives " + (this.settings.showObjectives ? "On" : "Off"), () => { this.settings.showObjectives = !this.settings.showObjectives; });
+        b(0, 1, "Achievements K", () => { this.questOpen = !this.questOpen; });
         b(1, 1, "Auto Pickup " + (this.settings.autoPickup ? "On" : "Off"), () => { this.settings.autoPickup = !this.settings.autoPickup; });
         b(0, 2, "Damage Numbers " + (this.settings.showDamageNumbers ? "On" : "Off"), () => { this.settings.showDamageNumbers = !this.settings.showDamageNumbers; });
         b(1, 2, "HUD Scale " + this.settings.hudScale.toFixed(1), () => { this.settings.hudScale = this.settings.hudScale >= 1.3 ? 0.8 : Math.round((this.settings.hudScale + 0.1) * 10) / 10; });
@@ -9410,11 +13153,11 @@
       const report = this.textureReport();
       const x = content.x + 18;
       const y = content.y + 68;
-      const currentLabel = this.settings.texturePack === "Imported" ? "Local item/block textures" : "Default game art";
+      const currentLabel = this.settings.texturePack === "Imported" ? "Minecraft textures" : "Default";
       ctx.fillStyle = "#cfe0f7";
       ctx.font = "11px monospace";
       ctx.fillText("Current: " + currentLabel + " | " + report.loaded + "/" + report.total + " matches", x, y - 12);
-      ctx.fillText("The texture pack only changes items and blocks.", x, y + 6);
+      ctx.fillText("The texture pack changes the item and block artwork.", x, y + 6);
       const preview = [
         ["Grass", "block." + BLOCK.GRASS],
         ["Stone", "block." + BLOCK.STONE],
@@ -9436,8 +13179,8 @@
         ctx.fillText(p[0], px, py + 54);
       });
       this.buttons.push(
-        this.button(x, y + 122, 152, 30, "Use Local Textures", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
-        this.button(x + 166, y + 122, 142, 30, "Use Default Art", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
+        this.button(x, y + 122, 152, 30, "Use Minecraft", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
+        this.button(x + 166, y + 122, 142, 30, "Use Default", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
         this.button(x + 322, y + 122, 110, 30, "Reload", () => this.reloadTextures())
       );
     }
@@ -9447,14 +13190,14 @@
       const x = insideSettings ? 120 : 190;
       const y = insideSettings ? 178 : 108;
       const report = this.textureReport();
-      const currentLabel = this.settings.texturePack === "Imported" ? "Local item/block textures" : "Default game art";
+      const currentLabel = this.settings.texturePack === "Imported" ? "Minecraft textures" : "Default";
       ctx.fillStyle = "#fff7bf";
       ctx.font = "bold 22px monospace";
       ctx.fillText("Texture Packs", x, y);
       ctx.fillStyle = "#cfe0f7";
       ctx.font = "12px monospace";
       ctx.fillText("Current: " + currentLabel + " | Style: " + this.settings.textureStyle, x, y + 28);
-      ctx.fillText("Local item/block matches: " + report.loaded + "/" + report.total + " | Missing fallback entries: " + report.missing.length, x, y + 48);
+      ctx.fillText("Minecraft texture matches: " + report.loaded + "/" + report.total + " | Missing fallback entries: " + report.missing.length, x, y + 48);
       ctx.fillText("Inventory, buttons, HUD, and menus always use the built-in GUI.", x, y + 68);
       const preview = [
         ["Grass", "block." + BLOCK.GRASS],
@@ -9479,8 +13222,8 @@
       });
       const by = y + 184;
       this.buttons.push(
-        this.button(x, by, 160, 30, "Use Local Textures", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
-        this.button(x + 176, by, 160, 30, "Use Default Art", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
+        this.button(x, by, 160, 30, "Use Minecraft", () => { this.settings.texturePack = "Imported"; this.saveSettings(); }),
+        this.button(x + 176, by, 160, 30, "Use Default", () => { this.settings.texturePack = "Default"; this.saveSettings(); }),
         this.button(x + 352, by, 140, 30, "Reload", () => this.reloadTextures())
       );
       if (!insideSettings) {
@@ -9706,6 +13449,518 @@
       if (line) ctx.fillText(line, x, y);
     }
   }
+
+
+
+  // Patch 29 gameplay extensions.
+  BlockboundGame.prototype.itemToolKind = function (id, data) {
+    data = data || (id && ITEMS[id]);
+    if (!data) return "";
+    if (data.hammer) return "hammer";
+    if (data.toolKind) return String(data.toolKind).toLowerCase();
+    const text = String((id || "") + " " + (data.name || "")).toLowerCase();
+    if (text.includes("pickaxe")) return "pickaxe";
+    if (text.includes("axe") && !text.includes("pickaxe")) return "axe";
+    if (text.includes("shovel")) return "shovel";
+    if (text.includes("hoe")) return "hoe";
+    if (text.includes("shears")) return "shears";
+    if (text.includes("hammer")) return "hammer";
+    return data.type === "Tool" ? "tool" : "";
+  };
+
+  BlockboundGame.prototype.requiredToolKindForBlock = function (id, block, miningWall) {
+    if (miningWall) return "hammer";
+    block = block || BLOCKS[id];
+    if (!block) return "";
+    if (block.preferredTool) return block.preferredTool;
+    const name = String(block.name || "").toLowerCase();
+    if (block.station || name.includes("stone") || name.includes("ore") || name.includes("deepslate") || name.includes("cobble") || name.includes("brick") || name.includes("basalt") || name.includes("blackstone") || name.includes("furnace") || name.includes("anvil")) return "pickaxe";
+    if (name.includes("log") || name.includes("wood") || name.includes("planks") || name.includes("door") || name.includes("chest") || name.includes("crafting table") || name.includes("bookshelf")) return "axe";
+    if (name.includes("dirt") || name.includes("grass") || name.includes("sand") || name.includes("snow") || name.includes("gravel") || name.includes("clay")) return "shovel";
+    if (name.includes("leaves") || name.includes("leaf") || name.includes("vine") || name.includes("fern") || name.includes("flower") || name.includes("bush") || name.includes("grass")) return "shears";
+    return "";
+  };
+
+  BlockboundGame.prototype.toolKindCanBreak = function (heldKind, neededKind, id, block) {
+    if (!neededKind) return true;
+    if (!heldKind) return true; // bare hands can still slowly punch basic blocks.
+    if (heldKind === neededKind) return true;
+    if (neededKind === "shears" && (heldKind === "axe" || heldKind === "hoe")) return true;
+    if (neededKind === "axe" && heldKind === "shears" && block && /leaves|leaf|vine/i.test(block.name || "")) return true;
+    return false;
+  };
+
+  BlockboundGame.prototype.playerFluidId = function () {
+    if (!this.player) return BLOCK.AIR;
+    const p = this.player;
+    const points = [
+      [p.x + p.w / 2, p.y + p.h * 0.25],
+      [p.x + p.w / 2, p.y + p.h * 0.55],
+      [p.x + p.w / 2, p.y + p.h - 4]
+    ];
+    for (const [px, py] of points) {
+      const id = this.getBlock(Math.floor(px / TILE), Math.floor(py / TILE));
+      if (id === BLOCK.LAVA) return BLOCK.LAVA;
+      if (id === BLOCK.WATER) return BLOCK.WATER;
+    }
+    return BLOCK.AIR;
+  };
+
+  const __bbPatch29UpdatePlayer = BlockboundGame.prototype.updatePlayer;
+  BlockboundGame.prototype.updatePlayer = function (dt) {
+    const beforeFluid = this.playerFluidId ? this.playerFluidId() : BLOCK.AIR;
+    __bbPatch29UpdatePlayer.call(this, dt);
+    if (!this.player || this.isCreative()) return;
+    const fluid = this.playerFluidId ? this.playerFluidId() : beforeFluid;
+    const p = this.player;
+    if (fluid === BLOCK.WATER) {
+      p.air = Math.max(0, (p.air === undefined ? 10 : p.air) - dt);
+      if (p.air <= 0) {
+        p.drownTick = (p.drownTick || 0) + dt;
+        if (p.drownTick >= 1) {
+          p.drownTick = 0;
+          this.damagePlayer(2, "drowning", true);
+        }
+      }
+    } else {
+      p.air = Math.min(10, (p.air === undefined ? 10 : p.air) + dt * 3);
+      p.drownTick = 0;
+    }
+  };
+
+  const __bbPatch29DrawBlock = BlockboundGame.prototype.drawBlock;
+  BlockboundGame.prototype.drawBlock = function (ctx, id, x, y) {
+    const b = BLOCKS[id];
+    if (b && (b.slab || b.stairs)) {
+      ctx.save();
+      const tex = this.textureFor("block." + id) || (b.baseBlock ? this.textureFor("block." + b.baseBlock) : null);
+      if (b.slab) {
+        if (tex) this.drawTextureImage(ctx, tex, x, y + TILE / 2, TILE, TILE / 2);
+        else { ctx.fillStyle = b.color || "#777"; ctx.fillRect(x, y + TILE / 2, TILE, TILE / 2); }
+        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.fillRect(x, y + TILE - 4, TILE, 4);
+        ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.fillRect(x + 2, y + TILE / 2 + 2, TILE - 4, 2);
+        ctx.restore();
+        return;
+      }
+      // Draw a simple stair silhouette, rising left-to-right for now.
+      ctx.beginPath();
+      ctx.rect(x, y + TILE / 2, TILE / 2, TILE / 2);
+      ctx.rect(x + TILE / 2, y, TILE / 2, TILE);
+      ctx.clip();
+      if (tex) this.drawTextureImage(ctx, tex, x, y, TILE, TILE);
+      else { ctx.fillStyle = b.color || "#777"; ctx.fillRect(x, y, TILE, TILE); }
+      ctx.fillStyle = "rgba(0,0,0,0.26)"; ctx.fillRect(x, y + TILE - 4, TILE, 4);
+      ctx.fillStyle = "rgba(0,0,0,0.16)"; ctx.fillRect(x + TILE / 2, y + TILE / 2 - 2, TILE / 2, 2);
+      ctx.restore();
+      return;
+    }
+    return __bbPatch29DrawBlock.call(this, ctx, id, x, y);
+  };
+
+  BlockboundGame.prototype.addTreesAndDecorations = function () {
+    const placeTree = (x, surfaceY, biome) => {
+      const logBlock = BLOCK.NATURAL_TREE_LOG || BLOCK.WOOD;
+      const leavesBlock = BLOCK.NATURAL_TREE_LEAVES || BLOCK.LEAVES;
+      const height = 4 + Math.floor(this.rand() * (biome === "Forest" ? 5 : 3));
+      const shape = Math.floor(this.rand() * 4);
+      for (let y = surfaceY - height; y < surfaceY; y++) if (this.inWorld(x, y) && this.world[y][x] === BLOCK.AIR) this.world[y][x] = logBlock;
+      const top = surfaceY - height;
+      const leafRects = shape === 0 ? [[-2, -2, 2, 1], [-1, -3, 1, -3]]
+        : shape === 1 ? [[-3, -1, 3, 0], [-2, -3, 2, -2], [-1, -4, 1, -4]]
+        : shape === 2 ? [[-2, -4, 2, 0], [-3, -2, 3, -1]]
+        : [[-1, -5, 1, -4], [-2, -3, 2, -1], [-3, -1, 3, 0]];
+      for (const [x1, y1, x2, y2] of leafRects) {
+        for (let yy = top + y1; yy <= top + y2; yy++) {
+          for (let xx = x + x1; xx <= x + x2; xx++) {
+            if (!this.inWorld(xx, yy) || this.world[yy][xx] !== BLOCK.AIR) continue;
+            if (Math.abs(xx - x) + Math.abs(yy - top) > 6 && this.rand() < 0.45) continue;
+            this.world[yy][xx] = leavesBlock;
+          }
+        }
+      }
+      // Small branch variation.
+      if (this.rand() < 0.45) {
+        const dir = this.rand() < 0.5 ? -1 : 1;
+        const by = surfaceY - 2 - Math.floor(this.rand() * Math.max(1, height - 2));
+        if (this.inWorld(x + dir, by) && this.world[by][x + dir] === BLOCK.AIR) this.world[by][x + dir] = logBlock;
+      }
+      return 3 + Math.floor(height / 2);
+    };
+
+    for (let x = 4; x < WORLD_W - 4; x++) {
+      const biome = this.biomeAtTile(x);
+      const surfaceY = this.surface[x];
+      if (!this.inWorld(x, surfaceY) || this.world[surfaceY][x] === BLOCK.AIR) continue;
+      const treeChance = biome === "Forest" ? 0.22 : biome === "Plains" ? 0.09 : biome === "Snow" ? 0.065 : 0.012;
+      if (biome === "Desert" && this.rand() < 0.035 && this.inWorld(x, surfaceY - 1)) {
+        const cactusHeight = 2 + Math.floor(this.rand() * 3);
+        for (let y = surfaceY - cactusHeight; y < surfaceY; y++) if (this.inWorld(x, y)) this.world[y][x] = BLOCK.CACTUS || BLOCK.GRASS_DECOR;
+        x += 1;
+      } else if (this.rand() < treeChance) {
+        x += placeTree(x, surfaceY, biome);
+      } else if (biome !== "Desert" && biome !== "Corrupted" && this.rand() < 0.12 && this.inWorld(x, surfaceY - 1)) {
+        const flowers = [BLOCK.FLOWER, BLOCK.GRASS_DECOR, BLOCK.DANDELION, BLOCK.POPPY, BLOCK.BLUE_ORCHID, BLOCK.ALLIUM, BLOCK.FERN, BLOCK.SHORT_GRASS, BLOCK.TALL_GRASS, BLOCK.LARGE_FERN].filter(Boolean);
+        this.world[surfaceY - 1][x] = flowers[Math.floor(this.rand() * flowers.length)] || BLOCK.GRASS_DECOR;
+      }
+    }
+  };
+
+
+
+  // Patch 30: creative menu sorting/grouping, in-air facing, and chest render cleanup.
+  function patch30VariantIndex(id, name) {
+    const text = (String(id || "") + " " + String(name || "")).toLowerCase();
+    const order = [
+      "oak", "spruce", "birch", "jungle", "acacia", "dark oak", "darkoak", "mangrove", "cherry", "bamboo",
+      "crimson", "warped", "stone", "cobblestone", "deepslate", "cobbled deepslate", "blackstone", "brick", "sandstone", "nether"
+    ];
+    for (let i = 0; i < order.length; i++) {
+      const key = order[i];
+      if (text.indexOf(key) !== -1) return i;
+    }
+    return 99;
+  }
+
+  function patch30CreativeGroup(id) {
+    const data = ITEMS[id] || {};
+    const name = String(data.name || id || "");
+    const lower = (id + " " + name).toLowerCase();
+    const type = data.type || "";
+
+    if (type === "Spawn Egg" || /spawn\s*egg/.test(lower)) return "70_spawn_eggs";
+    if (/log\b|stem\b|hyphae\b/.test(lower)) return "10_logs";
+    if (/planks\b/.test(lower)) return "11_planks";
+    if (/stairs\b/.test(lower)) return "12_stairs";
+    if (/slab\b/.test(lower)) return "13_slabs";
+    if (/wall\b/.test(lower) && !/background/.test(lower)) return "14_walls";
+    if (/door\b/.test(lower)) return "15_doors";
+    if (/fence|gate|ladder|platform/.test(lower)) return "16_building_parts";
+    if (/glass|pane|bars/.test(lower)) return "17_glass";
+    if (/crafting table|furnace|blast furnace|smoker|anvil|enchanting table|grindstone|stonecutter|chest|portal frame/.test(lower)) return "20_utility_blocks";
+    if (/ore\b/.test(lower)) return "25_ores";
+    if (/stone|cobble|deepslate|andesite|diorite|granite|tuff|basalt|blackstone|calcite/.test(lower)) return "02_stone";
+    if (/dirt|grass block|mud|sand|gravel|snow|clay|corruption/.test(lower)) return "01_terrain";
+    if (/leaves|leaf/.test(lower)) return "31_leaves";
+    if (/sapling|flower|tulip|grass|fern|vine|mushroom|cactus/.test(lower)) return "32_plants";
+    if (type === "Tool") {
+      if (/pickaxe/.test(lower)) return "40_pickaxes";
+      if (/axe/.test(lower) && !/pickaxe/.test(lower)) return "41_axes";
+      if (/shovel/.test(lower)) return "42_shovels";
+      if (/hoe/.test(lower)) return "43_hoes";
+      if (/hammer/.test(lower)) return "44_hammers";
+      if (/shears/.test(lower)) return "45_shears";
+      if (/bucket/.test(lower)) return "46_buckets";
+      return "49_tools";
+    }
+    if (type === "Weapon") return "50_weapons";
+    if (type === "Shield") return "51_shields";
+    if (type === "Armor") {
+      if (/helmet|head torch/.test(lower)) return "60_armor_helmet";
+      if (/chestplate/.test(lower)) return "61_armor_chest";
+      if (/legging/.test(lower)) return "62_armor_legs";
+      if (/boots/.test(lower)) return "63_armor_boots";
+      return "64_armor";
+    }
+    if (type === "Food" || /apple|berry|bread|meat|cake|stew|pork|beef|chicken|fish|carrot|potato/.test(lower)) return "80_food";
+    if (type === "Material" || type === "Coin") return "90_materials";
+    return "99_other";
+  }
+
+  function patch30MaterialRank(id, name) {
+    const text = (String(id || "") + " " + String(name || "")).toLowerCase();
+    const order = ["wooden", "wood", "stone", "copper", "iron", "gold", "golden", "diamond", "crystal", "netherite", "shadow"];
+    for (let i = 0; i < order.length; i++) if (text.indexOf(order[i]) !== -1) return i;
+    return patch30VariantIndex(id, name);
+  }
+
+  function patch30CreativeSortKey(id) {
+    const data = ITEMS[id] || {};
+    const name = String(data.name || id || "");
+    const cat = BlockboundGame.prototype.creativeItemCategory ? BlockboundGame.prototype.creativeItemCategory.call({ normalizeCreativeCategory: v => v }, id) : "misc";
+    const group = patch30CreativeGroup(id);
+    const variant = String(patch30VariantIndex(id, name)).padStart(3, "0");
+    const material = String(patch30MaterialRank(id, name)).padStart(3, "0");
+    const lower = name.toLowerCase();
+    // Bedrock-like: keep families together, then order variants/materials inside each family.
+    return cat + "|" + group + "|" + (group.indexOf("armor") === 0 || group.indexOf("4") === 0 || group.indexOf("5") === 0 ? material : variant) + "|" + lower + "|" + id;
+  }
+
+  const __bbPatch30CreativeItemCategory = BlockboundGame.prototype.creativeItemCategory;
+  BlockboundGame.prototype.creativeItemCategory = function (id) {
+    const data = ITEMS[id];
+    if (!data) return "misc";
+    const lower = (id + " " + (data.name || "")).toLowerCase();
+    if (data.type === "Spawn Egg" || /spawn\s*egg/.test(lower)) return "nature";
+    if (data.type === "Food") return "nature";
+    if (data.type === "Tool" || data.type === "Weapon" || data.type === "Armor" || data.type === "Shield") return "tools";
+    if (/leaf|leaves|sapling|flower|tulip|grass|fern|vine|mushroom|cactus|egg/.test(lower)) return "nature";
+    if (data.place || data.wallPlace) return "building";
+    return __bbPatch30CreativeItemCategory ? __bbPatch30CreativeItemCategory.call(this, id) : "misc";
+  };
+
+  BlockboundGame.prototype.creativeAllItemIds = function () {
+    return Object.keys(ITEMS)
+      .filter(id => ITEMS[id] && !ITEMS[id].hidden)
+      .sort((a, b) => {
+        const ka = patch30CreativeSortKey(a);
+        const kb = patch30CreativeSortKey(b);
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+  };
+
+  const __bbPatch30ResetCreative = BlockboundGame.prototype.resetCreativeInventoryState;
+  BlockboundGame.prototype.resetCreativeInventoryState = function () {
+    if (__bbPatch30ResetCreative) __bbPatch30ResetCreative.call(this);
+    this.creativePage = 0;
+    this.creativeScroll = 0;
+    this.creativeScrollTarget = 0;
+  };
+
+  const __bbPatch30DrawPlayer = BlockboundGame.prototype.drawPlayer;
+  BlockboundGame.prototype.drawPlayer = function (ctx) {
+    const p = this.player;
+    if (!p) return __bbPatch30DrawPlayer.call(this, ctx);
+    if (p.invuln > 0 && Math.floor(performance.now() / 80) % 2 === 0) return;
+    const movingHoriz = Math.abs(p.vx) > 20;
+    // Use the side/run pose whenever the player has horizontal movement, even in the air.
+    // This stops the character snapping back to the front pose while jumping or falling sideways.
+    const bob = p.grounded && movingHoriz ? Math.sin(performance.now() / 80) * 2 : 0;
+    const hurt = p.recentDamage > 0 ? Math.sin(performance.now() / 45) > 0 : false;
+    this.drawBlockboundCharacter(ctx, p, { bob, hurt, facing: p.facing, held: this.getSelectedItem(), shadow: true, running: movingHoriz, animTime: performance.now() });
+    if ((p.spawnProtection || 0) > 0) {
+      ctx.strokeStyle = "rgba(120,210,255,0.65)";
+      ctx.strokeRect(p.x - 4, p.y - 4, p.w + 12, p.h + 8);
+    }
+    this.drawPlayerShield(ctx, p, bob);
+  };
+
+  const __bbPatch30UpdatePlayer = BlockboundGame.prototype.updatePlayer;
+  BlockboundGame.prototype.updatePlayer = function (dt) {
+    const leftInput = this.keys && (this.keys.a || this.keys.arrowleft);
+    const rightInput = this.keys && (this.keys.d || this.keys.arrowright);
+    __bbPatch30UpdatePlayer.call(this, dt);
+    if (!this.player) return;
+    if (leftInput && !rightInput) this.player.facing = -1;
+    if (rightInput && !leftInput) this.player.facing = 1;
+  };
+
+  const __bbPatch30UpdateCreativeFlight = BlockboundGame.prototype.updateCreativeFlight;
+  BlockboundGame.prototype.updateCreativeFlight = function (dt) {
+    const leftInput = this.keys && (this.keys.a || this.keys.arrowleft);
+    const rightInput = this.keys && (this.keys.d || this.keys.arrowright);
+    __bbPatch30UpdateCreativeFlight.call(this, dt);
+    if (!this.player) return;
+    if (leftInput && !rightInput) this.player.facing = -1;
+    if (rightInput && !leftInput) this.player.facing = 1;
+  };
+
+  BlockboundGame.prototype.drawFixedChestBlock = function (ctx, x, y) {
+    // Draw a clean full-tile chest, avoiding the old tiny/embedded chest look.
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.24)";
+    ctx.fillRect(x + 3, y + TILE - 5, TILE - 6, 4);
+    const tex = this.textureFor("block.chest") || this.textureFor("item.chest");
+    if (tex) {
+      // Fill the tile with the texture, then add depth so it reads as a world block rather than a UI item.
+      this.drawTextureImage(ctx, tex, x, y, TILE, TILE);
+      ctx.fillStyle = "rgba(0,0,0,0.12)";
+      ctx.fillRect(x, y + TILE - 5, TILE, 5);
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(x + 3, y + 3, TILE - 6, 2);
+    } else {
+      ctx.fillStyle = "#6b3f1f"; ctx.fillRect(x + 2, y + 6, TILE - 4, TILE - 10);
+      ctx.fillStyle = "#a66a32"; ctx.fillRect(x + 4, y + 5, TILE - 8, 8);
+      ctx.fillStyle = "#4a2d18"; ctx.fillRect(x + 2, y + 15, TILE - 4, 4);
+      ctx.fillStyle = "#f5d46b"; ctx.fillRect(x + 13, y + 13, 6, 8);
+      ctx.fillStyle = "#2b1a10"; ctx.fillRect(x + 2, y + 6, TILE - 4, 2);
+      ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.strokeRect(x + 2, y + 5, TILE - 4, TILE - 9);
+    }
+    ctx.restore();
+  };
+
+  const __bbPatch30DrawBlock = BlockboundGame.prototype.drawBlock;
+  BlockboundGame.prototype.drawBlock = function (ctx, id, x, y) {
+    if (id === BLOCK.CHEST) {
+      const tileX = Math.floor(x / TILE);
+      const tileY = Math.floor(y / TILE);
+      const key = tileX + "," + tileY;
+      if (!(this.tombstones && this.tombstones[key])) {
+        this.drawFixedChestBlock(ctx, x, y);
+        return;
+      }
+    }
+    return __bbPatch30DrawBlock.call(this, ctx, id, x, y);
+  };
+
+
+
+  // Patch 31: Creative HUD cleanup, achievements, Help settings, no-chat-in-menus, and Wanderer removal.
+  if (!SETTINGS_TABS.some(tab => tab.id === "Help")) {
+    SETTINGS_TABS.push({ id: "Help", label: "Help", group: "General", icon: "help" });
+  }
+
+  function patch31AchievementProgress(game) {
+    const total = OBJECTIVES.length || 1;
+    const done = OBJECTIVES.filter(o => o.done(game)).length;
+    return { done, total };
+  }
+
+  const __bb31DrawSurvivalHud = BlockboundGame.prototype.drawSurvivalHud;
+  BlockboundGame.prototype.drawSurvivalHud = function (ctx) {
+    if (!this.player) return;
+    if (this.isCreative && this.isCreative()) {
+      // Creative mode should feel like Minecraft: no hearts, armour bar, or hunger bar.
+      const mode = this.settings && this.settings.hudPosition || "Classic Bottom";
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(22, mode === "Top Left" ? 104 : 18, 160, 20);
+      ctx.fillStyle = "#fff";
+      ctx.font = "13px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText((this.isNight() ? "Night " : "Day ") + this.dayNumber + " | " + this.weather, 30, mode === "Top Left" ? 119 : 33);
+      return;
+    }
+    return __bb31DrawSurvivalHud.call(this, ctx);
+  };
+
+  BlockboundGame.prototype.drawWanderer = function () {
+    // Removed completely by request. Kept as no-op so old save/runtime calls cannot crash.
+  };
+
+  const __bb31UpdateObjective = BlockboundGame.prototype.updateObjective;
+  BlockboundGame.prototype.updateObjective = function () {
+    // Keep the old progress checks as achievement unlock checks, but do not display objective HUD text.
+    return __bb31UpdateObjective.call(this);
+  };
+
+  const __bb31DrawSettingsSidebar = BlockboundGame.prototype.drawSettingsSidebar;
+  BlockboundGame.prototype.drawSettingsSidebar = function (ctx, sidebar) {
+    let y = sidebar.y;
+    let group = "";
+    const rowH = 28;
+    const rowGap = 4;
+    const groupH = 14;
+    for (const tab of SETTINGS_TABS) {
+      if (tab.group !== group) {
+        group = tab.group;
+        ctx.fillStyle = "#d7e3f6";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText(group, sidebar.x, y + 9);
+        y += groupH;
+      }
+      const selected = this.settingsTab === tab.id;
+      const hover = this.pointInBox(this.mouse.x, this.mouse.y, sidebar.x, y, sidebar.w, rowH);
+      ctx.fillStyle = selected ? "rgba(214,224,240,0.95)" : hover ? "rgba(96,112,132,0.92)" : "rgba(186,190,196,0.82)";
+      ctx.fillRect(sidebar.x, y, sidebar.w, rowH);
+      ctx.strokeStyle = selected ? "#ffffff" : "#37465f";
+      ctx.strokeRect(sidebar.x, y, sidebar.w, rowH);
+      ctx.fillStyle = selected ? "#111722" : "#202938";
+      ctx.font = "bold 10px monospace";
+      this.drawSettingsCategoryIcon(ctx, tab.icon, sidebar.x + 8, y + 6, 16, selected);
+      ctx.fillText(tab.label, sidebar.x + 34, y + 18);
+      const nav = this.button(sidebar.x, y, sidebar.w, rowH, tab.label, () => { this.settingsTab = tab.id; }, !selected);
+      nav.customDraw = true;
+      this.buttons.push(nav);
+      y += rowH + rowGap;
+    }
+  };
+
+  BlockboundGame.prototype.drawHelpSettingsContent = function (ctx, content) {
+    const x = content.x + 18;
+    let y = content.y + 68;
+    const lines = [
+      "Movement: A/D or arrows move, Space jumps, double-tap Space flies in Creative.",
+      "Inventory: E opens inventory. In Creative, use the tabs and mouse wheel to scroll.",
+      "Use/Interact: aim at a block with the mouse and press F.",
+      "Mining: pickaxes mine stone/ores, axes mine wood, shovels mine dirt/sand/gravel.",
+      "Walls: use hammers to break background wall blocks.",
+      "Building: place blocks, slabs, stairs, doors, chests, stations, water, and lava.",
+      "Fluids: swim in water, watch oxygen, and avoid lava damage.",
+      "Stations: crafting table, furnace, blast furnace, smoker, anvil, grindstone, stonecutter, enchanting table.",
+      "Creative: no survival bars, unlimited catalogue, F4 switches game mode.",
+      "Chat/Commands: T or / opens chat only during normal gameplay. Try /help.",
+      "Achievements: press K during gameplay to open the achievement screen.",
+      "Saving: worlds autosave, and F5 saves manually."
+    ];
+    ctx.fillStyle = "#fff7bf";
+    ctx.font = "bold 15px monospace";
+    ctx.fillText("Blockbound Help", x, y - 24);
+    ctx.fillStyle = "#9fb0c8";
+    ctx.font = "10px monospace";
+    ctx.fillText("Quick guide for controls, survival, building, stations, and menus.", x, y - 8);
+    ctx.font = "11px monospace";
+    for (const line of lines) {
+      const wrapped = this.wrapText(ctx, "• " + line, x, y, content.w - 36, 14) || [];
+      y += Math.max(18, wrapped.length * 14 + 4);
+      if (y > content.y + content.h - 8) break;
+    }
+  };
+
+  const __bb31DrawSettingsMenu = BlockboundGame.prototype.drawSettingsMenu;
+  BlockboundGame.prototype.drawSettingsMenu = function (ctx) {
+    if (this.settingsTab !== "Help") return __bb31DrawSettingsMenu.call(this, ctx);
+    if (this.menuMode === "settingsFromPause") this.returnToPause = true;
+    const panel = { x: 66, y: 42, w: 828, h: 456 };
+    const sidebar = { x: 96, y: 112, w: 220, h: 332 };
+    const content = { x: 338, y: 112, w: 516, h: 310 };
+    this.drawPixelPanel(ctx, panel.x, panel.y, panel.w, panel.h, "rgba(8,12,22,0.91)", "#dce6f5");
+    ctx.fillStyle = "#fff7bf";
+    ctx.font = "bold 26px monospace";
+    ctx.fillText("Settings", 96, 82);
+    ctx.fillStyle = "#cfe0f7";
+    ctx.font = "12px monospace";
+    ctx.fillText("Choose a category on the left.", 96, 102);
+    this.drawSettingsSidebar(ctx, sidebar);
+    this.drawPixelPanel(ctx, content.x, content.y, content.w, content.h, "rgba(18,23,34,0.72)", "#5d6f8a");
+    this.drawHelpSettingsContent(ctx, content);
+    this.buttons.push(
+      this.button(338, 448, 120, 30, "Apply", () => this.saveSettings()),
+      this.button(470, 448, 150, 30, "Reset Defaults", () => this.resetSettings()),
+      this.button(754, 448, 100, 30, "Back", () => this.closeMenuScreen())
+    );
+    this.drawButtons(ctx);
+  };
+
+  BlockboundGame.prototype.drawQuestMenu = function (ctx) {
+    const box = { x: Math.round(W / 2 - 250), y: 70, w: 500, h: 390 };
+    this.drawPixelPanel(ctx, box.x, box.y, box.w, box.h, "rgba(5,8,15,0.93)", "#dce6f5");
+    const progress = patch31AchievementProgress(this);
+    ctx.fillStyle = "#fff7bf";
+    ctx.font = "bold 22px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("Achievements", box.x + 24, box.y + 38);
+    ctx.fillStyle = "#9fb0c8";
+    ctx.font = "11px monospace";
+    ctx.fillText("Progress " + progress.done + "/" + progress.total + "  •  Press K or Esc to close", box.x + 24, box.y + 58);
+    const startY = box.y + 86;
+    const rowH = 34;
+    for (let i = 0; i < OBJECTIVES.length; i++) {
+      const ach = OBJECTIVES[i];
+      const done = ach.done(this);
+      const y = startY + i * rowH;
+      if (y > box.y + box.h - 38) break;
+      ctx.fillStyle = done ? "rgba(38,84,50,0.82)" : "rgba(22,28,42,0.82)";
+      ctx.fillRect(box.x + 22, y, box.w - 44, rowH - 4);
+      ctx.strokeStyle = done ? "#7be989" : "#5d6f8a";
+      ctx.strokeRect(box.x + 22, y, box.w - 44, rowH - 4);
+      ctx.fillStyle = done ? "#7be989" : "#8898ad";
+      ctx.font = "bold 16px monospace";
+      ctx.fillText(done ? "✓" : "□", box.x + 34, y + 21);
+      ctx.fillStyle = done ? "#ffffff" : "#cfe0f7";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText(ach.text, box.x + 64, y + 21);
+    }
+    ctx.textAlign = "left";
+  };
+
+  const __bb31HandleKeyPress = BlockboundGame.prototype.handleKeyPress;
+  BlockboundGame.prototype.handleKeyPress = function (key, event) {
+    if (this.questOpen && (key === "escape" || key === "k")) {
+      this.questOpen = false;
+      if (event) event.preventDefault();
+      return;
+    }
+    return __bb31HandleKeyPress.call(this, key, event);
+  };
 
   function mount(options) {
     return new BlockboundGame(options || {});
