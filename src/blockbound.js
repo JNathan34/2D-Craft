@@ -23159,7 +23159,8 @@
       const root = allStates62();
       const room = room62(game) || (snapshot && snapshot.room) || "";
       const worldId = (snapshot && snapshot.worldMeta && snapshot.worldMeta.id) || (snapshot && snapshot.worldId) || worldId62(game) || "";
-      const byWorld = worldId ? root.byWorld[stateKey62(worldId)] : null;
+      const byWorldRaw = worldId ? root.byWorld[stateKey62(worldId)] : null;
+      const byWorld = byWorldRaw && (!room || !byWorldRaw.room || byWorldRaw.room === room) ? byWorldRaw : null;
       const byRoom = room ? root.byRoom[stateKey62(room)] : null;
       if (byWorld && byRoom) return (Number(byWorld.savedAt) || 0) >= (Number(byRoom.savedAt) || 0) ? byWorld : byRoom;
       return byWorld || byRoom || null;
@@ -24934,6 +24935,230 @@
     };
 
     setTimeout(function () { log66("info", "loaded", PATCH66); }, 500);
+  })();
+
+  // Patch 67: room-safe joiner recovery and multiplayer heartbeat.
+  // Prevents camera-looking freezes after joins and records a tiny health line so the
+  // next copied log shows whether the update loop, socket, camera, or packets stalled.
+  (function () {
+    const PATCH67 = "mp-room-safe-heartbeat-2026-06-14";
+    const HEARTBEAT_MS = 6000;
+
+    function now67() { return Date.now ? Date.now() : new Date().getTime(); }
+    function clamp67(v, a, b) {
+      v = Number(v);
+      if (!Number.isFinite(v)) v = 0;
+      return Math.max(a, Math.min(b, v));
+    }
+    function msg67(raw) { return raw && raw.data && typeof raw.data === "object" ? raw.data : raw; }
+    function state67(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); }
+      catch (e) { return game.multiplayerState || {}; }
+    }
+    function room67(game) {
+      try {
+        const m = state67(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+    function role67(game) {
+      const m = state67(game);
+      return (m && (m.mode || (m.host ? "host" : "join"))) || "";
+    }
+    function connected67(game) {
+      try {
+        const m = state67(game);
+        const t = game.multiplayerTransport || {};
+        const wsOpen = !!(t.ws && typeof WebSocket !== "undefined" && t.ws.readyState === WebSocket.OPEN);
+        return !!(m && m.connected && (wsOpen || t.channel));
+      } catch (e) { return false; }
+    }
+    function log67(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) window.BB_DEBUG.log(level || "log", "Patch67", args.join(" "));
+        else if (typeof console !== "undefined") (console[level] || console.log).apply(console, ["Patch67"].concat(args));
+      } catch (e) {}
+    }
+    function bump67(game, dir, type) {
+      type = String(type || "other");
+      const key = "__bb67" + dir;
+      const counts = game[key] || (game[key] = { player: 0, patch: 0, chunk: 0, clock: 0, ping: 0, other: 0 });
+      if (type === "player") counts.player++;
+      else if (type === "worldPatch") counts.patch++;
+      else if (/^worldSnapshot/.test(type)) counts.chunk++;
+      else if (type === "clock") counts.clock++;
+      else if (type === "ping" || type === "pong") counts.ping++;
+      else counts.other++;
+    }
+    function profile67(game) {
+      try {
+        const p = game.ensurePlayerProfile ? game.ensurePlayerProfile() : {};
+        return {
+          username: String(p.username || p.name || "Player").slice(0, 16),
+          skinTone: p.skinTone,
+          hairColor: p.hairColor,
+          shirtColor: p.shirtColor,
+          pantsColor: p.pantsColor,
+          accentColor: p.accentColor,
+          style: p.style || "Explorer"
+        };
+      } catch (e) {
+        return { username: "Player" };
+      }
+    }
+    function playerPacket67(game) {
+      try {
+        if (game.multiplayerPlayerPacket) return game.multiplayerPlayerPacket();
+      } catch (e) {}
+      const p = game.player || {};
+      return {
+        x: Math.round(Number(p.x) || 0),
+        y: Math.round(Number(p.y) || 0),
+        w: Math.round(Number(p.w) || 22),
+        h: Math.round(Number(p.h) || 42),
+        vx: Math.round(Number(p.vx) || 0),
+        vy: Math.round(Number(p.vy) || 0),
+        facing: (Number(p.facing) || 1) < 0 ? -1 : 1,
+        grounded: !!p.grounded,
+        health: Math.round(Number(p.health) || 0),
+        held: ""
+      };
+    }
+    function sendKeepalive67(game, dt) {
+      try {
+        if (!connected67(game) || !game.player || game.state !== "playing") return;
+        game.__bb67KeepaliveTimer = (game.__bb67KeepaliveTimer || 0) + Math.max(0, Math.min(Number(dt) || 0, 0.1));
+        const p = game.player || {};
+        const moving = Math.abs(Number(p.vx) || 0) > 8 || Math.abs(Number(p.vy) || 0) > 8;
+        const rate = moving ? 0.33 : 1.6;
+        if (game.__bb67KeepaliveTimer < rate) return;
+        game.__bb67KeepaliveTimer = 0;
+        if (game.multiplayerSend) game.multiplayerSend({ type: "player", profile: profile67(game), player: playerPacket67(game), keepalive: true });
+      } catch (e) {}
+    }
+    function rescueCamera67(game) {
+      try {
+        if (!game || !game.player || !game.camera || game.state !== "playing" || !connected67(game)) return;
+        const p = game.player;
+        if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) return;
+        const worldW = Math.max(1, game.world && game.world[0] ? game.world[0].length : WORLD_W);
+        const worldH = Math.max(1, game.world ? game.world.length : WORLD_H);
+        const maxCamX = Math.max(0, worldW * TILE - W);
+        const maxCamY = Math.max(0, worldH * TILE - H);
+        const targetX = clamp67((Number(p.x) || 0) + (Number(p.w) || 22) / 2 - W / 2, 0, maxCamX);
+        const targetY = clamp67((Number(p.y) || 0) + (Number(p.h) || 42) / 2 - H / 2, 0, maxCamY);
+        const camBad = !Number.isFinite(Number(game.camera.x)) || !Number.isFinite(Number(game.camera.y));
+        const offscreen = Math.abs((Number(game.camera.x) || 0) - targetX) > W * 0.85 || Math.abs((Number(game.camera.y) || 0) - targetY) > H * 0.85;
+        if (camBad || offscreen) {
+          game.camera.x = targetX;
+          game.camera.y = targetY;
+          game.__bb67CameraRescues = (game.__bb67CameraRescues || 0) + 1;
+          if (!game.__bb67LastCameraRescueLog || now67() - game.__bb67LastCameraRescueLog > 5000) {
+            game.__bb67LastCameraRescueLog = now67();
+            log67("warn", "camera recentered", "room=" + room67(game), "p=" + Math.round(p.x) + "," + Math.round(p.y), "cam=" + Math.round(targetX) + "," + Math.round(targetY));
+          }
+        }
+      } catch (e) {}
+    }
+    function heartbeat67(game) {
+      try {
+        if (!connected67(game) || !game.player || game.state !== "playing") return;
+        const n = now67();
+        if (n - (game.__bb67LastHeartbeat || 0) < HEARTBEAT_MS) return;
+        game.__bb67LastHeartbeat = n;
+        const m = state67(game);
+        const t = game.multiplayerTransport || {};
+        const ws = t.ws;
+        const recv = game.__bb67Recv || {};
+        const sent = game.__bb67Sent || {};
+        const p = game.player || {};
+        const cam = game.camera || {};
+        const remotes = Object.keys(game.remotePlayers || {}).length;
+        const chunks = game.__bb66SnapshotChunks ? Object.keys(game.__bb66SnapshotChunks).length : 0;
+        const queued = game.__bb66SnapshotQueue ? game.__bb66SnapshotQueue.length : 0;
+        log67("info",
+          "heartbeat",
+          "role=" + (role67(game) || "?"),
+          "room=" + (room67(game) || "?"),
+          "state=" + (game.state || "?"),
+          "fps=" + Math.round(Number(game.fps) || 0),
+          "players=" + (m.players || remotes + 1),
+          "p=" + Math.round(Number(p.x) || 0) + "," + Math.round(Number(p.y) || 0),
+          "v=" + Math.round(Number(p.vx) || 0) + "," + Math.round(Number(p.vy) || 0),
+          "cam=" + Math.round(Number(cam.x) || 0) + "," + Math.round(Number(cam.y) || 0),
+          "remote=" + remotes,
+          "ws=" + (ws ? ws.readyState : "local"),
+          "buf=" + (ws ? Math.round(Number(ws.bufferedAmount) || 0) : 0),
+          "q=" + queued + "/" + chunks,
+          "sentP=" + (sent.player || 0),
+          "recvP=" + (recv.player || 0),
+          "recvPatch=" + (recv.patch || 0),
+          "rescues=" + (game.__bb67CameraRescues || 0)
+        );
+        game.__bb67Recv = { player: 0, patch: 0, chunk: 0, clock: 0, ping: 0, other: 0 };
+        game.__bb67Sent = { player: 0, patch: 0, chunk: 0, clock: 0, ping: 0, other: 0 };
+      } catch (e) {}
+    }
+
+    const oldSend67 = BlockboundGame.prototype.multiplayerSend;
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (message && typeof message === "object") bump67(this, "Sent", message.type);
+      return oldSend67 ? oldSend67.call(this, message) : false;
+    };
+
+    const oldReceive67 = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const message = msg67(raw);
+      if (message && typeof message === "object") bump67(this, "Recv", message.type);
+      return oldReceive67 ? oldReceive67.call(this, raw) : false;
+    };
+
+    const oldUpdate67 = BlockboundGame.prototype.updateMultiplayer;
+    BlockboundGame.prototype.updateMultiplayer = function (dt) {
+      const result = oldUpdate67 ? oldUpdate67.call(this, dt) : undefined;
+      sendKeepalive67(this, dt);
+      rescueCamera67(this);
+      heartbeat67(this);
+      return result;
+    };
+
+    const oldApplySnapshot67 = BlockboundGame.prototype.applyMultiplayerWorldSnapshot;
+    BlockboundGame.prototype.applyMultiplayerWorldSnapshot = function (snapshot) {
+      const result = oldApplySnapshot67 ? oldApplySnapshot67.call(this, snapshot) : false;
+      rescueCamera67(this);
+      if (this.player && this.camera && role67(this) !== "host") {
+        log67("info", "join state", "room=" + room67(this), "world=" + ((this.worldMeta && this.worldMeta.id) || this.currentWorldId || "?"), "p=" + Math.round(this.player.x) + "," + Math.round(this.player.y), "cam=" + Math.round(this.camera.x || 0) + "," + Math.round(this.camera.y || 0));
+      }
+      return result;
+    };
+
+    if (typeof window !== "undefined") {
+      window.BLOCKBOUND_MP_STATUS = function () {
+        try {
+          const game = window.BlockboundRuntime && window.BlockboundRuntime.instance;
+          if (!game) return null;
+          const m = state67(game);
+          const p = game.player || {};
+          const cam = game.camera || {};
+          return {
+            room: room67(game),
+            role: role67(game),
+            state: game.state,
+            connected: !!m.connected,
+            snapshotApplied: !!m.snapshotApplied,
+            fps: game.fps,
+            player: { x: Math.round(Number(p.x) || 0), y: Math.round(Number(p.y) || 0), vx: Math.round(Number(p.vx) || 0), vy: Math.round(Number(p.vy) || 0) },
+            camera: { x: Math.round(Number(cam.x) || 0), y: Math.round(Number(cam.y) || 0) },
+            remotes: Object.keys(game.remotePlayers || {}).length,
+            rescues: game.__bb67CameraRescues || 0
+          };
+        } catch (e) { return { error: e && e.message ? e.message : String(e) }; }
+      };
+    }
+
+    setTimeout(function () { log67("info", "loaded", PATCH67); }, 700);
   })();
 
   function mount(options) {
