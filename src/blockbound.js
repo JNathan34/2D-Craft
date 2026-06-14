@@ -21156,9 +21156,9 @@
       const m = this.ensureMultiplayerState();
       m.connected = false;
       m.transport = "offline";
-      m.status = "Offline";
+      m.status = "Ready";
       m.players = 0;
-      m.lastAction = "Disconnected. Choose Host World or enter a room code.";
+      m.lastAction = "Disconnected. Choose Host World, or enter a code and click Join Room.";
       this.saveMultiplayerState && this.saveMultiplayerState();
       return ok;
     };
@@ -21225,13 +21225,17 @@
       const joinBtn = this.button(638, 294, 160, 38, "Join Room", () => this.joinRoomCode(), true);
       joinBtn.primary = true;
       this.buttons.push(joinBtn);
-      ctx.fillStyle = m.connected ? "#7be989" : m.status && /error|timeout|closed|blocked/i.test(m.status) ? "#ff8f8f" : "#f6d365";
+      const menuStatus = (m.connected || m.transport === "connecting" || (m.status && m.status !== "Offline")) ? (m.status || "Offline") : (m.joinCode ? "Ready - click Join Room" : "Ready");
+      ctx.fillStyle = m.connected ? "#7be989" : /error|timeout|closed|blocked/i.test(menuStatus) ? "#ff8f8f" : "#f6d365";
       ctx.font = "bold 12px monospace";
-      ctx.fillText("Status: " + (m.status || "Offline"), 638, 352);
+      ctx.fillText("Status: " + menuStatus, 638, 352);
 
       ctx.fillStyle = "#9fb0c8";
       ctx.font = "12px monospace";
-      ctx.fillText(m.lastAction || "Ready.", 116, 414);
+      const menuHint = (!m.connected && m.transport !== "connecting" && (!m.status || m.status === "Offline"))
+        ? (m.joinCode ? "Code entered. Click Join Room to connect to the relay." : "Choose Host World, or enter a code and click Join Room.")
+        : (m.lastAction || "Ready.");
+      ctx.fillText(menuHint, 116, 414);
       this.buttons.push(this.button(680, 422, 116, 36, "Disconnect", () => this.disconnectMultiplayer(), !!(m.connected || m.transport === "connecting")));
       this.buttons.push(this.button(808, 422, 60, 36, "Back", () => { this.profileEditingField = ""; this.menuMode = "main"; }, true));
       this.drawButtons(ctx);
@@ -21324,6 +21328,204 @@
       ctx.fillStyle = m.connected ? "#7be989" : "#f6d365";
       ctx.fillText((m.status || "Offline") + " | " + count + " player" + (count === 1 ? "" : "s"), W - 266, 50);
       ctx.restore();
+    };
+  })();
+
+
+
+  // Patch 57: reliable relay joining, chunked hosted-world snapshots, and clearer Ready status.
+  (function () {
+    const PATCH57_CHUNK_SIZE = 12000;
+
+    function p57Clone(value) {
+      try { if (typeof cloneSaveValue === "function") return cloneSaveValue(value); } catch (e) {}
+      try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+    }
+
+    function p57OwnId(game) {
+      return game.ensureMultiplayerClientId ? game.ensureMultiplayerClientId() : "";
+    }
+
+    function p57Room(game) {
+      const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {});
+      return game.normalizeRoomCode ? game.normalizeRoomCode(m.roomCode || m.joinCode || "") : String(m.roomCode || m.joinCode || "").toUpperCase();
+    }
+
+    function p57BaseSend(game, msg) {
+      const base = game.__bb57BaseMultiplayerSend || BlockboundGame.prototype.__bb57BaseMultiplayerSend;
+      return base ? base.call(game, msg) : false;
+    }
+
+    if (!BlockboundGame.prototype.__bb57BaseMultiplayerSend) {
+      BlockboundGame.prototype.__bb57BaseMultiplayerSend = BlockboundGame.prototype.multiplayerSend;
+    }
+
+    BlockboundGame.prototype.multiplayerSend = function (message) {
+      if (!message) return false;
+      if (message.type === "worldSnapshot" && message.full) {
+        const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : {};
+        if (!this.multiplayerTransport || !m.connected) return false;
+        const snapshot = p57Clone(message);
+        snapshot.protocol = snapshot.protocol || 1;
+        snapshot.room = snapshot.room || p57Room(this);
+        snapshot.clientId = p57OwnId(this);
+        snapshot.sentAt = snapshot.sentAt || Date.now();
+        let text = "";
+        try { text = JSON.stringify(snapshot); } catch (e) {
+          m.lastError = e && e.message ? e.message : String(e);
+          m.lastAction = "Could not package the world snapshot.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+          return false;
+        }
+        // Small snapshots can still be sent normally. Large saved worlds are split so
+        // Cloudflare/the browser does not close the WebSocket because of one huge message.
+        if (text.length < PATCH57_CHUNK_SIZE * 2) return this.__bb57BaseMultiplayerSend.call(this, snapshot);
+        const id = "snap-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+        const total = Math.ceil(text.length / PATCH57_CHUNK_SIZE);
+        this.__bb57BaseMultiplayerSend.call(this, {
+          type: "worldSnapshotStart",
+          snapshotId: id,
+          total,
+          bytes: text.length,
+          worldName: snapshot.worldName || "World",
+          room: snapshot.room,
+          sentAt: Date.now()
+        });
+        for (let i = 0; i < total; i++) {
+          this.__bb57BaseMultiplayerSend.call(this, {
+            type: "worldSnapshotChunk",
+            snapshotId: id,
+            index: i,
+            total,
+            data: text.slice(i * PATCH57_CHUNK_SIZE, (i + 1) * PATCH57_CHUNK_SIZE),
+            room: snapshot.room,
+            sentAt: Date.now()
+          });
+        }
+        this.__bb57BaseMultiplayerSend.call(this, {
+          type: "worldSnapshotEnd",
+          snapshotId: id,
+          total,
+          room: snapshot.room,
+          sentAt: Date.now()
+        });
+        if (m.mode === "host") {
+          m.lastAction = "Relay online. Sent world in " + total + " chunks.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+        }
+        return true;
+      }
+      return this.__bb57BaseMultiplayerSend.call(this, message);
+    };
+
+    function p57TryApplyChunkedSnapshot(game, snapshotId) {
+      const pending = game.multiplayerSnapshotChunks && game.multiplayerSnapshotChunks[snapshotId];
+      if (!pending || !pending.total || pending.count < pending.total) return false;
+      let text = "";
+      for (let i = 0; i < pending.total; i++) {
+        if (typeof pending.parts[i] !== "string") return false;
+        text += pending.parts[i];
+      }
+      let snapshot;
+      try { snapshot = JSON.parse(text); } catch (e) {
+        const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : {};
+        m.status = "Snapshot error";
+        m.lastError = e && e.message ? e.message : String(e);
+        m.lastAction = "The hosted world snapshot could not be read.";
+        game.saveMultiplayerState && game.saveMultiplayerState();
+        return false;
+      }
+      delete game.multiplayerSnapshotChunks[snapshotId];
+      game.multiplayerApplyingRemote = true;
+      try {
+        if (game.applyMultiplayerWorldSnapshot) game.applyMultiplayerWorldSnapshot(snapshot);
+      } finally {
+        game.multiplayerApplyingRemote = false;
+      }
+      const m = game.ensureMultiplayerState ? game.ensureMultiplayerState() : {};
+      m.connected = true;
+      m.transport = game.multiplayerTransport && game.multiplayerTransport.kind || m.transport || "websocket";
+      m.status = m.mode === "host" ? "Hosting online" : "Joined online";
+      m.lastAction = "World received from host. Blocks, chests and weather should now sync.";
+      game.saveMultiplayerState && game.saveMultiplayerState();
+      return true;
+    }
+
+    const __bb57Receive = BlockboundGame.prototype.receiveMultiplayerMessage;
+    BlockboundGame.prototype.receiveMultiplayerMessage = function (raw) {
+      const msg = raw && raw.data && typeof raw.data === "object" ? raw.data : raw;
+      if (!msg || typeof msg !== "object") return __bb57Receive.call(this, raw);
+      const ownId = p57OwnId(this);
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : {};
+      if (msg.clientId && msg.clientId === ownId) return false;
+      if (msg.room && m.roomCode && msg.room !== m.roomCode) return false;
+
+      if (msg.type === "worldSnapshotStart") {
+        this.multiplayerSnapshotChunks = this.multiplayerSnapshotChunks || {};
+        const total = Math.max(1, Math.min(2000, Math.floor(Number(msg.total) || 0)));
+        this.multiplayerSnapshotChunks[msg.snapshotId] = { total, count: 0, parts: [], startedAt: Date.now() };
+        m.status = "Downloading world";
+        m.lastAction = "Receiving hosted world: 0/" + total + " chunks.";
+        this.saveMultiplayerState && this.saveMultiplayerState();
+        return true;
+      }
+
+      if (msg.type === "worldSnapshotChunk") {
+        this.multiplayerSnapshotChunks = this.multiplayerSnapshotChunks || {};
+        const id = msg.snapshotId;
+        const total = Math.max(1, Math.min(2000, Math.floor(Number(msg.total) || 0)));
+        const index = Math.floor(Number(msg.index));
+        if (!id || index < 0 || index >= total || typeof msg.data !== "string") return false;
+        const pending = this.multiplayerSnapshotChunks[id] || (this.multiplayerSnapshotChunks[id] = { total, count: 0, parts: [], startedAt: Date.now() });
+        pending.total = total;
+        if (typeof pending.parts[index] !== "string") pending.count++;
+        pending.parts[index] = msg.data;
+        if (pending.count === total) return p57TryApplyChunkedSnapshot(this, id);
+        if (pending.count % 8 === 0 || pending.count === 1) {
+          m.status = "Downloading world";
+          m.lastAction = "Receiving hosted world: " + pending.count + "/" + total + " chunks.";
+          this.saveMultiplayerState && this.saveMultiplayerState();
+        }
+        return true;
+      }
+
+      if (msg.type === "worldSnapshotEnd") {
+        return p57TryApplyChunkedSnapshot(this, msg.snapshotId) || true;
+      }
+
+      return __bb57Receive.call(this, raw);
+    };
+
+    const __bb57Join = BlockboundGame.prototype.joinRoomCode;
+    BlockboundGame.prototype.joinRoomCode = function (code) {
+      this.profileEditingField = "";
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : {};
+      m.lastError = "";
+      m.status = "Connecting to relay";
+      m.lastAction = "Opening the Cloudflare relay. This should change to Joined online.";
+      this.saveMultiplayerState && this.saveMultiplayerState();
+      return __bb57Join.call(this, code);
+    };
+
+    const __bb57HostCurrent = BlockboundGame.prototype.hostCurrentWorldRoom;
+    BlockboundGame.prototype.hostCurrentWorldRoom = function () {
+      this.profileEditingField = "";
+      const m = this.ensureMultiplayerState ? this.ensureMultiplayerState() : {};
+      m.lastError = "";
+      m.status = "Connecting to relay";
+      m.lastAction = "Opening the Cloudflare relay. This should change to Hosting online.";
+      this.saveMultiplayerState && this.saveMultiplayerState();
+      return __bb57HostCurrent.call(this);
+    };
+
+    // Keep the multiplayer menu from looking broken before the user has clicked Join.
+    const __bb57Ensure = BlockboundGame.prototype.ensureMultiplayerState;
+    BlockboundGame.prototype.ensureMultiplayerState = function () {
+      const m = __bb57Ensure.call(this);
+      if (m && (!m.status || m.status === "Offline") && (!this.multiplayerTransport || m.transport === "offline")) {
+        m.status = "Ready";
+      }
+      return m;
     };
   })();
 
