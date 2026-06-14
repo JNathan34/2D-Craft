@@ -25356,6 +25356,30 @@
       if (game.unstuckPlayer) game.unstuckPlayer();
       if (game.cameraFollow) game.cameraFollow(1);
     }
+    function placeJoinerAtSnapshotSpawn68(game, snapshot) {
+      try {
+        if (role68(game) === "host" || !game.player || !snapshot || !snapshot.spawnPoint) return;
+        const room = room68(game) || "room";
+        if (game.__bb68PlacedAtSnapshotSpawnRoom === room) return;
+        const spawn = snapshot.spawnPoint || {};
+        const offset = (Math.abs(hashSeed(own68(game) + ":" + room + ":spawn68")) % 7) - 3;
+        const spread = offset === 0 ? 2 : offset;
+        const width = Math.max(1, game.world && game.world[0] ? game.world[0].length : WORLD_W);
+        game.player.x = Math.max(0, Math.min(width * TILE - (game.player.w || 22), (Number(spawn.x) || 0) + spread * TILE * 2));
+        game.player.y = Number(spawn.y) || game.player.y || 0;
+        game.player.vx = 0;
+        game.player.vy = 0;
+        game.player.spawnProtection = Math.max(Number(game.player.spawnProtection) || 0, 0.8);
+        game.inventoryOpen = false;
+        game.chestOpen = null;
+        game.stationContext = "none";
+        game.questOpen = false;
+        game.popup = null;
+        clampPlayer68(game);
+        game.__bb68PlacedAtSnapshotSpawnRoom = room;
+        log68("info", "placed joiner at host spawn", "room=" + room, "p=" + Math.round(game.player.x) + "," + Math.round(game.player.y));
+      } catch (e) {}
+    }
     function directApplySnapshot68(game, snapshot) {
       const keepPlayer = game.player ? clone68(game.player) : null;
       const keepInventory = inv68(game.inventory || [], 36);
@@ -25410,6 +25434,7 @@
       if (!snapshot || !snapshot.full || !snapshot.world || !result) return result;
       const m = state68(game);
       clearPatchQueues68(game, "snapshot-applied");
+      placeJoinerAtSnapshotSpawn68(game, snapshot);
       const got = worldHash68(game);
       const want = snapshot.worldHash || "";
       game.__bb68AuthoritativeApplied = true;
@@ -25546,6 +25571,151 @@
     }
 
     setTimeout(function () { log68("info", "loaded", PATCH68); }, 850);
+  })();
+
+  // Patch 69: visual freeze watchdog and multiplayer container escape.
+  // If a joiner opens a shared chest/station, pressing movement now closes it and keeps the
+  // camera/gameplay view alive. The heartbeat also records render/UI state for future logs.
+  (function () {
+    const PATCH69 = "visual-container-watchdog-2026-06-14";
+    const VISUAL_HEARTBEAT_MS = 6000;
+
+    function now69() { return Date.now ? Date.now() : new Date().getTime(); }
+    function state69(game) {
+      try { return game.ensureMultiplayerState ? game.ensureMultiplayerState() : (game.multiplayerState || {}); }
+      catch (e) { return game.multiplayerState || {}; }
+    }
+    function role69(game) {
+      const m = state69(game);
+      return (m && (m.mode || (m.host ? "host" : "join"))) || "";
+    }
+    function room69(game) {
+      try {
+        const m = state69(game);
+        const raw = (m && (m.roomCode || m.joinCode)) || (game.worldMeta && game.worldMeta.multiplayerRoom) || "";
+        return game.normalizeRoomCode ? game.normalizeRoomCode(raw) : String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      } catch (e) { return ""; }
+    }
+    function online69(game) {
+      try {
+        const m = state69(game);
+        return !!(m && (m.connected || m.transport === "connecting") && game.state === "playing");
+      } catch (e) { return false; }
+    }
+    function log69(level) {
+      try {
+        const args = Array.prototype.slice.call(arguments, 1);
+        if (typeof window !== "undefined" && window.BB_DEBUG && window.BB_DEBUG.log) window.BB_DEBUG.log(level || "log", "Patch69", args.join(" "));
+        else if (typeof console !== "undefined") (console[level] || console.log).apply(console, ["Patch69"].concat(args));
+      } catch (e) {}
+    }
+    function movementKey69(key) {
+      key = String(key || "").toLowerCase();
+      return key === "a" || key === "d" || key === "w" || key === "s" || key === "arrowleft" || key === "arrowright" || key === "arrowup" || key === "arrowdown" || key === " " || key === "shift";
+    }
+    function movementHeld69(game) {
+      const k = game.keys || {};
+      return !!(k.a || k.d || k.w || k.s || k.arrowleft || k.arrowright || k.arrowup || k.arrowdown || k[" "] || k.shift);
+    }
+    function closeContainer69(game, reason) {
+      try {
+        if (!game || !game.inventoryOpen) return false;
+        const was = game.chestOpen ? ("chest=" + game.chestOpen) : ("station=" + (game.stationContext || "none"));
+        if (game.closeInventory) game.closeInventory();
+        else {
+          game.inventoryOpen = false;
+          game.chestOpen = null;
+          game.stationContext = "none";
+        }
+        game.inventoryDrag = null;
+        game.hand = null;
+        game.__bb69ClosedContainers = (game.__bb69ClosedContainers || 0) + 1;
+        log69("info", "closed container for movement", "room=" + (room69(game) || "?"), was, "reason=" + (reason || "move"));
+        return true;
+      } catch (e) {
+        log69("warn", "container close failed", e && (e.message || e));
+        return false;
+      }
+    }
+    function visualHeartbeat69(game) {
+      try {
+        if (!online69(game) || !game.player) return;
+        const n = now69();
+        if (n - (game.__bb69LastVisualHeartbeat || 0) < VISUAL_HEARTBEAT_MS) return;
+        game.__bb69LastVisualHeartbeat = n;
+        const p = game.player || {};
+        const cam = game.camera || {};
+        const remotes = Object.keys(game.remotePlayers || {}).length;
+        const keyText = ["a", "d", "w", "s", " ", "shift"].filter(function (k) { return game.keys && game.keys[k]; }).join("+") || "-";
+        let hash = game.__bb68WorldHash || "";
+        try {
+          if (typeof window !== "undefined" && window.BLOCKBOUND_MP_STATUS) {
+            const status = window.BLOCKBOUND_MP_STATUS();
+            hash = status && status.worldHash || hash;
+          }
+        } catch (e) {}
+        log69("info",
+          "visual",
+          "role=" + (role69(game) || "?"),
+          "room=" + (room69(game) || "?"),
+          "fps=" + Math.round(Number(game.fps) || 0),
+          "p=" + Math.round(Number(p.x) || 0) + "," + Math.round(Number(p.y) || 0),
+          "cam=" + Math.round(Number(cam.x) || 0) + "," + Math.round(Number(cam.y) || 0),
+          "inv=" + (!!game.inventoryOpen),
+          "chest=" + (game.chestOpen || "-"),
+          "station=" + (game.stationContext || "-"),
+          "keys=" + keyText,
+          "remote=" + remotes,
+          "closed=" + (game.__bb69ClosedContainers || 0),
+          "hash=" + (hash || "?")
+        );
+      } catch (e) {}
+    }
+
+    const oldHandleKey69 = BlockboundGame.prototype.handleKeyPress;
+    BlockboundGame.prototype.handleKeyPress = function (key, event) {
+      if (online69(this) && this.inventoryOpen && movementKey69(key)) {
+        closeContainer69(this, "key-" + String(key || "").toLowerCase());
+        if (event && event.preventDefault) event.preventDefault();
+        return;
+      }
+      return oldHandleKey69 ? oldHandleKey69.call(this, key, event) : undefined;
+    };
+
+    const oldUpdate69 = BlockboundGame.prototype.update;
+    BlockboundGame.prototype.update = function (dt) {
+      if (online69(this) && this.inventoryOpen && movementHeld69(this)) closeContainer69(this, "held-move");
+      const result = oldUpdate69 ? oldUpdate69.call(this, dt) : undefined;
+      visualHeartbeat69(this);
+      return result;
+    };
+
+    const oldLoop69 = BlockboundGame.prototype.loop;
+    BlockboundGame.prototype.loop = function (now) {
+      this.__bb69FrameCount = (this.__bb69FrameCount || 0) + 1;
+      this.__bb69LastFrameAt = now69();
+      return oldLoop69 ? oldLoop69.call(this, now) : undefined;
+    };
+
+    if (typeof window !== "undefined") {
+      const oldStatus69 = window.BLOCKBOUND_MP_STATUS;
+      window.BLOCKBOUND_MP_STATUS = function () {
+        const out = oldStatus69 ? oldStatus69() : {};
+        try {
+          const game = window.BlockboundRuntime && window.BlockboundRuntime.instance;
+          if (game) {
+            out.inventoryOpen = !!game.inventoryOpen;
+            out.chestOpen = game.chestOpen || "";
+            out.stationContext = game.stationContext || "";
+            out.visualFrames = game.__bb69FrameCount || 0;
+            out.closedContainers = game.__bb69ClosedContainers || 0;
+          }
+        } catch (e) {}
+        return out;
+      };
+    }
+
+    setTimeout(function () { log69("info", "loaded", PATCH69); }, 950);
   })();
 
   function mount(options) {
