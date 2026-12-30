@@ -58,4 +58,6 @@ Room codes use a local fallback for development. Internet multiplayer needs the 
 | [`worker/`](worker/) | Optional multiplayer relay |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Original development notes and patch history |
 
-**Artwork:** The illustrations above were made for this README; they aren’t screenshots. The private working repo also contains imported texture packs. The game has a separate **Default** pixel-art mode. Don’t redistribute imported textures without the relevant permission.
+**Artwork:** The illustrations above were made for this README; they aren’t screenshots. The game includes an original **Default** pixel-art mode and a separate imported texture pack.
+
+**Asset credits:** Blockbound Survival was created by Jacob Nathan. The imported vanilla Minecraft textures, UI artwork and logos are by Mojang Studios and Microsoft, not part of the original Blockbound art. The [Default Texture Pack](https://texture-packs.com/resourcepack/default-pack/) is the source identified for the imported pack. These assets retain their owners’ rights; this repository does not grant a licence to reuse or redistribute them. See the [Minecraft EULA](https://www.minecraft.net/en-us/eula). Blockbound Survival is not affiliated with or endorsed by Mojang or Microsoft.
