@@ -1,15 +1,25 @@
 # Blockbound Survival
 
-<p align="center">
-  <img src="docs/showcase/blockbound-banner.svg" width="100%" alt="Blockbound Survival: a 2D sandbox game, illustrated as a cross-section of grassy terrain and blue caves.">
-</p>
+A 2D survival sandbox. Build a shelter, dig for resources below it, and craft better gear for the next boss.
 
-<p align="center"><strong>Build a shelter above ground. Dig below it. Come back with enough to take on the next boss.</strong><br>
-Browser game · GDevelop 5 project · Keyboard and mouse</p>
+**[Play in your browser](https://2d-craft.pages.dev/)** · [See the game](#in-game) · [Controls](#controls) · [Run locally](#run-locally)
 
-<p align="center"><a href="#start-a-world">Start a world</a> · <a href="#what-you-can-do">Features</a> · <a href="#controls">Controls</a> · <a href="#development">Development</a></p>
+[![Blockbound Survival gameplay: a player beside a chest in a forest, with the health bar and hotbar visible](docs/showcase/02-survival.png)](https://2d-craft.pages.dev/)
 
-## Start a world
+*The surface world in Default pixel-art mode. Click the screenshot to play.*
+
+## In game
+
+| Title screen | Inventory and crafting |
+| :---: | :---: |
+| [![Blockbound title screen with world, multiplayer and character menus](docs/showcase/01-title.png)](docs/showcase/01-title.png) | [![Inventory and crafting recipe browser with materials in the hotbar](docs/showcase/03-inventory.png)](docs/showcase/03-inventory.png) |
+| Pick a world or customise your character. | See what you can make with the materials you’ve gathered. |
+
+[![Torch-lit underground cave with exposed ore](docs/showcase/04-underground.png)](docs/showcase/04-underground.png)
+
+*Underground: torches light the cave and reveal ore. All four captures are from the game’s renderer in a sample world using Default art.*
+
+## Run locally
 
 Open [`index.html`](index.html) in a desktop browser and choose **Play → Create New**. For the development tools and import/export checks, serve the project from a local static server rather than opening individual files. No build is needed for the browser game.
 
@@ -58,6 +68,6 @@ Room codes use a local fallback for development. Internet multiplayer needs the 
 | [`worker/`](worker/) | Optional multiplayer relay |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Original development notes and patch history |
 
-**Artwork:** The illustrations above were made for this README; they aren’t screenshots. The game includes an original **Default** pixel-art mode and a separate imported texture pack.
+**Artwork:** The gameplay images use the Default pixel-art mode. The progression and controls diagrams are separate README illustrations. The game also has an imported texture-pack mode.
 
 **Asset credits:** Blockbound Survival was created by Jacob Nathan. The imported vanilla Minecraft textures, UI artwork and logos are by Mojang Studios and Microsoft, not part of the original Blockbound art. The [Default Texture Pack](https://texture-packs.com/resourcepack/default-pack/) is the source identified for the imported pack. These assets retain their owners’ rights; this repository does not grant a licence to reuse or redistribute them. See the [Minecraft EULA](https://www.minecraft.net/en-us/eula). Blockbound Survival is not affiliated with or endorsed by Mojang or Microsoft.
