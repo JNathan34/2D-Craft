@@ -35,8 +35,6 @@ Open <http://localhost:8000>. To work in GDevelop, open [`game.json`](game.json)
 | --- | --- | --- |
 | Dig individual tiles, place foreground blocks or background walls, build a base, and manage hunger and stamina. | Use hand crafting, then unlock station recipes. Furnaces take fuel and hold output until you collect it. | Work from wood to stone, iron, crystal and shadow. Bosses gate the route to the final portal. |
 
-![Progression diagram with five material tiers and a final portal](docs/showcase/progression.svg)
-
 ### Your worlds
 
 Create separate worlds with their own seeds, difficulty and settings. Survival and Creative modes have different constraints. World saves live in the browser and can be exported as JSON, so export anything you want to keep before clearing browser data.
@@ -56,8 +54,6 @@ Room codes use a local fallback for development. Internet multiplayer needs the 
 | **K**, **Esc** | Achievements; pause |
 | **F5** | Quick save |
 
-![Controls illustration showing movement, interaction, crafting and mouse actions](docs/showcase/controls.svg)
-
 ## Development
 
 | Path | What it contains |
@@ -68,6 +64,6 @@ Room codes use a local fallback for development. Internet multiplayer needs the 
 | [`worker/`](worker/) | Optional multiplayer relay |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Original development notes and patch history |
 
-**Artwork:** The gameplay images use the Default pixel-art mode. The progression and controls diagrams are separate README illustrations. The game also has an imported texture-pack mode.
+**Artwork:** The gameplay images use the Default pixel-art mode. The game also has an imported texture-pack mode.
 
 **Asset credits:** Blockbound Survival was created by Jacob Nathan. The imported vanilla Minecraft textures, UI artwork and logos are by Mojang Studios and Microsoft, not part of the original Blockbound art. The [Default Texture Pack](https://texture-packs.com/resourcepack/default-pack/) is the source identified for the imported pack. These assets retain their owners’ rights; this repository does not grant a licence to reuse or redistribute them. See the [Minecraft EULA](https://www.minecraft.net/en-us/eula). Blockbound Survival is not affiliated with or endorsed by Mojang or Microsoft.
